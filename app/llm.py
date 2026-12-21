@@ -1,4 +1,5 @@
 """Provider-neutral streaming image-to-SVG generation via LiteLLM."""
+# ruff: noqa: I001
 import base64
 import json
 import mimetypes
