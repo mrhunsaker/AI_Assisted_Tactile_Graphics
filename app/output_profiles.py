@@ -14,11 +14,15 @@ PAPER_SIZES = {
         "label": 'US Letter / swell paper — 8.5 × 11 in',
         "width_mm": 215.9,
         "height_mm": 279.4,
+        "margin_x_mm": 12.7,
+        "margin_y_mm": 12.7,
     },
     "11_5x11": {
         "label": '11.5 × 11 in — embosser stock',
         "width_mm": 292.1,
         "height_mm": 279.4,
+        "margin_x_mm": 15.875,
+        "margin_y_mm": 12.7,
     },
 }
 
@@ -84,7 +88,9 @@ def build_output_config(
         "paper_label": paper["label"],
         "page_width_mm": paper["width_mm"],
         "page_height_mm": paper["height_mm"],
-        "page_margin_mm": 10.0,
+        "page_margin_mm": max(paper["margin_x_mm"], paper["margin_y_mm"]),
+        "page_margin_x_mm": paper["margin_x_mm"],
+        "page_margin_y_mm": paper["margin_y_mm"],
         "device_profile": device_profile,
         "device_label": device["label"],
         "device_description": device["description"],
