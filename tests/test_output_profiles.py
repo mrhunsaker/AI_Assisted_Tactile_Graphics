@@ -93,3 +93,19 @@ def test_default_calibration_leaves_svg_unchanged():
 def test_out_of_range_manual_calibration_is_rejected(kwargs):
     with pytest.raises(ValueError):
         build_output_config(**kwargs)
+
+
+@pytest.mark.parametrize(
+    "key,value",
+    [
+        ("calibration_scale_x_pct", float("nan")),
+        ("calibration_scale_y_pct", float("inf")),
+        ("calibration_offset_x_mm", float("-inf")),
+        ("calibration_scale_x_pct", 151.0),
+        ("calibration_offset_y_mm", 26.0),
+    ],
+)
+def test_apply_calibration_rejects_invalid_direct_transform_values(key, value):
+    svg = '<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>'
+    with pytest.raises(ValueError, match="Calibration"):
+        apply_output_calibration(svg, {key: value})

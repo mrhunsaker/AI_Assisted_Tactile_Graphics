@@ -68,3 +68,82 @@ def test_svg_has_physical_page_and_separate_editable_layers():
     assert "Index Basic-D V5" in wide_svg
     from app.svg_safety import validate_svg_safety
     validate_svg_safety(svg)
+
+
+
+def test_generate_slimsam_svg_runs_full_conversion_pipeline_with_mocked_checkpoint(
+    tmp_path, monkeypatch
+):
+    """Exercise image loading, prompt routing, mask selection, and SVG assembly.
+
+    The checkpoint is intentionally mocked so CI stays deterministic and does
+    not download model weights. This validates integration between the app's
+    preprocessing boundary and the renderer, not model accuracy.
+    """
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+
+    pytest.importorskip("cv2")
+    np = pytest.importorskip("numpy")
+    from PIL import Image, ImageDraw
+
+    from app import slimsam
+
+    image_path = tmp_path / "diagram.png"
+    source = Image.new("RGB", (120, 80), "white")
+    drawing = ImageDraw.Draw(source)
+    drawing.rectangle((18, 12, 59, 54), fill="black")
+    drawing.rectangle((30, 25, 44, 39), fill="white")
+    drawing.rectangle((90, 60, 104, 69), fill="black")
+    source.save(image_path)
+
+    class FakeTensor:
+        def to(self, _device):
+            return self
+
+    class FakeProcessor:
+        def __call__(self, **_kwargs):
+            return {"pixel_values": FakeTensor()}
+
+    class FakeModel:
+        def get_image_embeddings(self, _pixels):
+            return object()
+
+    fake_torch = SimpleNamespace(inference_mode=nullcontext)
+    monkeypatch.setattr(
+        slimsam, "_load_model",
+        lambda: (fake_torch, FakeProcessor(), FakeModel(), "cpu"),
+    )
+
+    def fake_anchors(labels, _image, _cv2):
+        for label in labels:
+            label["prompt_points"] = [(30.0, 30.0)]
+        return labels
+
+    mask = np.zeros((80, 120), dtype=np.uint8)
+    mask[12:55, 18:60] = 1
+    mask[25:40, 30:45] = 0  # preserve an interior hole
+    mask[60:70, 90:105] = 1  # disconnected component
+    monkeypatch.setattr(slimsam, "_leader_anchors", fake_anchors)
+    monkeypatch.setattr(
+        slimsam, "_select_mask",
+        lambda *_args: (mask.astype(bool), 0.93),
+    )
+
+    svg = slimsam.generate_slimsam_svg(
+        image_path,
+        {"ocr": {"labels": []}},
+        reviewed_labels=[{
+            "text": "Cell wall",
+            "x": 5, "y": 5, "width": 25, "height": 8,
+        }],
+    )
+
+    assert 'id="diagram-parts"' in svg
+    assert 'id="part-1"' in svg
+    assert 'id="leader-lines"' in svg
+    assert 'id="print-label-1"' in svg
+    assert 'id="braille-label-1"' in svg
+    assert svg.count("M") >= 2
+    from app.svg_safety import validate_svg_safety
+    validate_svg_safety(svg)

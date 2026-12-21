@@ -152,6 +152,12 @@ def apply_output_calibration(svg: str, output_config: dict) -> str:
     sy = float(output_config.get("calibration_scale_y_pct", 100.0)) / 100.0
     dx = float(output_config.get("calibration_offset_x_mm", 0.0))
     dy = float(output_config.get("calibration_offset_y_mm", 0.0))
+    if not all(math.isfinite(value) for value in (sx, sy, dx, dy)):
+        raise ValueError("Calibration transform values must be finite numbers.")
+    if not (0.5 <= sx <= 1.5 and 0.5 <= sy <= 1.5):
+        raise ValueError("Calibration scale must be between 50% and 150% on each axis.")
+    if not (-25 <= dx <= 25 and -25 <= dy <= 25):
+        raise ValueError("Calibration offsets must be between -25 mm and +25 mm.")
     if (sx, sy, dx, dy) == (1.0, 1.0, 0.0, 0.0):
         return svg
     root = re.search(r"<svg\b[^>]*>", svg, flags=re.IGNORECASE)

@@ -43,3 +43,13 @@ def test_decompression_bomb_is_rejected(monkeypatch):
 
     monkeypatch.setattr(Image, "open", raise_bomb)
     assert "dimensions" in validate_upload(b"image bytes", ".png")
+
+
+
+def test_utf16_svg_is_rejected_as_non_utf8_xml():
+    svg = '<svg xmlns="http://www.w3.org/2000/svg"/>'.encode("utf-16")
+    assert "UTF-8 XML" in validate_upload(svg, ".svg")
+
+
+def test_invalid_utf8_svg_is_rejected_cleanly():
+    assert "UTF-8 XML" in validate_upload(b"<svg>\xff</svg>", ".svg")
