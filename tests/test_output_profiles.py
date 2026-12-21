@@ -1,0 +1,95 @@
+"""Tests for physical page and output-device profiles."""
+import pytest
+
+from app.output_profiles import apply_output_calibration, build_output_config
+
+
+def test_default_is_letter_swell_paper():
+    config = build_output_config()
+    assert config["page_width_mm"] == pytest.approx(215.9)
+    assert config["page_height_mm"] == pytest.approx(279.4)
+    assert config["device_profile"] == "swell"
+    assert config["index_braille_size_mm"] is None
+
+
+def test_11_5_by_11_page_is_292_1_by_279_4_mm():
+    config = build_output_config(paper_size="11_5x11")
+    assert config["page_width_mm"] == pytest.approx(292.1)
+    assert config["page_height_mm"] == pytest.approx(279.4)
+
+
+def test_viewplus_delta_profile_uses_published_resolution_and_minimum_spacing():
+    config = build_output_config(device_profile="viewplus_delta")
+    assert config["coordinate_resolution_mm"] == pytest.approx(0.254)
+    assert config["minimum_graphic_dot_spacing_mm"] == pytest.approx(25.4 / 17)
+
+
+def test_index_profile_exposes_braille_font_sizes_without_claiming_dot_spacing():
+    config = build_output_config(device_profile="index_basic_d_v5", index_braille_size_mm=3.2)
+    assert config["coordinate_resolution_mm"] == pytest.approx(0.0508)
+    assert config["minimum_graphic_dot_spacing_mm"] is None
+    assert config["index_braille_size_mm"] == 3.2
+
+
+def test_invalid_index_braille_size_is_rejected():
+    with pytest.raises(ValueError, match="Index Basic-D V5"):
+        build_output_config(device_profile="index_basic_d_v5", index_braille_size_mm=2.7)
+
+
+def test_viewplus_braille_standard_is_configurable():
+    config = build_output_config(
+        device_profile="viewplus_delta",
+        viewplus_braille_standard="Marburg Medium",
+    )
+    assert config["viewplus_braille_standard"] == "Marburg Medium"
+
+
+
+def test_manual_calibration_settings_are_validated_and_returned():
+    config = build_output_config(
+        calibration_scale_x_pct=99.5,
+        calibration_scale_y_pct=100.8,
+        calibration_offset_x_mm=1.2,
+        calibration_offset_y_mm=-0.4,
+        minimum_feature_spacing_mm=2.0,
+        braille_dot_pitch_mm=2.7,
+        braille_dot_radius_mm=0.65,
+    )
+    assert config["calibration_scale_x_pct"] == pytest.approx(99.5)
+    assert config["calibration_offset_y_mm"] == pytest.approx(-0.4)
+    assert config["minimum_feature_spacing_mm"] == pytest.approx(2.0)
+    assert config["braille_dot_pitch_mm"] == pytest.approx(2.7)
+
+
+def test_manual_calibration_wraps_svg_artwork_with_physical_transform():
+    svg = '<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="50mm"><title>Test</title><rect width="10" height="10"/></svg>'
+    config = build_output_config(
+        calibration_scale_x_pct=98.0,
+        calibration_scale_y_pct=101.0,
+        calibration_offset_x_mm=1.5,
+        calibration_offset_y_mm=-0.5,
+    )
+    calibrated = apply_output_calibration(svg, config)
+    assert 'id="manual-output-calibration"' in calibrated
+    assert 'translate(1.5000 -0.5000) scale(0.980000 1.010000)' in calibrated
+    assert calibrated.endswith("</g></svg>")
+
+
+def test_default_calibration_leaves_svg_unchanged():
+    svg = '<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>'
+    assert apply_output_calibration(svg, build_output_config()) == svg
+
+
+@pytest.mark.parametrize(
+    "kwargs",
+    [
+        {"calibration_scale_x_pct": 151},
+        {"calibration_offset_y_mm": -26},
+        {"minimum_feature_spacing_mm": 0.2},
+        {"braille_dot_pitch_mm": 1.0},
+        {"margin_x_mm": -1},
+    ],
+)
+def test_out_of_range_manual_calibration_is_rejected(kwargs):
+    with pytest.raises(ValueError):
+        build_output_config(**kwargs)

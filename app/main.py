@@ -11,7 +11,9 @@ from nicegui import ui
 from app.companion import build_companion_worksheet
 from app.config import settings
 from app.llm import generate_svg
+from app.output_profiles import apply_output_calibration, build_output_config
 from app.preprocess import analyze_figure
+from app.slimsam import generate_slimsam_svg
 from app.svg_safety import validate_svg_safety
 from app.validator import validate_tactile_svg
 
@@ -42,9 +44,26 @@ def studio() -> None:
     work_dir = Path(tempfile.mkdtemp(prefix="tactile-studio-"))
     state = {
         "original": None, "name": None, "svg": None, "iteration": 0, "busy": False,
-        "analysis_report": {}, "analysis_preview": None, "preprocessing": False,
+        "analysis_report": {}, "analysis_preview": None, "analysis_image": None, "preprocessing": False,
         "reviewed_labels": [], "companion": None,
     }
+
+    def current_output_config() -> dict:
+        return build_output_config(
+            paper_size=paper_size.value,
+            device_profile=device_profile.value,
+            index_braille_size_mm=index_braille_size.value,
+            viewplus_braille_standard=viewplus_braille_standard.value,
+            margin_x_mm=margin_x.value,
+            margin_y_mm=margin_y.value,
+            calibration_scale_x_pct=calibration_scale_x.value,
+            calibration_scale_y_pct=calibration_scale_y.value,
+            calibration_offset_x_mm=calibration_offset_x.value,
+            calibration_offset_y_mm=calibration_offset_y.value,
+            minimum_feature_spacing_mm=minimum_feature_spacing.value,
+            braille_dot_pitch_mm=braille_dot_pitch.value,
+            braille_dot_radius_mm=braille_dot_radius.value,
+        )
 
     async def log(message: str) -> None:
         updated = (progress.text or "") + ("" if not progress.text else "\n") + str(message)
@@ -128,12 +147,14 @@ def studio() -> None:
             return
         state["busy"] = True
         generate_button.disable()
+        slimsam_button.disable()
         refine_button.disable()
         progress.text = ""
         progress.update()
         try:
             await log("Loading extracted JSON standards guidance…")
             guidance = GUIDANCE.read_text(encoding="utf-8")
+            output_config = current_output_config()
             await log("STAGE: Preparing original source and local figure-analysis context…")
             svg = await generate_svg(
                 guidance=guidance,
@@ -155,9 +176,11 @@ def studio() -> None:
                     },
                 },
                 analysis_preview_path=state["analysis_preview"],
+                output_config=output_config,
                 on_prompt=lambda value: set_prompt_preview(value),
             )
-            await log("STAGE: Running structural SVG validation…")
+            svg = apply_output_calibration(svg, output_config)
+            await log("STAGE: Applied user physical calibration; running structural SVG validation…")
             validate_svg_safety(svg)
             report = validate_tactile_svg(
                 svg,
@@ -199,10 +222,86 @@ def studio() -> None:
                 generate_button.enable()
             else:
                 generate_button.disable()
+            if state["analysis_image"] is not None and not state["preprocessing"]:
+                slimsam_button.enable()
+            else:
+                slimsam_button.disable()
             if state["svg"] is not None:
                 refine_button.enable()
             else:
                 refine_button.disable()
+
+    async def generate_slimsam() -> None:
+        """Run the optional local segmentation route only after explicit button activation."""
+        if state["busy"] or state["preprocessing"]:
+            ui.notify("Wait for the current processing step to finish.", type="warning")
+            return
+        if state["analysis_image"] is None:
+            ui.notify("SlimSAM requires a raster source and completed local preprocessing.", type="warning")
+            return
+        state["busy"] = True
+        generate_button.disable()
+        slimsam_button.disable()
+        refine_button.disable()
+        progress.text = ""
+        progress.update()
+        try:
+            await log("STAGE: Explicit SlimSAM conversion requested; loading the optional model now…")
+            output_config = current_output_config()
+            reviewed = [
+                {key: value for key, value in label.items() if key != "accepted"}
+                for label in state["reviewed_labels"]
+                if label.get("accepted") and label.get("text", "").strip()
+            ]
+            svg = await asyncio.to_thread(
+                generate_slimsam_svg,
+                state["analysis_image"],
+                state["analysis_report"],
+                reviewed,
+                output_config,
+            )
+            svg = apply_output_calibration(svg, output_config)
+            await log("STAGE: SlimSAM masks converted; user physical calibration applied.")
+            validate_svg_safety(svg)
+            guidance = json.loads(GUIDANCE.read_text(encoding="utf-8"))
+            report = validate_tactile_svg(
+                svg, svg_name=f"slimsam-{state['iteration'] + 1}.svg", standards=guidance
+            )
+            state["companion"] = build_companion_worksheet(
+                source_name=state["name"],
+                figure_number=state["iteration"] + 1,
+                labels=[label for label in state["reviewed_labels"] if label.get("accepted") and label.get("text", "").strip()],
+            )
+            state["iteration"] += 1
+            state["svg"] = svg
+            (work_dir / f"slimsam-{state['iteration']}.svg").write_text(svg, encoding="utf-8")
+            show_svg(svg)
+            validation.clear()
+            with validation:
+                ui.label("Structural validation").classes("text-subtitle1").props(
+                    'role="heading" aria-level="3"'
+                )
+                ui.badge(
+                    "No detected errors" if report.valid else "Errors detected",
+                    color="positive" if report.valid else "negative",
+                )
+                ui.label(f"{report.error_count} errors · {report.warning_count} warnings")
+                ui.code(json.dumps(report.to_dict(), indent=2), language="json").classes("w-full")
+            download_button.enable()
+            companion_button.enable()
+            refine_button.enable()
+            await log("COMPLETE: SlimSAM conversion finished. Verify every mask, print label, braille cell, and physical proof.")
+        except Exception as exc:
+            await log(f"ERROR: {type(exc).__name__}: {exc}")
+            ui.notify(f"SlimSAM conversion failed: {exc}", type="negative")
+        finally:
+            state["busy"] = False
+            if state["original"] is not None and not state["preprocessing"]:
+                generate_button.enable()
+            if state["analysis_image"] is not None and not state["preprocessing"]:
+                slimsam_button.enable()
+            if state["svg"] is not None:
+                refine_button.enable()
 
     async def on_upload(event) -> None:
         if state["busy"] or state["preprocessing"]:
@@ -231,7 +330,7 @@ def studio() -> None:
         progress.update()
         state.update(
             original=path, name=event.file.name, svg=None, iteration=0,
-            analysis_report={}, analysis_preview=None, preprocessing=True,
+            analysis_report={}, analysis_preview=None, analysis_image=None, preprocessing=True,
             reviewed_labels=[], companion=None,
         )
         show_original(path)
@@ -240,6 +339,7 @@ def studio() -> None:
         download_button.disable()
         companion_button.disable()
         generate_button.disable()
+        slimsam_button.disable()
         refine_button.disable()
         await log(f"STAGE: Source loaded ({len(raw):,} bytes); original retained unchanged.")
         await log("STAGE: Running local figure preprocessing…")
@@ -247,6 +347,7 @@ def studio() -> None:
             result = await asyncio.to_thread(analyze_figure, path, work_dir / "analysis")
             state["analysis_report"] = result["report"]
             state["analysis_preview"] = result["preview_path"]
+            state["analysis_image"] = result["normalized_path"]
             state["reviewed_labels"] = [{**label, "accepted": True} for label in result["report"].get("ocr", {}).get("labels", [])]
             show_analysis()
             await log(
@@ -260,12 +361,15 @@ def studio() -> None:
                 "limitations": ["Generation can continue using the unchanged original source."],
             }
             state["analysis_preview"] = None
+            state["analysis_image"] = None
             state["reviewed_labels"] = []
             show_analysis()
             await log(f"WARNING: Local preprocessing unavailable ({type(exc).__name__}); original remains usable.")
         finally:
             state["preprocessing"] = False
             generate_button.enable()
+            if state["analysis_image"] is not None:
+                slimsam_button.enable()
 
     prompt_preview = None
 
@@ -282,6 +386,77 @@ def studio() -> None:
         ui.label(f"{settings.provider.upper()} · {settings.model} · Catppuccin Latte").classes("text-caption")
     with ui.column().classes("w-full max-w-screen-2xl mx-auto p-4 gap-3"):
         ui.label("Create, inspect, refine, and export tactile graphics").classes("text-subtitle1")
+        with ui.card().classes("w-full"):
+            ui.label("Output page and device").classes("text-h6").props('role="heading" aria-level="2"')
+            ui.label(
+                "These settings apply to both LLM and SlimSAM output. The default is US Letter swell paper."
+            ).classes("text-caption")
+            with ui.row().classes("w-full items-start"):
+                paper_size = ui.select(
+                    options={
+                        "letter": "US Letter / swell paper — 8.5 × 11 in",
+                        "11_5x11": "11.5 × 11 in — embosser stock",
+                    },
+                    value="letter",
+                    label="Paper size",
+                ).classes("w-full md:w-1/3")
+                index_braille_size = None
+                viewplus_braille_standard = None
+
+                def update_device_controls(event) -> None:
+                    index_braille_size.set_visibility(event.value == "index_basic_d_v5")
+                    viewplus_braille_standard.set_visibility(event.value == "viewplus_delta")
+
+                device_profile = ui.select(
+                    options={
+                        "swell": "Swell-form / microcapsule paper",
+                        "viewplus_delta": "ViewPlus Delta",
+                        "index_basic_d_v5": "Index Basic-D V5",
+                    },
+                    value="swell",
+                    label="Output device / spacing profile",
+                    on_change=update_device_controls,
+                ).classes("w-full md:w-1/3")
+                index_braille_size = ui.select(
+                    options=[2.2, 2.5, 3.2],
+                    value=2.5,
+                    label="Index braille font size (mm)",
+                ).classes("w-full md:w-1/4")
+                index_braille_size.set_visibility(False)
+                viewplus_braille_standard = ui.select(
+                    options=[
+                        "American Library of Congress",
+                        "American National Library of the Blind",
+                        "Marburg Medium",
+                        "Japanese Micro Braille",
+                        "Korean Standard",
+                    ],
+                    value="American Library of Congress",
+                    label="ViewPlus Braille spacing standard",
+                ).classes("w-full md:w-1/4")
+                viewplus_braille_standard.set_visibility(False)
+            with ui.expansion("Manual physical calibration (optional)", value=False).classes("w-full"):
+                ui.label(
+                    "Measure a test output on the actual paper/device. Enter scale corrections and offsets here; "
+                    "100% and 0 mm preserve nominal geometry. Scale and offsets are applied to the final SVG artwork; feature spacing is a generation target, not an automatic guarantee."
+                ).classes("text-caption")
+                with ui.row().classes("w-full items-start"):
+                    margin_x = ui.number("Left/right safe margin (mm; blank = paper default)", value=None, min=0, max=100, step=0.1).classes("w-full md:w-1/4")
+                    margin_y = ui.number("Top/bottom safe margin (mm; blank = paper default)", value=None, min=0, max=100, step=0.1).classes("w-full md:w-1/4")
+                    calibration_scale_x = ui.number("Horizontal scale (%)", value=100, min=50, max=150, step=0.1).classes("w-full md:w-1/4")
+                    calibration_scale_y = ui.number("Vertical scale (%)", value=100, min=50, max=150, step=0.1).classes("w-full md:w-1/4")
+                with ui.row().classes("w-full items-start"):
+                    calibration_offset_x = ui.number("Horizontal offset (mm)", value=0, min=-25, max=25, step=0.1).classes("w-full md:w-1/4")
+                    calibration_offset_y = ui.number("Vertical offset (mm)", value=0, min=-25, max=25, step=0.1).classes("w-full md:w-1/4")
+                    minimum_feature_spacing = ui.number("Target minimum feature spacing (mm; model guidance)", value=None, min=0.5, max=20, step=0.1).classes("w-full md:w-1/3")
+                with ui.row().classes("w-full items-start"):
+                    braille_dot_pitch = ui.number("Braille dot pitch (mm)", value=2.5, min=1.5, max=4, step=0.05).classes("w-full md:w-1/4")
+                    braille_dot_radius = ui.number("Braille dot radius (mm)", value=0.72, min=0.3, max=1.5, step=0.02).classes("w-full md:w-1/4")
+            ui.label(
+                "Device profiles provide geometry guidance, not a printer driver. "
+                "Confirm paper feed/form size, braille spacing, dot height, and minimum feature clearance "
+                "in the embosser software, then test on the actual stock."
+            ).classes("text-caption")
         with ui.row().classes("w-full items-start gap-4"):
             with ui.card().classes("w-full md:w-1/2"):
                 ui.label("Original image").classes("text-h6").props('role="heading" aria-level="2"')
@@ -328,9 +503,18 @@ def studio() -> None:
                     placeholder="Describe tactile simplification, audience, page size, or content priorities…",
                 ).classes("w-full")
                 generate_button = ui.button(
-                    "Generate new SVG", on_click=lambda: generate(initial.value)
+                    "Generate new SVG (LLM)", on_click=lambda: generate(initial.value)
                 ).props("color=primary")
                 generate_button.disable()
+                slimsam_button = ui.button(
+                    "Run SlimSAM Conversion",
+                    on_click=generate_slimsam,
+                ).props("color=secondary")
+                slimsam_button.disable()
+                ui.label(
+                    "Optional local segmentation route. SlimSAM and its model weights are loaded only "
+                    "after this button is pressed; it is never part of the default run."
+                ).classes("text-caption")
             with ui.card().classes("w-1/2"):
                 ui.label("Generated result").classes("text-h6").props('role="heading" aria-level="2"')
                 output_frame = ui.column().props(
