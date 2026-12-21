@@ -1,7 +1,7 @@
 """Local, best-effort figure analysis used to inform SVG generation.
 
-The original upload is never modified. Pillow provides a dependency-light baseline;
-OpenCV and Tesseract add richer geometry/OCR when installed.
+The original upload is never modified. Pillow provides the baseline, OpenCV adds
+geometric analysis, and RapidOCR runs TactiDiagram's PaddleOCR model family locally.
 """
 from __future__ import annotations
 
