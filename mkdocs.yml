@@ -4,15 +4,11 @@ site_url: https://mrhunsaker.github.io/AI_Assisted_Tactile_Graphics/
 repo_url: https://github.com/mrhunsaker/AI_Assisted_Tactile_Graphics
 repo_name: mrhunsaker/AI_Assisted_Tactile_Graphics
 theme:
-  name: material
+  name: catppuccin
   palette:
-    - scheme: latte
-      primary: mauve
-      accent: teal
-  features:
-    - navigation.sections
-    - navigation.top
-    - content.code.copy
+    scheme: catppuccin-latte
+    primary: custom
+    accent: custom
 plugins:
   - search
 markdown_extensions:
