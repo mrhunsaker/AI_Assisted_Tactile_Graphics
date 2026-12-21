@@ -353,6 +353,7 @@ def _svg_from_masks(
     device_label = str(output_config.get("device_label", "Swell-form / microcapsule paper"))
     device_description = str(output_config.get("device_description", "Generic swell-paper workflow."))
     index_braille_size = output_config.get("index_braille_size_mm")
+    viewplus_braille_standard = output_config.get("viewplus_braille_standard")
     scale = min(
         (page_width - 2 * page_margin) / image.width,
         (page_height - 2 * page_margin) / image.height,
@@ -374,6 +375,7 @@ def _svg_from_masks(
         f'<desc>Output device: {html.escape(device_label)}. {html.escape(device_description)} '
         f'Paper: {page_width} by {page_height} mm. Index braille font selection: '
         f'{html.escape(str(index_braille_size))} mm where applicable. '
+        f'ViewPlus Braille standard: {html.escape(str(viewplus_braille_standard))}. '
         'Point-prompted SlimSAM masks with independently editable print and preliminary uncontracted braille labels using a limited English character map. Verify UEB, placement, and tactile dimensions before production.</desc>',
         f'<g id="diagram-parts" transform="translate({offset_x:.4f} {offset_y:.4f})">',
     ]
