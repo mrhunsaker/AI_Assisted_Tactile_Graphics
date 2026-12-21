@@ -10,14 +10,19 @@ def test_raster_preprocessing_is_local_and_preserves_original(tmp_path: Path, mo
     source = tmp_path / "source.png"
     Image.new("RGB", (80, 40), "white").save(source)
     before = source.read_bytes()
+    monkeypatch.setattr(
+        "app.preprocess.run_paddle_ocr",
+        lambda _: {"status": "no_text_detected", "labels": []},
+    )
 
-    monkeypatch.setattr(\n        "app.preprocess.run_paddle_ocr",\n        lambda _: {"status": "no_text_detected", "labels": []},\n    )\n    result = analyze_figure(source, tmp_path / "work")
+    result = analyze_figure(source, tmp_path / "work")
 
     assert result["status"] == "complete"
     assert result["normalized_path"].is_file()
     assert result["preview_path"].is_file()
     assert result["report_path"].is_file()
-    assert result["report"]["analysis_dimensions"] == {"width": 80, "height": 40}\n    assert result["report"]["ocr"]["status"] == "not_installed"
+    assert result["report"]["analysis_dimensions"] == {"width": 80, "height": 40}
+    assert result["report"]["ocr"]["status"] == "no_text_detected"
     assert source.read_bytes() == before
 
 
@@ -36,8 +41,12 @@ def test_excessive_pixel_dimensions_are_rejected(tmp_path: Path, monkeypatch):
     class FakeImage:
         width = 100_000
         height = 100_000
-        def __enter__(self): return self
-        def __exit__(self, *_): return False
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *_):
+            return False
 
     monkeypatch.setattr("app.preprocess.Image.open", lambda _: FakeImage())
     with pytest.raises(ValueError, match="safety limit"):
@@ -65,6 +74,7 @@ def test_paddleocr_empty_result_is_valid():
 def test_default_paddle_engine_matches_tactidiagram_model_pairing(monkeypatch):
     import sys
     from types import SimpleNamespace
+
     import app.preprocess as preprocess
 
     captured = {}

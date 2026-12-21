@@ -18,7 +18,9 @@ NiceGUI studio for creating and refining Inkscape-editable tactile-graphics SVGs
 - Iterate with the immutable original, previous generated SVG, and new feedback.
 - Download the selected SVG. The bottom panel reports processing stages, streams model output in readable batches, and exposes the exact assembled prompt.
 
-Install the local computer-vision and PaddleOCR stack with `pip install -e '.[vision]'`. OCR model files are downloaded to the local RapidOCR cache on first use; no Tesseract installation is needed or used. See [the preprocessing guide](docs/preprocessing.md).\n\n## Standalone guidance and validators
+Install the local computer-vision and PaddleOCR stack with `pip install -e '.[vision]'`. OCR model files are downloaded to the local RapidOCR cache on first use; no Tesseract installation is needed or used. See [the preprocessing guide](docs/preprocessing.md).
+
+## Standalone guidance and validators
 - `prompts/generate-tactile-graphics-standards.json`
 - `validate_tactile_svg.py` (Python 3.14+)
 - `validate-tactile-svg.ts` (Node.js 24+, fast-xml-parser)
