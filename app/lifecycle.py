@@ -7,4 +7,4 @@ def operation_status_message(operation: str, succeeded: bool, has_existing_svg: 
         return f"{operation} finished successfully."
     if has_existing_svg:
         return f"{operation} failed. The previous SVG is unchanged."
-    return f"{operation} failed; no SVG was produced.
+    return f"{operation} failed; no SVG was produced."
