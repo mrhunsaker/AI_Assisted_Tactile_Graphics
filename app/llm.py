@@ -86,6 +86,7 @@ async def generate_svg(
         "coordinate_resolution_mm": None,
         "minimum_graphic_dot_spacing_mm": None,
         "index_braille_size_mm": None,
+        "viewplus_braille_standard": None,
         "production_note": "Verify settings with a physical test output.",
     }
     prompt = (
@@ -95,6 +96,7 @@ async def generate_svg(
         f"OUTPUT DEVICE PROFILE: {output_config['device_label']}. "
         f"{output_config['device_description']}\n"
         f"Index braille font size selection (if applicable): {output_config['index_braille_size_mm']} mm.\n"
+        f"ViewPlus braille spacing standard (if applicable): {output_config['viewplus_braille_standard']}.\n"
         f"Production constraints: {output_config['production_note']}\n"
         "Keep all geometry within the selected page boundary. Do not scale tactile dots or braille merely "
         "to match a nominal DPI; coordinate resolution is not the same as physical dot diameter or safe spacing. "
