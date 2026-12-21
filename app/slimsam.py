@@ -241,9 +241,9 @@ def _select_mask(torch, processor, model, device, image, embedding, points):
             multimask_output=True,
         )
     masks = processor.post_process_masks(
-        output.pred_masks,
-        prompt_inputs["original_sizes"],
-        prompt_inputs["reshaped_input_sizes"],
+        output.pred_masks.detach().cpu(),
+        prompt_inputs["original_sizes"].cpu(),
+        prompt_inputs["reshaped_input_sizes"].cpu(),
     )[0][0]
     scores = output.iou_scores.reshape(-1)
     candidates = []
