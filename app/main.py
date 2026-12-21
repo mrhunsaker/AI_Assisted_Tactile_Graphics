@@ -431,7 +431,7 @@ def studio() -> None:
             'role="heading" aria-level="1"'
         )
         ui.label(f"{settings.provider.upper()} · {settings.model} · Catppuccin Latte").classes("text-caption")
-    with ui.element("main").props('id="main-content" tabindex="-1" aria-label="Tactile graphics workspace"').classes(
+    with ui.element("section").props('id="main-content" tabindex="-1" aria-label="Tactile graphics workspace"').classes(
         "w-full max-w-screen-2xl mx-auto p-4 gap-3"
     ):
         ui.label("Create, inspect, refine, and export tactile graphics").classes("text-subtitle1").props(
@@ -529,7 +529,7 @@ def studio() -> None:
                 ui.add_body_html(f"""
                     <script>
                     (() => {{
-                      const rootId = "{uploader.id}";
+                      const rootId = "c{uploader.id}";
                       const applyNames = () => {{
                         const root = document.getElementById(rootId);
                         if (!root) return false;
