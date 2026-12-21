@@ -220,7 +220,7 @@ def _select_mask(torch, processor, model, device, image, embedding, points):
         output.pred_masks,
         prompt_inputs["original_sizes"],
         prompt_inputs["reshaped_input_sizes"],
-    )[0]
+    )[0][0]
     scores = output.iou_scores.reshape(-1)
     candidates = []
     plane = image.width * image.height
@@ -334,7 +334,7 @@ def _svg_from_masks(image, labels: list[dict[str, Any]], masks: list[Any]) -> st
         f'<svg xmlns="http://www.w3.org/2000/svg" '
         f'width="{PAGE_WIDTH_MM}mm" height="{PAGE_HEIGHT_MM}mm" viewBox="0 0 {PAGE_WIDTH_MM} {PAGE_HEIGHT_MM}">',
         '<title>SlimSAM tactile diagram conversion draft</title>',
-        '<desc>Point-prompted SlimSAM masks with independently editable print and preliminary uncontracted braille labels. Human review is required.</desc>',
+        '<desc>Point-prompted SlimSAM masks with independently editable print and preliminary uncontracted braille labels using a limited English character map. Verify UEB, placement, and tactile dimensions before production.</desc>',
         '<g id="diagram-parts" transform="translate(%.4f %.4f)">' % (offset_x, offset_y),
     ]
     for index, (label, mask) in enumerate(zip(labels, masks), start=1):
@@ -344,7 +344,7 @@ def _svg_from_masks(image, labels: list[dict[str, Any]], masks: list[Any]) -> st
         if path:
             parts.append(
                 f'<g id="part-{index}" data-label="{html.escape(label["text"], quote=True)}">'
-                f'<path d="{path}" fill="none" stroke="#000" stroke-width="0.45" fill-rule="evenodd"/>'
+                f'<path d="{path}" fill="none" stroke="#000" stroke-width="0.7" fill-rule="evenodd"/>'
                 "</g>"
             )
     parts.append("</g>")
