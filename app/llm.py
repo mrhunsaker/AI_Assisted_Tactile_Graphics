@@ -1,7 +1,10 @@
 """Provider-neutral streaming image-to-SVG generation via LiteLLM."""
-import base64,mimetypes
+import base64
+import mimetypes
 from pathlib import Path
+
 from litellm import acompletion
+
 from app.config import settings
 
 def model_name():

@@ -2,7 +2,7 @@ name: Documentation
 
 on:
   push:
-    branches: [main]
+    branches: [main, feat/nicegui-tactile-graphics-studio]
     paths:
       - "docs/**"
       - "zensical.toml"
@@ -34,6 +34,7 @@ jobs:
           path: site
 
   deploy:
+    if: github.ref == 'refs/heads/main'
     environment:
       name: github-pages
       url: \${{ steps.deployment.outputs.page_url }}
