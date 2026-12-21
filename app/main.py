@@ -11,6 +11,7 @@ from nicegui import ui
 from app.companion import build_companion_worksheet
 from app.config import settings
 from app.llm import generate_svg
+from app.output_profiles import build_output_config
 from app.preprocess import analyze_figure
 from app.slimsam import generate_slimsam_svg
 from app.svg_safety import validate_svg_safety
@@ -46,6 +47,13 @@ def studio() -> None:
         "analysis_report": {}, "analysis_preview": None, "analysis_image": None, "preprocessing": False,
         "reviewed_labels": [], "companion": None,
     }
+
+    def current_output_config() -> dict:
+        return build_output_config(
+            paper_size=paper_size.value,
+            device_profile=device_profile.value,
+            index_braille_size_mm=index_braille_size.value,
+        )
 
     async def log(message: str) -> None:
         updated = (progress.text or "") + ("" if not progress.text else "\n") + str(message)
@@ -157,6 +165,7 @@ def studio() -> None:
                     },
                 },
                 analysis_preview_path=state["analysis_preview"],
+                output_config=current_output_config(),
                 on_prompt=lambda value: set_prompt_preview(value),
             )
             await log("STAGE: Running structural SVG validation…")
@@ -232,7 +241,11 @@ def studio() -> None:
                 if label.get("accepted") and label.get("text", "").strip()
             ]
             svg = await asyncio.to_thread(
-                generate_slimsam_svg, state["analysis_image"], state["analysis_report"], reviewed
+                generate_slimsam_svg,
+                state["analysis_image"],
+                state["analysis_report"],
+                reviewed,
+                current_output_config(),
             )
             await log("STAGE: SlimSAM masks converted to editable SVG paths and separate label groups.")
             validate_svg_safety(svg)
@@ -359,6 +372,46 @@ def studio() -> None:
         ui.label(f"{settings.provider.upper()} · {settings.model} · Catppuccin Latte").classes("text-caption")
     with ui.column().classes("w-full max-w-screen-2xl mx-auto p-4 gap-3"):
         ui.label("Create, inspect, refine, and export tactile graphics").classes("text-subtitle1")
+        with ui.card().classes("w-full"):
+            ui.label("Output page and device").classes("text-h6").props('role="heading" aria-level="2"')
+            ui.label(
+                "These settings apply to both LLM and SlimSAM output. The default is US Letter swell paper."
+            ).classes("text-caption")
+            with ui.row().classes("w-full items-start"):
+                paper_size = ui.select(
+                    options={
+                        "letter": "US Letter / swell paper — 8.5 × 11 in",
+                        "11_5x11": "11.5 × 11 in — embosser stock",
+                    },
+                    value="letter",
+                    label="Paper size",
+                ).classes("w-full md:w-1/3")
+                index_braille_size = None
+
+                def update_device_controls(event) -> None:
+                    index_braille_size.set_visibility(event.value == "index_basic_d_v5")
+
+                device_profile = ui.select(
+                    options={
+                        "swell": "Swell-form / microcapsule paper",
+                        "viewplus_delta": "ViewPlus Delta",
+                        "index_basic_d_v5": "Index Basic-D V5",
+                    },
+                    value="swell",
+                    label="Output device / spacing profile",
+                    on_change=update_device_controls,
+                ).classes("w-full md:w-1/3")
+                index_braille_size = ui.select(
+                    options=[2.2, 2.5, 3.2],
+                    value=2.5,
+                    label="Index braille font size (mm)",
+                ).classes("w-full md:w-1/4")
+                index_braille_size.set_visibility(False)
+            ui.label(
+                "Device profiles provide geometry guidance, not a printer driver. "
+                "Confirm paper feed/form size, braille spacing, dot height, and minimum feature clearance "
+                "in the embosser software, then test on the actual stock."
+            ).classes("text-caption")
         with ui.row().classes("w-full items-start gap-4"):
             with ui.card().classes("w-full md:w-1/2"):
                 ui.label("Original image").classes("text-h6").props('role="heading" aria-level="2"')
