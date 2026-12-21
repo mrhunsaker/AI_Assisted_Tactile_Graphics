@@ -540,11 +540,12 @@ def studio() -> None:
                           input.setAttribute("aria-label", "Choose original image file");
                           input.setAttribute("title", "Choose original image file");
                         }}
-                        root.querySelectorAll(".q-uploader__header .q-btn").forEach((button) => {{
+                        const triggers = root.querySelectorAll(".q-uploader__header .q-btn");
+                        triggers.forEach((button) => {{
                           button.setAttribute("aria-label", "Choose original image file");
                           button.setAttribute("title", "Choose original image file");
                         }});
-                        return Boolean(input);
+                        return Boolean(input && triggers.length);
                       }};
                       if (!applyNames()) {{
                         const observer = new MutationObserver(() => {{
@@ -578,7 +579,7 @@ def studio() -> None:
             with ui.card().classes("w-full md:w-1/2"):
                 ui.label("Generated result").classes("text-h6").props('role="heading" aria-level="2"')
                 output_frame = ui.column().props(
-                    'role="region" aria-label="Generated SVG preview"'
+                    'role="region" aria-label="Generated SVG preview" aria-busy="false"'
                 ).classes("w-full")
                 ui.label("No generated result yet.").classes("text-grey")
                 feedback = ui.textarea(
