@@ -15,6 +15,9 @@ def test_generation_includes_analysis_and_streams_observable_events(tmp_path, mo
     progress = []
     prompts = []
 
+    async def record_progress(message):
+        progress.append(message)
+
     async def fake_completion(**kwargs):
         captured.update(kwargs)
 
@@ -33,7 +36,7 @@ def test_generation_includes_analysis_and_streams_observable_events(tmp_path, mo
         original_name="source.png",
         previous_svg=None,
         instructions="Keep labels clear.",
-        progress=progress.append,
+        progress=record_progress,
         analysis_report={"ocr": {"status": "available", "labels": [{"text": "Cell wall"}]}},
         analysis_preview_path=preview,
         on_prompt=prompts.append,
