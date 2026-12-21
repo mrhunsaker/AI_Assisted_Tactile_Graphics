@@ -31,6 +31,6 @@ def validate_upload(raw: bytes, suffix: str) -> str | None:
             if image.width * image.height > MAX_IMAGE_PIXELS:
                 return "The image dimensions exceed the 50-megapixel safety limit."
             image.verify()
-    except (UnidentifiedImageError, OSError, ValueError):
+    except (Image.DecompressionBombError, UnidentifiedImageError, OSError, ValueError):
         return "The file does not contain a readable JPG, BMP, or PNG image."
     return None
