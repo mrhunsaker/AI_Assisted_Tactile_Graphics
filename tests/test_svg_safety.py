@@ -15,3 +15,15 @@ def test_safe_svg_is_accepted():
 def test_active_or_external_svg_is_rejected(svg, message):
     with pytest.raises(ValueError, match=message):
         validate_svg_safety(svg)
+
+
+def test_external_css_import_is_rejected():
+    svg = '<svg xmlns="http://www.w3.org/2000/svg"><style>@import url(https://example.com/x.css);</style></svg>'
+    with pytest.raises(ValueError, match="CSS imports"):
+        validate_svg_safety(svg)
+
+
+def test_external_css_url_is_rejected_even_with_local_reference():
+    svg = '<svg xmlns="http://www.w3.org/2000/svg"><style>.a{fill:url(#local);filter:url(https://example.com/f.svg#f)}</style></svg>'
+    with pytest.raises(ValueError, match="External CSS"):
+        validate_svg_safety(svg)

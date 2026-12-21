@@ -7,6 +7,15 @@ from defusedxml.common import DefusedXmlException
 ACTIVE_ELEMENTS = {"script", "foreignobject", "iframe", "object", "embed", "audio", "video"}
 
 
+def _external_css_urls(value: str) -> bool:
+    normalized = value.lower()
+    for part in normalized.split("url(")[1:]:
+        target = part.split(")", 1)[0].strip().strip("'\\\"")
+        if not target.startswith("#"):
+            return True
+    return False
+
+
 def validate_svg_safety(svg_text: str) -> None:
     """Raise ValueError when SVG contains active content or external resources."""
     try:
@@ -28,5 +37,11 @@ def validate_svg_safety(svg_text: str) -> None:
                 raise ValueError("External SVG resource references are not permitted.")
             if "javascript:" in normalized or "data:text/html" in normalized:
                 raise ValueError("Executable or HTML data URLs are not permitted.")
-            if "url(" in normalized and "url(#" not in normalized.replace(" ", ""):
-                raise ValueError("External CSS url() references are not permitted.")
+            if _external_css_urls(normalized):
+                raise ValueError("External CSS url() references are not permitted in SVG.")
+        if tag == "style" and element.text:
+            style_text = element.text.lower()
+            if "@import" in style_text:
+                raise ValueError("External CSS imports are not permitted in SVG.")
+            if _external_css_urls(style_text):
+                raise ValueError("External CSS url() references are not permitted in SVG.")
