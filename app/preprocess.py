@@ -165,11 +165,12 @@ def analyze_figure(source_path: Path, output_dir: Path) -> dict[str, Any]:
         }
 
     # The preview is deliberately an analysis aid, not a replacement for the source.
-    draw = ImageDraw.Draw(edge_image.convert("RGB"))
+    preview_image = edge_image.convert("RGB")
+    draw = ImageDraw.Draw(preview_image)
     for label in report["ocr"]["labels"]:
         x, y = label["x"], label["y"]
         draw.rectangle((x, y, x + label["width"], y + label["height"]), outline="#d20f39", width=2)
-    edge_image.convert("RGB").save(preview_path, format="PNG", optimize=True)
+    preview_image.save(preview_path, format="PNG", optimize=True)
     report_path = output_dir / "figure-analysis.json"
     report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
     return {
