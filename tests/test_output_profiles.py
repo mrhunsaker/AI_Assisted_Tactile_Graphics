@@ -34,3 +34,11 @@ def test_index_profile_exposes_braille_font_sizes_without_claiming_dot_spacing()
 def test_invalid_index_braille_size_is_rejected():
     with pytest.raises(ValueError, match="Index Basic-D V5"):
         build_output_config(device_profile="index_basic_d_v5", index_braille_size_mm=2.7)
+
+
+def test_viewplus_braille_standard_is_configurable():
+    config = build_output_config(
+        device_profile="viewplus_delta",
+        viewplus_braille_standard="Marburg Medium",
+    )
+    assert config["viewplus_braille_standard"] == "Marburg Medium"
