@@ -98,7 +98,7 @@ def _leader_anchors(labels: list[dict[str, Any]], image, cv2) -> list[dict[str, 
     # Estimate solid drawing occupancy to avoid treating labels printed on the
     # figure itself as external callouts with leaders.
     solid = foreground * 255
-    kernel_size = max(5, int(round(0.008 * math.hypot(image.width, image.height))) | 1)
+    kernel_size = max(5, round(0.008 * math.hypot(image.width, image.height)) | 1)
     solid_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kernel_size, kernel_size))
     solid = cv2.morphologyEx(solid, cv2.MORPH_OPEN, solid_kernel)
     solid = cv2.morphologyEx(solid, cv2.MORPH_CLOSE, solid_kernel)
@@ -215,7 +215,7 @@ def _leader_anchors(labels: list[dict[str, Any]], image, cv2) -> list[dict[str, 
                 (cx, label["y"] + label["height"] + 0.5 * h),
             ]
         for x, y in candidates_xy:
-            ix, iy = int(round(x)), int(round(y))
+            ix, iy = round(x), round(y)
             if 0 <= ix < image.width and 0 <= iy < image.height and foreground[iy, ix]:
                 points.append((float(ix), float(iy)))
                 if label.get("leader"):
@@ -356,11 +356,11 @@ def _svg_from_masks(image, labels: list[dict[str, Any]], masks: list[Any]) -> st
 
     parts = [
         '<?xml version="1.0" encoding="UTF-8"?>',
-        f'<svg xmlns="http://www.w3.org/2000/svg" '
-        f'width="{PAGE_WIDTH_MM}mm" height="{PAGE_HEIGHT_MM}mm" viewBox="0 0 {PAGE_WIDTH_MM} {PAGE_HEIGHT_MM}">',
+        (f'<svg xmlns="http://www.w3.org/2000/svg" width="{PAGE_WIDTH_MM}mm" '
+         f'height="{PAGE_HEIGHT_MM}mm" viewBox="0 0 {PAGE_WIDTH_MM} {PAGE_HEIGHT_MM}">'),
         '<title>SlimSAM tactile diagram conversion draft</title>',
         '<desc>Point-prompted SlimSAM masks with independently editable print and preliminary uncontracted braille labels using a limited English character map. Verify UEB, placement, and tactile dimensions before production.</desc>',
-        '<g id="diagram-parts" transform="translate(%.4f %.4f)">' % (offset_x, offset_y),
+        f'<g id="diagram-parts" transform="translate({offset_x:.4f} {offset_y:.4f})">',
     ]
     for index, (label, mask) in enumerate(zip(labels, masks), start=1):
         if mask is None:
@@ -373,7 +373,7 @@ def _svg_from_masks(image, labels: list[dict[str, Any]], masks: list[Any]) -> st
                 "</g>"
             )
     parts.append("</g>")
-    parts.append('<g id="leader-lines" fill="none" stroke="#000" stroke-width="0.3" transform="translate(%.4f %.4f) scale(%.6f)">' % (offset_x, offset_y, scale))
+    parts.append(f'<g id="leader-lines" fill="none" stroke="#000" stroke-width="0.3" transform="translate({offset_x:.4f} {offset_y:.4f}) scale({scale:.6f})">')
     for index, label in enumerate(labels, start=1):
         leader = label.get("leader")
         if leader:
@@ -382,7 +382,7 @@ def _svg_from_masks(image, labels: list[dict[str, Any]], masks: list[Any]) -> st
             )
     parts.append("</g>")
     parts.append('<g id="print-labels" fill="#000" font-family="sans-serif" font-size="20">')
-    parts.append('<g id="print-labels-positioned" transform="translate(%.4f %.4f) scale(%.6f)">' % (offset_x, offset_y, scale))
+    parts.append(f'<g id="print-labels-positioned" transform="translate({offset_x:.4f} {offset_y:.4f}) scale({scale:.6f})">')
     for index, label in enumerate(labels, start=1):
         if not label.get("text", "").strip():
             continue
@@ -393,7 +393,7 @@ def _svg_from_masks(image, labels: list[dict[str, Any]], masks: list[Any]) -> st
             f'{html.escape(label["text"])}</text>'
         )
     parts.append("</g></g>")
-    parts.append('<g id="braille-labels" fill="#000" stroke="none" transform="translate(%.4f %.4f)">' % (offset_x, offset_y))
+    parts.append(f'<g id="braille-labels" fill="#000" stroke="none" transform="translate({offset_x:.4f} {offset_y:.4f})">')
     for index, label in enumerate(labels, start=1):
         if not label.get("text", "").strip():
             continue
