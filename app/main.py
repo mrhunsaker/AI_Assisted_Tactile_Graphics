@@ -11,7 +11,7 @@ from nicegui import ui
 from app.companion import build_companion_worksheet
 from app.config import settings
 from app.llm import generate_svg
-from app.output_profiles import build_output_config
+from app.output_profiles import apply_output_calibration, build_output_config
 from app.preprocess import analyze_figure
 from app.slimsam import generate_slimsam_svg
 from app.svg_safety import validate_svg_safety
@@ -54,6 +54,15 @@ def studio() -> None:
             device_profile=device_profile.value,
             index_braille_size_mm=index_braille_size.value,
             viewplus_braille_standard=viewplus_braille_standard.value,
+            margin_x_mm=margin_x.value,
+            margin_y_mm=margin_y.value,
+            calibration_scale_x_pct=calibration_scale_x.value,
+            calibration_scale_y_pct=calibration_scale_y.value,
+            calibration_offset_x_mm=calibration_offset_x.value,
+            calibration_offset_y_mm=calibration_offset_y.value,
+            minimum_feature_spacing_mm=minimum_feature_spacing.value or None,
+            braille_dot_pitch_mm=braille_dot_pitch.value,
+            braille_dot_radius_mm=braille_dot_radius.value,
         )
 
     async def log(message: str) -> None:
@@ -169,7 +178,8 @@ def studio() -> None:
                 output_config=current_output_config(),
                 on_prompt=lambda value: set_prompt_preview(value),
             )
-            await log("STAGE: Running structural SVG validation…")
+            svg = apply_output_calibration(svg, current_output_config())
+            await log("STAGE: Applied user physical calibration; running structural SVG validation…")
             validate_svg_safety(svg)
             report = validate_tactile_svg(
                 svg,
@@ -248,7 +258,8 @@ def studio() -> None:
                 reviewed,
                 current_output_config(),
             )
-            await log("STAGE: SlimSAM masks converted to editable SVG paths and separate label groups.")
+            svg = apply_output_calibration(svg, current_output_config())
+            await log("STAGE: SlimSAM masks converted; user physical calibration applied.")
             validate_svg_safety(svg)
             guidance = json.loads(GUIDANCE.read_text(encoding="utf-8"))
             report = validate_tactile_svg(
@@ -422,6 +433,23 @@ def studio() -> None:
                     label="ViewPlus Braille spacing standard",
                 ).classes("w-full md:w-1/4")
                 viewplus_braille_standard.set_visibility(False)
+            with ui.expansion("Manual physical calibration (optional)", value=False).classes("w-full"):
+                ui.label(
+                    "Measure a test output on the actual paper/device. Enter scale corrections and offsets here; "
+                    "100% and 0 mm preserve nominal geometry. These values are applied to the final SVG artwork."
+                ).classes("text-caption")
+                with ui.row().classes("w-full items-start"):
+                    margin_x = ui.number("Left/right safe margin (mm)", value=12.7, min=0, max=100, step=0.1).classes("w-full md:w-1/4")
+                    margin_y = ui.number("Top/bottom safe margin (mm)", value=12.7, min=0, max=100, step=0.1).classes("w-full md:w-1/4")
+                    calibration_scale_x = ui.number("Horizontal scale (%)", value=100, min=50, max=150, step=0.1).classes("w-full md:w-1/4")
+                    calibration_scale_y = ui.number("Vertical scale (%)", value=100, min=50, max=150, step=0.1).classes("w-full md:w-1/4")
+                with ui.row().classes("w-full items-start"):
+                    calibration_offset_x = ui.number("Horizontal offset (mm)", value=0, min=-25, max=25, step=0.1).classes("w-full md:w-1/4")
+                    calibration_offset_y = ui.number("Vertical offset (mm)", value=0, min=-25, max=25, step=0.1).classes("w-full md:w-1/4")
+                    minimum_feature_spacing = ui.number("Minimum feature spacing (mm; optional)", value=None, min=0.5, max=20, step=0.1).classes("w-full md:w-1/3")
+                with ui.row().classes("w-full items-start"):
+                    braille_dot_pitch = ui.number("Braille dot pitch (mm)", value=2.5, min=1.5, max=4, step=0.05).classes("w-full md:w-1/4")
+                    braille_dot_radius = ui.number("Braille dot radius (mm)", value=0.72, min=0.3, max=1.5, step=0.02).classes("w-full md:w-1/4")
             ui.label(
                 "Device profiles provide geometry guidance, not a printer driver. "
                 "Confirm paper feed/form size, braille spacing, dot height, and minimum feature clearance "
