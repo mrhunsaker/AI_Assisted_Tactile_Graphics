@@ -162,6 +162,7 @@ export function validateTactileSvg(
     ignoreAttributes: false,
     attributeNamePrefix: '@_',
     trimValues: false,
+    alwaysCreateTextNode: true,
   });
   const doc = parser.parse(svgText) as XmlNode;
   const root = doc.svg as XmlNode | undefined;

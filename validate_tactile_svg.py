@@ -1,17 +1,16 @@
-#!/usr/bin/env python3
 """
 Standalone & importable validator for BANA 2022 / NLS Spec 800 tactile SVG files.
 Targets Python 3.14+ (uses native lazy annotations, no __future__ import needed).
 """
 
-from dataclasses import asdict, dataclass
 import argparse
 import json
 import math
-from pathlib import Path
 import re
-import sys
+from dataclasses import asdict, dataclass
+from pathlib import Path
 from typing import Any, Literal
+
 from defusedxml import ElementTree as ET
 from defusedxml.common import DefusedXmlException
 

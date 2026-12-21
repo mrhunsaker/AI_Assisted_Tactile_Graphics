@@ -118,8 +118,9 @@ def studio() -> None:
         if suffix == ".svg":
             try:
                 from defusedxml import ElementTree
+                from defusedxml.common import DefusedXmlException
                 ElementTree.fromstring(raw)
-            except Exception as exc:
+            except (ElementTree.ParseError, DefusedXmlException) as exc:
                 ui.notify(f"Invalid or unsafe SVG upload: {exc}", type="negative")
                 return
         path = work_dir / ("original" + suffix)
