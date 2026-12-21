@@ -349,14 +349,15 @@ def _svg_from_masks(
     output_config = output_config or {}
     page_width = float(output_config.get("page_width_mm", PAGE_WIDTH_MM))
     page_height = float(output_config.get("page_height_mm", PAGE_HEIGHT_MM))
-    page_margin = float(output_config.get("page_margin_mm", PAGE_MARGIN_MM))
+    page_margin_x = float(output_config.get("page_margin_x_mm", output_config.get("page_margin_mm", PAGE_MARGIN_MM)))
+    page_margin_y = float(output_config.get("page_margin_y_mm", output_config.get("page_margin_mm", PAGE_MARGIN_MM)))
     device_label = str(output_config.get("device_label", "Swell-form / microcapsule paper"))
     device_description = str(output_config.get("device_description", "Generic swell-paper workflow."))
     index_braille_size = output_config.get("index_braille_size_mm")
     viewplus_braille_standard = output_config.get("viewplus_braille_standard")
     scale = min(
-        (page_width - 2 * page_margin) / image.width,
-        (page_height - 2 * page_margin) / image.height,
+        (page_width - 2 * page_margin_x) / image.width,
+        (page_height - 2 * page_margin_y) / image.height,
     )
     rendered_width = image.width * scale
     rendered_height = image.height * scale
