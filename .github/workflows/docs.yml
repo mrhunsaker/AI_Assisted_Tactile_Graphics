@@ -27,7 +27,9 @@ jobs:
         with:
           python-version: "3.14"
       - run: python -m pip install --upgrade pip
-      - run: pip install "zensical>=0.0.37" "catppuccin-zensical>=0.3.0"
+      - run: pip install "mkdocs>=1.6,<2" "mkdocs-material>=9" "catppuccin-zensical==0.2.3"
+      - run: mkdocs build --strict --clean
+      - run: pip install --upgrade "zensical>=0.0.37" "catppuccin-zensical>=0.3.0"
       - run: zensical build --clean
       - uses: actions/upload-pages-artifact@v3
         with:
