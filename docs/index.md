@@ -1,20 +1,39 @@
 # AI-Assisted Tactile Graphics
 
-[![CI](https://img.shields.io/github/actions/workflow/status/mrhunsaker/AI_Assisted_Tactile_Graphics/ci.yml?label=CI)](https://github.com/mrhunsaker/AI_Assisted_Tactile_Graphics/actions) [![Python](https://img.shields.io/badge/Python-3.11%2B-3776AB?logo=python)](https://python.org/) [![NiceGUI](https://img.shields.io/badge/UI-NiceGUI-5898D4)](https://nicegui.io/) [![License](https://img.shields.io/github/license/mrhunsaker/AI_Assisted_Tactile_Graphics)](../LICENSE) [![Issues](https://img.shields.io/github/issues/mrhunsaker/AI_Assisted_Tactile_Graphics)](https://github.com/mrhunsaker/AI_Assisted_Tactile_Graphics/issues)
+A local-first, human-reviewed NiceGUI workflow for turning source figures into editable SVG tactile-graphics drafts.
 
-Local-first, human-reviewed NiceGUI workflow for generating and refining tactile SVGs.
+## Start here
 
-## Workflow
-1. Upload JPG/JPEG, BMP, PNG, or SVG.
-2. Preview the original beside the generated result.
-3. Generate a new SVG using JSON guidance and custom instructions.
-4. Inspect the SVG and structural validation report.
-5. Iterate using the immutable original, prior SVG, and latest feedback.
-6. Download the reviewed SVG.
+- New installation: [Installation and operations](installation.md)
+- First-time use: [User guide](user-guide.md)
+- Understand the system: [Architecture](architecture.md) and [end-to-end workflow](workflow.md)
+- OCR and image analysis: [Preprocessing and OCR](preprocessing.md)
+- Output review: [SVG safety and validation](validation.md)
+- Provider setup: [Provider configuration](providers.md)
+- Code changes: [Development guide](development.md)
 
-The lower panel streams model output and application progress.
+## End-to-end overview
 
-!!! warning "Standards disclaimer"
-    Prompt guidance and structural validation do not certify BANA compliance, UEB transcription, tactile legibility, or embosser suitability. Expert review and physical test embossing are necessary.
+~~~mermaid
+flowchart TD
+    A[Upload] --> B{Raster or SVG?}
+    B -->|Raster| C[Local normalization, CV and OCR]
+    B -->|SVG| D[Parse and safety-check vector source]
+    C --> E[Human review of OCR]
+    D --> F[Assemble source and prompt]
+    E --> F
+    F --> G[LLM generates SVG]
+    G --> H[Safety gate]
+    H --> I[Structural report]
+    I --> J[Human review and export]
+    J --> K[Optional refinement]
+    K --> F
+~~~
 
-See [installation](installation.md), [user guide](user-guide.md), [providers](providers.md), and [validation](validation.md).
+## Standards and accessibility disclaimer
+
+Prompt guidance and machine checks are aids, not certification. They do not certify BANA compliance, UEB transcription, tactile legibility, accessibility, or embosser suitability. A qualified transcriber and tactile-graphics reviewer must inspect the output, and the final physical production must be test-embossed and evaluated with tactile readers.
+
+## Scope
+
+The application supports JPG/JPEG, PNG, BMP, and SVG uploads. Raster preprocessing and OCR are local; SVG generation is performed by the configured LLM provider. The default OCR engine uses the TactiDiagram PaddleOCR model pairing through RapidOCR and ONNX Runtime. See the detailed guides for model, data-flow, and failure-mode descriptions.

@@ -1,0 +1,47 @@
+"""Reject active or externally referenced SVG content before preview/export."""
+from __future__ import annotations
+
+from defusedxml import ElementTree
+from defusedxml.common import DefusedXmlException
+
+ACTIVE_ELEMENTS = {"script", "foreignobject", "iframe", "object", "embed", "audio", "video"}
+
+
+def _external_css_urls(value: str) -> bool:
+    normalized = value.lower()
+    for part in normalized.split("url(")[1:]:
+        target = part.split(")", 1)[0].strip().strip("'\\\"")
+        if not target.startswith("#"):
+            return True
+    return False
+
+
+def validate_svg_safety(svg_text: str) -> None:
+    """Raise ValueError when SVG contains active content or external resources."""
+    try:
+        root = ElementTree.fromstring(svg_text)
+    except (ElementTree.ParseError, DefusedXmlException) as exc:
+        raise ValueError(f"Invalid or unsafe SVG XML: {exc}") from exc
+    if root.tag.split("}")[-1] != "svg":
+        raise ValueError("SVG document root must be <svg>.")
+    for element in root.iter():
+        tag = element.tag.split("}")[-1].lower()
+        if tag in ACTIVE_ELEMENTS:
+            raise ValueError(f"Active SVG element <{tag}> is not permitted.")
+        for raw_name, value in element.attrib.items():
+            name = raw_name.split("}")[-1].lower()
+            normalized = value.strip().lower()
+            if name.startswith("on"):
+                raise ValueError(f"SVG event-handler attribute {raw_name!r} is not permitted.")
+            if name in {"href", "src"} and normalized and not normalized.startswith("#"):
+                raise ValueError("External SVG resource references are not permitted.")
+            if "javascript:" in normalized or "data:text/html" in normalized:
+                raise ValueError("Executable or HTML data URLs are not permitted.")
+            if _external_css_urls(normalized):
+                raise ValueError("External CSS url() references are not permitted in SVG.")
+        if tag == "style" and element.text:
+            style_text = element.text.lower()
+            if "@import" in style_text:
+                raise ValueError("External CSS imports are not permitted in SVG.")
+            if _external_css_urls(style_text):
+                raise ValueError("External CSS url() references are not permitted in SVG.")

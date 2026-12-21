@@ -17,6 +17,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.9"]
+vision = ["rapidocr==3.10.0", "onnxruntime>=1.20", "opencv-python-headless>=4.10"]
 docs = ["mkdocs>=1.6,<2", "mkdocs-material>=9", "zensical>=0.0.37", "catppuccin-zensical==0.2.3"]
 
 [tool.setuptools]

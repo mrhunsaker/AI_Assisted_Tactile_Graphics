@@ -1,13 +1,79 @@
-# Development
+# Development guide
 
-Install dev tools with `pip install -e '.[dev]'`. Run `pytest` and `ruff check .`.
+## 1. Environment
 
-## Structure
-- `app/main.py`: NiceGUI workflow and session state.
-- `app/llm.py`: provider-neutral streaming generation.
-- `validate_tactile_svg.py`: standalone structural validator, also imported by the app.
-- `validate-tactile-svg.ts`: standalone Node.js 24+ validator.
-- `prompts/`: machine-readable tactile guidance.
-- `docs/`: Zensical/MkDocs documentation.
+Use Python 3.14 or newer. For the Python app and tests:
 
-Keep source assets immutable, keep credentials out of Git, treat model output as untrusted, and never label automated validation as standards certification. Contributions improving accessibility, validator coverage, provider support, documentation, and tests are welcome.
+~~~bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -e '.[dev,vision]'
+~~~
+
+Node.js 24 or newer is required for the Node validator tests. Documentation dependencies are in the docs extra.
+
+## 2. Repository map
+
+| Path | Purpose |
+|---|---|
+| app/main.py | NiceGUI page, session state, upload/generation orchestration and downloads |
+| app/config.py | Environment-backed provider/model/host/port settings |
+| app/preprocess.py | Pillow, optional OpenCV and PaddleOCR local analysis |
+| app/llm.py | Image preparation, LiteLLM prompt and streaming generation |
+| app/svg_safety.py | SVG active-content and external-reference rejection |
+| app/validator.py | Adapter to Python validator |
+| app/companion.py | Draft companion transcription worksheet |
+| app/ocr_benchmark.py | Local manifest-driven OCR text benchmark |
+| validate_tactile_svg.py | Standalone Python structural validator |
+| validate-tactile-svg.ts | Standalone Node XML validator |
+| prompts/generate-tactile-graphics-standards.json | Machine-readable generation guidance |
+| tests/ | Python and Node regression tests |
+| docs/ | User, operator, architecture and developer documentation |
+| mkdocs.yml | MkDocs configuration |
+| zensical.toml | Zensical configuration |
+
+## 3. Run tests and static checks
+
+~~~bash
+python -m compileall -q app validate_tactile_svg.py
+pytest -q
+ruff check app validate_tactile_svg.py tests
+npm install
+npm test
+~~~
+
+The GitHub Actions workflow runs Python 3.14, compilation, pytest, Ruff, and Node 24 XML validator tests. The documentation workflow builds the documentation configurations and deploys the Zensical site from main.
+
+The unit tests mock PaddleOCR where appropriate. They verify configuration and data conversion without downloading or executing the full OCR models. CI does not establish real-world OCR accuracy or localization performance.
+
+## 4. Build documentation
+
+~~~bash
+pip install -e '.[docs]'
+mkdocs build
+zensical build
+~~~
+
+Use mkdocs serve or zensical serve for local preview.
+
+## 5. Engineering conventions
+
+- Keep the uploaded original immutable; create derivatives for preprocessing and provider payloads.
+- Treat OCR, source labels, SVG markup, and provider responses as untrusted data.
+- Keep prompt text and source content distinct from instructions.
+- Preserve graceful failure for optional CV/OCR dependencies.
+- Keep provider credentials out of source, fixtures, logs, and documentation.
+- Add regression tests for security checks and parser edge cases.
+- Document the difference between a machine-checkable property and a human tactile judgment.
+- Never describe a generated result or validator pass as BANA certification.
+- Avoid committing private source images or personal information.
+
+## 6. Contribution workflow
+
+1. Open or link an issue for substantial changes.
+2. Work on a focused feature branch.
+3. Add tests and update the relevant user/developer documentation.
+4. Run the Python, Ruff, Node and documentation checks applicable to the change.
+5. Describe test coverage, limitations, screenshots if safe, and known risks in the pull request.
+
+See [CONTRIBUTING.md](https://github.com/mrhunsaker/AI_Assisted_Tactile_Graphics/blob/main/CONTRIBUTING.md) and [SECURITY.md](https://github.com/mrhunsaker/AI_Assisted_Tactile_Graphics/blob/main/SECURITY.md).

@@ -5,38 +5,121 @@
 [![Node](https://img.shields.io/badge/Node.js-24%2B-339933?logo=nodedotjs&logoColor=white)](https://nodejs.org/)
 [![NiceGUI](https://img.shields.io/badge/UI-NiceGUI-5898D4)](https://nicegui.io/)
 [![License](https://img.shields.io/github/license/mrhunsaker/AI_Assisted_Tactile_Graphics)](LICENSE)
-[![Issues](https://img.shields.io/github/issues/mrhunsaker/AI_Assisted_Tactile_Graphics)](https://github.com/mrhunsaker/AI_Assisted_Tactile_Graphics/issues)
-[![PRs](https://img.shields.io/github/issues-pr/mrhunsaker/AI_Assisted_Tactile_Graphics)](https://github.com/mrhunsaker/AI_Assisted_Tactile_Graphics/pulls)
 
-NiceGUI studio for creating and refining Inkscape-editable tactile-graphics SVGs with human review.
+A local-first NiceGUI studio for creating, inspecting, refining, and exporting Inkscape-editable SVG tactile graphics with AI assistance and explicit human review.
 
-## Workflow
-- Upload JPG/JPEG, BMP, PNG, or SVG and preview the original.
-- Generate a replacement SVG using the standalone JSON guidance and custom instructions.
-- Inspect the output and structural validator report side-by-side.
-- Iterate with the immutable original, previous generated SVG, and new feedback.
-- Download the selected SVG. The bottom panel streams model output and processing events.
+> **Important:** This project is an authoring and review aid. A generated SVG, a successful structural validation report, and the companion worksheet do not certify BANA compliance, correct UEB transcription, tactile readability, or embosser suitability. Qualified review and physical test embossing remain necessary.
 
-## Standalone guidance and validators
-- `prompts/generate-tactile-graphics-standards.json`
-- `validate_tactile_svg.py` (Python 3.14+)
-- `validate-tactile-svg.ts` (Node.js 24+, fast-xml-parser)
+## What the application does
+
+1. Accepts raster figures (JPG/JPEG, PNG, BMP) and SVG source files, up to 20 MB.
+2. Preserves the uploaded source unchanged for the active browser session.
+3. Analyzes raster images locally using Pillow, optional OpenCV geometry extraction, and PaddleOCR through RapidOCR/ONNX Runtime.
+4. Presents OCR text and geometry candidates for correction and inclusion/exclusion by the user.
+5. Sends the original source, advisory analysis, reviewed OCR labels, machine-readable tactile-graphics guidance, and user instructions to a configured vision-capable LLM provider.
+6. Streams generation progress and model output, and exposes the assembled text prompt for inspection.
+7. Applies an SVG active-content safety gate and runs a separate structural tactile-SVG validator.
+8. Supports iterative refinement using the original source and the previous generated SVG.
+9. Exports the generated SVG and a companion transcription-review worksheet.
 
 ## Quick start
-```bash
+
+Requirements: Python 3.14+, a configured LLM provider, and (for the full local OCR/CV workflow) the optional vision dependencies.
+
+~~~bash
+git clone https://github.com/mrhunsaker/AI_Assisted_Tactile_Graphics.git
+cd AI_Assisted_Tactile_Graphics
 python -m venv .venv
 source .venv/bin/activate
-pip install -e .
+python -m pip install --upgrade pip
+pip install -e '.[vision]'
 cp .env.template .env
-# Configure the selected provider/model and credentials in .env
+~~~
+
+Edit .env to select a provider/model and add the appropriate credentials. Then run:
+
+~~~bash
 python -m app.main
-```
-Open http://127.0.0.1:8080.
+~~~
 
-For documentation: `pip install -e '.[docs]'`; preview the MkDocs site with `mkdocs serve` or the Zensical site with `zensical serve`. GitHub Actions builds both configurations and deploys the Zensical site to GitHub Pages from `main`.
+Open http://127.0.0.1:8080 in a browser. The default provider is local Ollama; its model and service must be available separately. See [Installation](docs/installation.md) and [Provider configuration](docs/providers.md).
 
-## Human review and BANA checklist
-Automated validators cover technical XML/SVG rules only. They do not determine BANA compliance or replace the human-generated compliance checklist that will be supplied separately. That checklist is intentionally not fabricated or represented as already implemented. Human review and physical test embossing remain required.
+## Architecture at a glance
 
-## Contributions
-Issues and pull requests are encouraged. See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
+~~~mermaid
+flowchart TD
+    U[User uploads figure] --> T{File type?}
+    T -->|Raster| P[Pillow normalization]
+    P --> C[Optional OpenCV analysis]
+    C --> O[PaddleOCR via RapidOCR]
+    O --> R[Human OCR review]
+    T -->|SVG| S[SVG XML and active-content checks]
+    R --> G[Prompt and image assembly]
+    S --> G
+    G --> L[Configured LLM provider]
+    L --> X[Generated SVG]
+    X --> A[SVG safety gate]
+    A --> V[Structural tactile-SVG validation]
+    V --> D[Preview, report, SVG and worksheet]
+    D --> I{Refine?}
+    I -->|Yes| G
+    I -->|No| F[Human review and test emboss]
+~~~
+
+The diagram is an overview, not a claim that the local analysis is authoritative. The original figure remains the visual source of truth.
+
+## Documentation
+
+| Guide | Contents |
+|---|---|
+| [System architecture](docs/architecture.md) | Components, trust boundaries, data flow, state, sequence diagram |
+| [End-to-end workflow](docs/workflow.md) | Upload decisions, raster/SVG paths, OCR review, generation and refinement |
+| [Installation and operations](docs/installation.md) | Setup, optional dependencies, environment, runtime and troubleshooting |
+| [User guide](docs/user-guide.md) | Step-by-step use of the studio and review controls |
+| [Providers](docs/providers.md) | Ollama, OpenAI, Anthropic, Gemini, OpenRouter and vision requirements |
+| [Preprocessing and OCR](docs/preprocessing.md) | Pillow, OpenCV, PaddleOCR model pairing, coordinates and benchmark |
+| [SVG safety and validation](docs/validation.md) | Safety gate, Python/Node validators, rule coverage and limitations |
+| [Development](docs/development.md) | Repository layout, tests, CI, documentation builds and contribution workflow |
+
+The documentation site is configured for both MkDocs and Zensical. Install docs dependencies with the docs extra, then run mkdocs serve or zensical serve.
+
+## Important limits and safety notes
+
+- PaddleOCR confidence is not a correctness probability. Verify every label and its location against the original.
+- OCR coordinates refer to the normalized analysis image, not necessarily the original upload's pixel grid.
+- OpenCV results are geometric hints, not semantic object recognition.
+- Raster image generation requires a vision-capable provider model. Set LLM_SUPPORTS_VISION=false to fail explicitly when the selected model is text-only.
+- Hosted providers receive the original raster image and the local edge-analysis preview. Review the provider's data-retention and privacy terms before uploading sensitive material. SVG input is sent as SVG text.
+- The SVG safety gate rejects selected active elements, event handlers, executable URLs, and external resource references. It is not a complete sanitizer.
+- Structural validation is approximate and does not establish tactile legibility or standards compliance.
+- The companion worksheet is a draft. It deliberately does not generate UEB, Braille ASCII, or expanded transcription.
+- The OCR benchmark measures case-insensitive word-set overlap; it does not measure text order, duplicate occurrences, or bounding-box localization. No real-world accuracy claim is made without a representative labelled corpus.
+- The application has no built-in authentication or multi-user persistent project store. Keep the service bound to localhost unless you add appropriate access controls and TLS.
+
+## Standalone validators and guidance
+
+- Machine-readable generation guidance: [prompts/generate-tactile-graphics-standards.json](prompts/generate-tactile-graphics-standards.json)
+- Python validator: [validate_tactile_svg.py](validate_tactile_svg.py)
+- Node.js validator: [validate-tactile-svg.ts](validate-tactile-svg.ts)
+- Local OCR benchmark: [app/ocr_benchmark.py](app/ocr_benchmark.py)
+
+Python validation example:
+
+~~~bash
+python validate_tactile_svg.py graphic.svg --standards prompts/generate-tactile-graphics-standards.json --json
+~~~
+
+Node validation example:
+
+~~~bash
+npm install
+node validate-tactile-svg.ts graphic.svg --json
+~~~
+
+See [SVG safety and validation](docs/validation.md) for the distinction between the app's safety gate and the two structural validators.
+
+## Contributing and project policies
+
+Contributions are welcome from tactile-graphics specialists, braille readers, accessibility practitioners, educators, and developers. See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md), and [LICENSE](LICENSE).
+
+Do not submit confidential source figures, personal information, API keys, or provider credentials in issues, fixtures, or pull requests.
