@@ -100,7 +100,7 @@ The documentation site is configured for both MkDocs and Zensical. Install docs 
 
 - Machine-readable generation guidance: [prompts/generate-tactile-graphics-standards.json](prompts/generate-tactile-graphics-standards.json)
 - Python validator: [validate_tactile_svg.py](validate_tactile_svg.py)
-- Node.js validator: [validate-tactile-graphics.ts](validate-tactile-graphics.ts)
+- Node.js validator: [validate-tactile-svg.ts](validate-tactile-svg.ts)
 - Local OCR benchmark: [app/ocr_benchmark.py](app/ocr_benchmark.py)
 
 Python validation example:
@@ -113,7 +113,7 @@ Node validation example:
 
 ~~~bash
 npm install
-node validate-tactile-graphics.ts graphic.svg --json
+node validate-tactile-svg.ts graphic.svg --json
 ~~~
 
 See [SVG safety and validation](docs/validation.md) for the distinction between the app's safety gate and the two structural validators.

@@ -25,7 +25,7 @@ Node.js 24 or newer is required for the Node validator tests. Documentation depe
 | app/companion.py | Draft companion transcription worksheet |
 | app/ocr_benchmark.py | Local manifest-driven OCR text benchmark |
 | validate_tactile_svg.py | Standalone Python structural validator |
-| validate-tactile-graphics.ts | Standalone Node XML validator |
+| validate-tactile-svg.ts | Standalone Node XML validator |
 | prompts/generate-tactile-graphics-standards.json | Machine-readable generation guidance |
 | tests/ | Python and Node regression tests |
 | docs/ | User, operator, architecture and developer documentation |

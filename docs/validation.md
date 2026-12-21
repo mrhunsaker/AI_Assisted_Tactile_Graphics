@@ -62,7 +62,7 @@ python validate_tactile_svg.py graphic.svg --standards prompts/generate-tactile-
 
 ## 3. Node.js validator
 
-The Node implementation is validate-tactile-graphics.ts and uses fast-xml-parser. It provides a parallel XML-oriented check for well-formedness, Inkscape layers, braille text, rotation, component variety, minimum dimensions, and optional companion-key parity.
+The Node implementation is validate-tactile-svg.ts and uses fast-xml-parser. It provides a parallel XML-oriented check for well-formedness, Inkscape layers, braille text, rotation, component variety, minimum dimensions, and optional companion-key parity.
 
 Its checks are not identical to the Python validator. In particular, it does not implement the Python validator's label-clearance geometry check. Do not assume that identical input will produce identical reports.
 
@@ -70,7 +70,7 @@ Run:
 
 ~~~bash
 npm install
-node validate-tactile-graphics.ts graphic.svg --json
+node validate-tactile-svg.ts graphic.svg --json
 ~~~
 
 Use --companion when checking companion-document key parity. See the CLI help for the exact options available in the checked-out version.
