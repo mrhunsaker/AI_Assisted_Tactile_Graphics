@@ -12,6 +12,7 @@ from app.companion import build_companion_worksheet
 from app.config import settings
 from app.llm import generate_svg
 from app.preprocess import analyze_figure
+from app.slimsam import generate_slimsam_svg
 from app.svg_safety import validate_svg_safety
 from app.validator import validate_tactile_svg
 
@@ -42,7 +43,7 @@ def studio() -> None:
     work_dir = Path(tempfile.mkdtemp(prefix="tactile-studio-"))
     state = {
         "original": None, "name": None, "svg": None, "iteration": 0, "busy": False,
-        "analysis_report": {}, "analysis_preview": None, "preprocessing": False,
+        "analysis_report": {}, "analysis_preview": None, "analysis_image": None, "preprocessing": False,
         "reviewed_labels": [], "companion": None,
     }
 
