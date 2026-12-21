@@ -221,3 +221,8 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Local tactile studio artifacts
+.DS_Store
+uploads/
+outputs/

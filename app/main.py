@@ -1,0 +1,189 @@
+"""Session-isolated NiceGUI tactile graphics studio."""
+import asyncio
+import base64
+import json
+import mimetypes
+import tempfile
+from pathlib import Path
+
+from nicegui import ui
+
+from app.config import settings
+from app.llm import generate_svg
+from app.validator import validate_tactile_svg
+
+ROOT = Path(__file__).resolve().parents[1]
+GUIDANCE = ROOT / "prompts" / "generate-tactile-graphics-standards.json"
+ALLOWED_SUFFIXES = {".jpg", ".jpeg", ".bmp", ".png", ".svg"}
+MAX_UPLOAD_BYTES = 20_000_000
+
+ui.colors(primary="#8839ef", secondary="#179299", accent="#fe640b", dark="#4c4f69",
+          positive="#40a02b", negative="#d20f39", info="#1e66f5", warning="#df8e1d")
+ui.add_head_html("""<style>
+body{background:#eff1f5!important;color:#4c4f69!important}
+.q-header{background:#e6e9ef!important;color:#4c4f69!important}
+.q-card{border:1px solid #ccd0da;border-radius:14px;box-shadow:none}
+.preview{width:100%;height:420px;object-fit:contain;background:#e6e9ef;border:1px dashed #bcc0cc;border-radius:10px}
+.progress{height:29vh;min-height:180px;max-height:420px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#4c4f69;color:#eff1f5;padding:12px;border-radius:10px;font:13px/1.5 monospace}
+</style>""")
+
+
+def data_uri(path: Path) -> str:
+    mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+    return f"data:{mime};base64," + base64.b64encode(path.read_bytes()).decode("ascii")
+
+
+@ui.page("/")
+def studio() -> None:
+    """Build a fresh workspace and component tree for each browser client."""
+    work_dir = Path(tempfile.mkdtemp(prefix="tactile-studio-"))
+    state = {"original": None, "name": None, "svg": None, "iteration": 0, "busy": False}
+
+    async def log(message: str) -> None:
+        progress.text = (progress.text or "") + ("" if not progress.text else "\n") + str(message)
+        progress.update()
+        await asyncio.sleep(0)
+
+    def show_original(path: Path) -> None:
+        original_frame.clear()
+        with original_frame:
+            ui.label(state["name"]).classes("text-subtitle1")
+            ui.image(data_uri(path)).classes("preview")
+
+    def show_svg(svg: str) -> None:
+        output_frame.clear()
+        encoded = base64.b64encode(svg.encode("utf-8")).decode("ascii")
+        with output_frame:
+            ui.label(f"Generated SVG · iteration {state['iteration']}").classes("text-subtitle1")
+            ui.html(
+                f'<iframe class="preview" title="Generated tactile SVG" sandbox="" '
+                f'src="data:image/svg+xml;base64,{encoded}"></iframe>'
+            ).classes("w-full")
+
+    async def generate(instructions: str, refinement: bool = False) -> None:
+        if state["original"] is None:
+            ui.notify("Upload an image first.", type="warning")
+            return
+        if refinement and state["svg"] is None:
+            ui.notify("Generate an SVG before requesting a refinement.", type="warning")
+            return
+        state["busy"] = True
+        generate_button.disable()
+        refine_button.disable()
+        progress.text = ""
+        progress.update()
+        try:
+            await log("Loading extracted JSON standards guidance…")
+            guidance = GUIDANCE.read_text(encoding="utf-8")
+            svg = await generate_svg(
+                guidance=guidance,
+                original_path=state["original"],
+                original_name=state["name"],
+                previous_svg=state["svg"] if refinement else None,
+                instructions=instructions,
+                progress=log,
+            )
+            report = validate_tactile_svg(
+                svg,
+                svg_name=f"iteration-{state['iteration'] + 1}.svg",
+                standards=json.loads(guidance),
+            )
+            state["iteration"] += 1
+            state["svg"] = svg
+            (work_dir / f"iteration-{state['iteration']}.svg").write_text(svg, encoding="utf-8")
+            show_svg(svg)
+            validation.clear()
+            with validation:
+                ui.label("Structural validation").classes("text-subtitle1")
+                ui.badge(
+                    "No detected errors" if report.valid else "Errors detected",
+                    color="positive" if report.valid else "negative",
+                )
+                ui.label(f"{report.error_count} errors · {report.warning_count} warnings")
+                ui.code(json.dumps(report.to_dict(), indent=2), language="json").classes("w-full")
+            download_button.enable()
+            await log("Generation complete. Structural checks are not BANA certification.")
+        except Exception as exc:
+            await log(f"ERROR: {type(exc).__name__}: {exc}")
+            ui.notify(f"Generation failed: {exc}", type="negative")
+        finally:
+            state["busy"] = False
+            generate_button.enable()
+            refine_button.enable()
+
+    async def on_upload(event) -> None:
+        if state["busy"]:
+            ui.notify("Wait for the current generation to finish before replacing the source.", type="warning")
+            return
+        suffix = Path(event.file.name).suffix.lower()
+        if suffix not in ALLOWED_SUFFIXES:
+            ui.notify("Supported formats: JPG, BMP, PNG, and SVG.", type="negative")
+            return
+        raw = await event.file.read()
+        if len(raw) > MAX_UPLOAD_BYTES:
+            ui.notify("The upload exceeds the 20 MB limit.", type="negative")
+            return
+        if suffix == ".svg":
+            try:
+                from defusedxml import ElementTree
+                from defusedxml.common import DefusedXmlException
+                ElementTree.fromstring(raw)
+            except (ElementTree.ParseError, DefusedXmlException) as exc:
+                ui.notify(f"Invalid or unsafe SVG upload: {exc}", type="negative")
+                return
+        path = work_dir / ("original" + suffix)
+        path.write_bytes(raw)
+        state.update(original=path, name=event.file.name, svg=None, iteration=0)
+        show_original(path)
+        output_frame.clear()
+        validation.clear()
+        download_button.disable()
+        await log(f"Loaded {event.file.name} ({len(raw):,} bytes). Original retained for all iterations.")
+
+    settings.validate()
+    with ui.header().classes("items-center justify-between"):
+        ui.label("Tactile Graphics Studio").classes("text-h5 font-bold")
+        ui.label(f"{settings.provider.upper()} · {settings.model} · Catppuccin Latte").classes("text-caption")
+    with ui.column().classes("w-full max-w-screen-2xl mx-auto p-4 gap-3"):
+        ui.label("Create, inspect, refine, and export tactile graphics").classes("text-subtitle1")
+        with ui.row().classes("w-full items-start gap-4 no-wrap"):
+            with ui.card().classes("w-1/2"):
+                ui.label("Original image").classes("text-h6")
+                original_frame = ui.column().classes("w-full")
+                ui.upload(on_upload=on_upload, auto_upload=True, max_file_size=MAX_UPLOAD_BYTES).props(
+                    "accept=.jpg,.jpeg,.bmp,.png,.svg"
+                ).classes("w-full")
+                initial = ui.textarea(
+                    label="Initial instructions",
+                    placeholder="Describe tactile simplification, audience, page size, or content priorities…",
+                ).classes("w-full")
+                generate_button = ui.button(
+                    "Generate new SVG", on_click=lambda: generate(initial.value)
+                ).props("color=primary")
+            with ui.card().classes("w-1/2"):
+                ui.label("Generated result").classes("text-h6")
+                output_frame = ui.column().classes("w-full")
+                ui.label("No generated result yet.").classes("text-grey")
+                feedback = ui.textarea(
+                    label="Refinement instructions",
+                    placeholder="Describe the changes needed…",
+                ).classes("w-full")
+                refine_button = ui.button(
+                    "Refine current SVG", on_click=lambda: generate(feedback.value, True)
+                ).props("color=secondary")
+                download_button = ui.button(
+                    "Download SVG",
+                    on_click=lambda: ui.download(state["svg"].encode("utf-8"), "tactile-graphic.svg"),
+                ).props("color=positive")
+                download_button.disable()
+                validation = ui.column().classes("w-full")
+        with ui.card().classes("w-full"):
+            ui.label("LLM processing and feedback").classes("text-h6")
+            progress = ui.label("Waiting for a generation request…").classes("progress w-full")
+            ui.label(
+                "Hosted providers receive uploaded source images. Model hidden reasoning is not exposed."
+            ).classes("text-caption")
+
+
+settings.validate()
+ui.run(host=settings.host, port=settings.port, title="Tactile Graphics Studio", reload=False)

@@ -1,0 +1,26 @@
+site_name: AI-Assisted Tactile Graphics
+site_description: Human-reviewed AI workflow for tactile graphics.
+site_url: https://mrhunsaker.github.io/AI_Assisted_Tactile_Graphics/
+repo_url: https://github.com/mrhunsaker/AI_Assisted_Tactile_Graphics
+repo_name: mrhunsaker/AI_Assisted_Tactile_Graphics
+theme:
+  name: catppuccin
+  palette:
+    scheme: catppuccin-latte
+    primary: custom
+    accent: custom
+plugins:
+  - search
+markdown_extensions:
+  - admonition
+  - attr_list
+  - footnotes
+  - pymdownx.details
+  - pymdownx.superfences
+nav:
+  - Home: index.md
+  - Installation: installation.md
+  - User Guide: user-guide.md
+  - Providers: providers.md
+  - Validation: validation.md
+  - Development: development.md
