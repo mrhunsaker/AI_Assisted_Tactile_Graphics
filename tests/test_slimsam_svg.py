@@ -85,8 +85,9 @@ def test_generate_slimsam_svg_runs_full_conversion_pipeline_with_mocked_checkpoi
 
     pytest.importorskip("cv2")
     np = pytest.importorskip("numpy")
-    from app import slimsam
     from PIL import Image, ImageDraw
+
+    from app import slimsam
 
     image_path = tmp_path / "diagram.png"
     source = Image.new("RGB", (120, 80), "white")
