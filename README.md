@@ -29,7 +29,7 @@ Install the local computer-vision and PaddleOCR stack with `pip install -e '.[vi
 ```bash
 python -m venv .venv
 source .venv/bin/activate
-pip install -e .
+pip install -e '.[vision]'
 cp .env.template .env
 # Configure the selected provider/model and credentials in .env
 python -m app.main

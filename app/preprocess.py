@@ -6,6 +6,7 @@ OpenCV and Tesseract add richer geometry/OCR when installed.
 from __future__ import annotations
 
 import json
+import threading
 from pathlib import Path
 from typing import Any
 
@@ -15,45 +16,98 @@ MAX_ANALYSIS_SIDE = 1400
 MAX_ANALYSIS_PIXELS = 40_000_000
 
 
-def group_ocr_words(data: dict[str, Any], *, min_confidence: float = 45) -> list[dict[str, Any]]:
-    """Group Tesseract word boxes into text-line labels, as a semantic OCR hint."""
-    groups: dict[tuple[int, int, int], list[dict[str, Any]]] = {}
-    texts = data.get("text", [])
-    for index, raw_text in enumerate(texts):
-        text = " ".join(str(raw_text).split())
-        try:
-            confidence = float(data["conf"][index])
-        except (ValueError, TypeError, KeyError, IndexError):
-            confidence = -1
-        if not text or confidence < min_confidence:
-            continue
-        key = tuple(
-            int(data.get(field, [0] * len(texts))[index])
-            for field in ("block_num", "par_num", "line_num")
-        )
-        groups.setdefault(key, []).append({
-            "text": text,
-            "confidence": confidence,
-            "x": int(data["left"][index]),
-            "y": int(data["top"][index]),
-            "width": int(data["width"][index]),
-            "height": int(data["height"][index]),
-        })
+_PADDLE_ENGINE = None
+_PADDLE_ENGINE_LOCK = threading.Lock()
 
+
+def _get_paddle_engine():
+    """Create TactiDiagram-compatible PaddleOCR ONNX inference once per process."""
+    global _PADDLE_ENGINE
+    if _PADDLE_ENGINE is None:
+        with _PADDLE_ENGINE_LOCK:
+            if _PADDLE_ENGINE is None:
+                from rapidocr import RapidOCR
+
+                _PADDLE_ENGINE = RapidOCR(params={
+                    "Global.text_score": 0.5,
+                    "Global.use_det": True,
+                    "Global.use_cls": False,
+                    "Global.use_rec": True,
+                    "Det.engine_type": "onnxruntime",
+                    "Det.lang_type": "ch",
+                    "Det.model_type": "small",
+                    "Det.ocr_version": "PP-OCRv6",
+                    "Det.limit_side_len": 736,
+                    "Det.limit_type": "min",
+                    "Det.thresh": 0.3,
+                    "Det.box_thresh": 0.5,
+                    "Det.unclip_ratio": 1.6,
+                    "Rec.engine_type": "onnxruntime",
+                    "Rec.lang_type": "en",
+                    "Rec.model_type": "mobile",
+                    "Rec.ocr_version": "PP-OCRv5",
+                    "Rec.rec_img_shape": [3, 48, 320],
+                    "Rec.rec_batch_num": 6,
+                })
+    return _PADDLE_ENGINE
+
+
+def _paddle_labels(boxes, texts, scores) -> list[dict[str, Any]]:
+    """Convert RapidOCR quadrilateral line detections to stable JSON label records."""
     labels = []
-    for words in groups.values():
-        words.sort(key=lambda word: word["x"])
-        left = min(word["x"] for word in words)
-        top = min(word["y"] for word in words)
-        right = max(word["x"] + word["width"] for word in words)
-        bottom = max(word["y"] + word["height"] for word in words)
+    if boxes is None or texts is None or scores is None:
+        return labels
+    for box, raw_text, raw_score in zip(boxes, texts, scores):
+        text = " ".join(str(raw_text).split())
+        if not text:
+            continue
+        points = [(float(point[0]), float(point[1])) for point in box]
+        left = max(0, int(round(min(point[0] for point in points))))
+        top = max(0, int(round(min(point[1] for point in points))))
+        right = int(round(max(point[0] for point in points)))
+        bottom = int(round(max(point[1] for point in points)))
         labels.append({
-            "text": " ".join(word["text"] for word in words)[:240],
-            "confidence": round(sum(word["confidence"] for word in words) / len(words), 1),
-            "x": left, "y": top, "width": right - left, "height": bottom - top,
+            "text": text[:240],
+            "confidence": round(float(raw_score) * 100, 1),
+            "x": left, "y": top,
+            "width": max(0, right - left), "height": max(0, bottom - top),
+            "quad": [[round(x, 1), round(y, 1)] for x, y in points],
         })
     labels.sort(key=lambda label: (label["y"], label["x"]))
     return labels[:100]
+
+
+def run_paddle_ocr(normalized_path: Path) -> dict[str, Any]:
+    """Run TactiDiagram's PaddleOCR detector/English recognizer model pairing."""
+    try:
+        result = _get_paddle_engine()(str(normalized_path))
+        labels = _paddle_labels(
+            getattr(result, "boxes", None),
+            getattr(result, "txts", None),
+            getattr(result, "scores", None),
+        )
+        return {
+            "status": "complete" if labels else "no_text_detected",
+            "engine": "PaddleOCR via RapidOCR ONNX Runtime",
+            "detector": "PP-OCRv6_det_small",
+            "recognizer": "en_PP-OCRv5_rec_mobile",
+            "labels": labels,
+            "truncated": len(labels) >= 100,
+            "message": (
+                "PaddleOCR labels detected; verify text and geometry against the original."
+                if labels else "PaddleOCR ran successfully but detected no text labels."
+            ),
+        }
+    except ImportError as exc:
+        return {
+            "status": "not_installed", "engine": "PaddleOCR", "labels": [],
+            "message": f"Install the optional vision extra to enable PaddleOCR: {exc.name}.",
+        }
+    except Exception as exc:
+        return {
+            "status": "unavailable", "engine": "PaddleOCR", "labels": [],
+            "message": f"PaddleOCR could not complete: {type(exc).__name__}: {exc}",
+        }
 
 
 def analyze_figure(source_path: Path, output_dir: Path) -> dict[str, Any]:
@@ -111,7 +165,7 @@ def analyze_figure(source_path: Path, output_dir: Path) -> dict[str, Any]:
             "edge_pixel_fraction": round(edge_pixels / max(pixel_count, 1), 4),
         },
         "computer_vision": {"status": "pillow_baseline"},
-        "ocr": {"status": "not_attempted", "labels": []},
+        "ocr": {"status": "pending", "labels": []},
         "limitations": [
             "Detected edges and regions are geometric hints, not semantic object boundaries.",
             "OCR labels may be incomplete or incorrect and must be checked against the original.",
@@ -162,37 +216,14 @@ def analyze_figure(source_path: Path, output_dir: Path) -> dict[str, Any]:
             "Install the optional vision extra to enable OpenCV line and contour analysis."
         )
 
-    # Optional OCR stage. Tesseract itself is a separate system executable.
-    try:
-        import pytesseract
-        from pytesseract import Output
-
-        data = pytesseract.image_to_data(gray, output_type=Output.DICT, config="--psm 11")
-        labels = group_ocr_words(data)
-        report["ocr"] = {
-            "status": "available",
-            "engine": "tesseract",
-            "labels": labels,
-            "truncated": len(labels) >= 100,
-            "grouping": "Tesseract block/paragraph/line groups; word boxes merged into text-line labels",
-        }
-    except ImportError:
-        report["ocr"] = {
-            "status": "not_installed",
-            "labels": [],
-            "message": "Install the optional vision extra and the Tesseract executable to enable OCR.",
-        }
-    except Exception as exc:
-        report["ocr"] = {
-            "status": "unavailable",
-            "labels": [],
-            "message": f"OCR could not run: {type(exc).__name__}",
-        }
+    # Default OCR uses the same PP-OCRv6 detector + English PP-OCRv5
+    # recognizer model pairing as TactiDiagram.
+    report["ocr"] = run_paddle_ocr(normalized_path)
 
     # The preview is deliberately an analysis aid, not a replacement for the source.
     preview_image = edge_image.convert("RGB")
     draw = ImageDraw.Draw(preview_image)
-    for label in report["ocr"]["labels"]:
+    for label in report["ocr"].get("labels", []):
         x, y = label["x"], label["y"]
         draw.rectangle((x, y, x + label["width"], y + label["height"]), outline="#d20f39", width=2)
     preview_image.save(preview_path, format="PNG", optimize=True)
