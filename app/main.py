@@ -140,6 +140,7 @@ def studio() -> None:
                 ui.label(f"{report.error_count} errors · {report.warning_count} warnings")
                 ui.code(json.dumps(report.to_dict(), indent=2), language="json").classes("w-full")
             download_button.enable()
+            refine_button.enable()
             await log("STAGE: SVG validation complete.")
             await log("COMPLETE: Generation finished. Structural checks are not BANA certification.")
         except Exception as exc:
@@ -148,7 +149,10 @@ def studio() -> None:
         finally:
             state["busy"] = False
             generate_button.enable()
-            refine_button.enable()
+            if state["svg"] is not None:
+                refine_button.enable()
+            else:
+                refine_button.disable()
 
     async def on_upload(event) -> None:
         if state["busy"]:
@@ -172,6 +176,8 @@ def studio() -> None:
                 return
         path = work_dir / ("original" + suffix)
         path.write_bytes(raw)
+        progress.text = ""
+        progress.update()
         state.update(
             original=path, name=event.file.name, svg=None, iteration=0,
             analysis_report={}, analysis_preview=None,
@@ -180,6 +186,8 @@ def studio() -> None:
         output_frame.clear()
         validation.clear()
         download_button.disable()
+        generate_button.enable()
+        refine_button.disable()
         await log(f"STAGE: Source loaded ({len(raw):,} bytes); original retained unchanged.")
         await log("STAGE: Running local figure preprocessing…")
         try:
@@ -216,8 +224,8 @@ def studio() -> None:
         ui.label(f"{settings.provider.upper()} · {settings.model} · Catppuccin Latte").classes("text-caption")
     with ui.column().classes("w-full max-w-screen-2xl mx-auto p-4 gap-3"):
         ui.label("Create, inspect, refine, and export tactile graphics").classes("text-subtitle1")
-        with ui.row().classes("w-full items-start gap-4 no-wrap"):
-            with ui.card().classes("w-1/2"):
+        with ui.row().classes("w-full items-start gap-4"):
+            with ui.card().classes("w-full md:w-1/2"):
                 ui.label("Original image").classes("text-h6").props('role="heading" aria-level="2"')
                 original_frame = ui.column().props(
                     'role="region" aria-label="Original source image preview"'
@@ -264,6 +272,7 @@ def studio() -> None:
                 generate_button = ui.button(
                     "Generate new SVG", on_click=lambda: generate(initial.value)
                 ).props("color=primary")
+                generate_button.disable()
             with ui.card().classes("w-1/2"):
                 ui.label("Generated result").classes("text-h6").props('role="heading" aria-level="2"')
                 output_frame = ui.column().props(
@@ -277,6 +286,7 @@ def studio() -> None:
                 refine_button = ui.button(
                     "Refine current SVG", on_click=lambda: generate(feedback.value, True)
                 ).props("color=secondary")
+                refine_button.disable()
                 download_button = ui.button(
                     "Download SVG",
                     on_click=lambda: ui.download(state["svg"].encode("utf-8"), "tactile-graphic.svg"),
