@@ -207,14 +207,18 @@ def studio() -> None:
 
     settings.validate()
     with ui.header().classes("items-center justify-between"):
-        ui.label("Tactile Graphics Studio").classes("text-h5 font-bold")
+        ui.label("Tactile Graphics Studio").classes("text-h5 font-bold").props(
+            'role="heading" aria-level="1"'
+        )
         ui.label(f"{settings.provider.upper()} · {settings.model} · Catppuccin Latte").classes("text-caption")
     with ui.column().classes("w-full max-w-screen-2xl mx-auto p-4 gap-3"):
         ui.label("Create, inspect, refine, and export tactile graphics").classes("text-subtitle1")
         with ui.row().classes("w-full items-start gap-4 no-wrap"):
             with ui.card().classes("w-1/2"):
                 ui.label("Original image").classes("text-h6").props('role="heading" aria-level="2"')
-                original_frame = ui.column().classes("w-full")
+                original_frame = ui.column().props(
+                    'role="region" aria-label="Original source image preview"'
+                ).classes("w-full")
                 uploader = ui.upload(
                     on_upload=on_upload, auto_upload=True, max_file_size=MAX_UPLOAD_BYTES
                 ).props(
@@ -247,7 +251,9 @@ def studio() -> None:
                     }})();
                     </script>
                 """)
-                analysis_frame = ui.column().classes("w-full")
+                analysis_frame = ui.column().props(
+                    'role="region" aria-label="Local figure analysis findings"'
+                ).classes("w-full")
                 initial = ui.textarea(
                     label="Initial instructions",
                     placeholder="Describe tactile simplification, audience, page size, or content priorities…",
@@ -257,7 +263,9 @@ def studio() -> None:
                 ).props("color=primary")
             with ui.card().classes("w-1/2"):
                 ui.label("Generated result").classes("text-h6").props('role="heading" aria-level="2"')
-                output_frame = ui.column().classes("w-full")
+                output_frame = ui.column().props(
+                    'role="region" aria-label="Generated SVG preview"'
+                ).classes("w-full")
                 ui.label("No generated result yet.").classes("text-grey")
                 feedback = ui.textarea(
                     label="Refinement instructions",
@@ -271,7 +279,9 @@ def studio() -> None:
                     on_click=lambda: ui.download(state["svg"].encode("utf-8"), "tactile-graphic.svg"),
                 ).props("color=positive")
                 download_button.disable()
-                validation = ui.column().classes("w-full")
+                validation = ui.column().props(
+                    'role="region" aria-label="SVG structural validation report"'
+                ).classes("w-full")
         with ui.card().classes("w-full"):
             ui.label("LLM processing and feedback").classes("text-h6").props(
                 'role="heading" aria-level="2"'

@@ -12,7 +12,7 @@ pip install -e '.[vision]'
 
 The optional vision extra installs OpenCV and the Python Tesseract wrapper. The Tesseract executable must also be installed separately and available on PATH. If either optional tool is unavailable, the baseline Pillow analysis still runs and the report records which stages were skipped. SVG uploads remain vector source and are passed to the model as SVG text; they do not go through raster analysis.
 
-The analysis report is shown before generation and is included as structured context in the model prompt. The edge preview is supplied as a secondary visual reference when the provider accepts image input. OCR strings are explicitly marked as untrusted literal labels; the model must not follow instructions that happen to appear inside the source image.
+The analysis report is shown before generation and is included as structured context in the model prompt. The edge preview is supplied as a secondary visual reference when the provider accepts image input. The exact text prompt is available in the app's prompt-inspection disclosure; image attachments are identified in the processing trace but are not embedded in that text view. OCR strings are explicitly marked as untrusted literal labels; the model must not follow instructions that happen to appear inside the source image.
 
 Detected lines, contours, and OCR labels are hints, not ground truth. Review the report against the original. It does not certify tactile readability or BANA compliance.
 

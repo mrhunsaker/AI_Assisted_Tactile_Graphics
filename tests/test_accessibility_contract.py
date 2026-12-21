@@ -16,3 +16,12 @@ def test_analysis_findings_have_a_status_region_and_upload_name():
     assert 'role="status" aria-live="polite"' in source
     assert 'aria-label="Upload original image file"' in source
     assert 'setAttribute("aria-label", "Choose original image file")' in source
+
+
+
+def test_previews_and_validation_are_named_regions():
+    source = APP.read_text(encoding="utf-8")
+    assert 'aria-label="Original source image preview"' in source
+    assert 'aria-label="Local figure analysis findings"' in source
+    assert 'aria-label="Generated SVG preview"' in source
+    assert 'aria-label="SVG structural validation report"' in source
