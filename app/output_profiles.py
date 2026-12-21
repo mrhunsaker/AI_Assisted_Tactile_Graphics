@@ -1,6 +1,14 @@
 """Physical page and output-device profiles for tactile SVG generation."""
 from __future__ import annotations
 
+VIEWPLUS_BRAILLE_STANDARDS = [
+    "American Library of Congress",
+    "American National Library of the Blind",
+    "Marburg Medium",
+    "Japanese Micro Braille",
+    "Korean Standard",
+]
+
 PAPER_SIZES = {
     "letter": {
         "label": 'US Letter / swell paper — 8.5 × 11 in',
@@ -55,12 +63,15 @@ def build_output_config(
     paper_size: str = "letter",
     device_profile: str = "swell",
     index_braille_size_mm: float = 2.5,
+    viewplus_braille_standard: str = "American Library of Congress",
 ) -> dict:
     """Return a validated, JSON-friendly output configuration for generators."""
     if paper_size not in PAPER_SIZES:
         raise ValueError(f"Unsupported paper size: {paper_size}")
     if device_profile not in DEVICE_PROFILES:
         raise ValueError(f"Unsupported output device profile: {device_profile}")
+    if viewplus_braille_standard not in VIEWPLUS_BRAILLE_STANDARDS:
+        raise ValueError(f"Unsupported ViewPlus braille spacing standard: {viewplus_braille_standard}")
     paper = PAPER_SIZES[paper_size]
     device = DEVICE_PROFILES[device_profile]
     braille_sizes = device["braille_font_sizes_mm"]
@@ -80,6 +91,7 @@ def build_output_config(
         "coordinate_resolution_mm": device["coordinate_resolution_mm"],
         "minimum_graphic_dot_spacing_mm": device["minimum_graphic_dot_spacing_mm"],
         "index_braille_size_mm": float(index_braille_size_mm) if device_profile == "index_basic_d_v5" else None,
+        "viewplus_braille_standard": viewplus_braille_standard if device_profile == "viewplus_delta" else None,
         "production_note": (
             "SVG dimensions describe the physical sheet. Driver settings, feed alignment, "
             "braille translation/spacing, dot height, and minimum clearances must be "
