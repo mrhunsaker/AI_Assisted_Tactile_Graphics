@@ -36,7 +36,7 @@ test("workspace controls expose accessible names", async ({ page }) => {
 
 test("upload picker can be activated from the keyboard", async ({ page }) => {
   await page.goto("/");
-  const picker = page.getByRole("button", { name: "Choose original image file" }).first();
+  const picker = page.getByRole("button", { name: "Choose image file" }).first();
   const fileChooser = page.waitForEvent("filechooser");
   await picker.focus();
   await page.keyboard.press("Enter");
