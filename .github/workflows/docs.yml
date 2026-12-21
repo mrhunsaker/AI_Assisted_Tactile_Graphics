@@ -2,7 +2,7 @@ name: Documentation
 
 on:
   push:
-    branches: [main, feat/nicegui-tactile-graphics-studio]
+    branches: [main, feat/nicegui-tactile-graphics-studio, feat/local-figure-analysis-and-generation-telemetry]
     paths:
       - "docs/**"
       - "zensical.toml"
