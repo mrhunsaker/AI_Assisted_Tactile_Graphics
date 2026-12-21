@@ -12,12 +12,13 @@ NiceGUI studio for creating and refining Inkscape-editable tactile-graphics SVGs
 
 ## Workflow
 - Upload JPG/JPEG, BMP, PNG, or SVG and preview the original.
-- Generate a replacement SVG using the standalone JSON guidance and custom instructions.
+- Analyze raster figures locally: normalize orientation and transparency, create an edge preview, and optionally detect labels, line segments, and contours.
+- Generate a replacement SVG using the original source, advisory analysis report, optional edge preview, standalone JSON guidance, and custom instructions.
 - Inspect the output and structural validator report side-by-side.
 - Iterate with the immutable original, previous generated SVG, and new feedback.
-- Download the selected SVG. The bottom panel streams model output and processing events.
+- Download the selected SVG. The bottom panel reports processing stages, streams model output in readable batches, and exposes the exact assembled prompt.
 
-## Standalone guidance and validators
+Install optional local OCR and computer-vision support with `pip install -e '.[vision]'`. The Tesseract executable must also be installed separately. Without those optional tools, Pillow-based local preprocessing still runs. See [the preprocessing guide](docs/preprocessing.md).\n\n## Standalone guidance and validators
 - `prompts/generate-tactile-graphics-standards.json`
 - `validate_tactile_svg.py` (Python 3.14+)
 - `validate-tactile-svg.ts` (Node.js 24+, fast-xml-parser)

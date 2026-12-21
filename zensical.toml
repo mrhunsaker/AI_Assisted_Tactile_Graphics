@@ -8,6 +8,7 @@ nav = [
   { Home = "index.md" },
   { Installation = "installation.md" },
   { "User Guide" = "user-guide.md" },
+  { "Local Figure Preprocessing" = "preprocessing.md" },
   { Providers = "providers.md" },
   { Validation = "validation.md" },
   { Development = "development.md" },
