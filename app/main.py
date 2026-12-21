@@ -12,6 +12,7 @@ from nicegui import ui
 from app.companion import build_companion_worksheet
 from app.config import settings
 from app.llm import generate_svg
+from app.lifecycle import operation_status_message
 from app.output_profiles import apply_output_calibration, build_output_config
 from app.preprocess import analyze_figure
 from app.slimsam import generate_slimsam_svg
@@ -255,13 +256,12 @@ def studio() -> None:
         finally:
             state["busy"] = False
             output_frame.props('aria-busy="false"')
+            announce(operation_status_message(
+                "Generation", succeeded, state["svg"] is not None
+            ))
             if succeeded:
-                announce(f"Generation finished. Iteration {state['iteration']} is ready.")
-            else:
-                announce(
-                    "Generation failed. The previous SVG is unchanged."
-                    if state["svg"] is not None else "Generation failed; no SVG was produced."
-                )
+                status.text = f"Generation finished. Iteration {state['iteration']} is ready."
+                status.update()
             if state["original"] is not None and not state["preprocessing"]:
                 generate_button.enable()
             else:
@@ -349,13 +349,12 @@ def studio() -> None:
         finally:
             state["busy"] = False
             output_frame.props('aria-busy="false"')
+            announce(operation_status_message(
+                "SlimSAM conversion", succeeded, state["svg"] is not None
+            ))
             if succeeded:
-                announce(f"SlimSAM conversion finished. Iteration {state['iteration']} is ready.")
-            else:
-                announce(
-                    "SlimSAM conversion failed. The previous SVG is unchanged."
-                    if state["svg"] is not None else "SlimSAM conversion failed; no SVG was produced."
-                )
+                status.text = f"SlimSAM conversion finished. Iteration {state['iteration']} is ready."
+                status.update()
             if state["original"] is not None and not state["preprocessing"]:
                 generate_button.enable()
             if state["analysis_image"] is not None and not state["preprocessing"]:
