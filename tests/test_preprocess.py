@@ -6,12 +6,12 @@ from PIL import Image
 from app.preprocess import analyze_figure, _paddle_labels
 
 
-def test_raster_preprocessing_is_local_and_preserves_original(tmp_path: Path):
+def test_raster_preprocessing_is_local_and_preserves_original(tmp_path: Path, monkeypatch):
     source = tmp_path / "source.png"
     Image.new("RGB", (80, 40), "white").save(source)
     before = source.read_bytes()
 
-    result = analyze_figure(source, tmp_path / "work")
+    monkeypatch.setattr(\n        "app.preprocess.run_paddle_ocr",\n        lambda _: {"status": "no_text_detected", "labels": []},\n    )\n    result = analyze_figure(source, tmp_path / "work")
 
     assert result["status"] == "complete"
     assert result["normalized_path"].is_file()
@@ -60,3 +60,29 @@ def test_paddleocr_quadrilaterals_become_sorted_line_labels():
 
 def test_paddleocr_empty_result_is_valid():
     assert _paddle_labels(None, None, None) == []
+
+
+def test_default_paddle_engine_matches_tactidiagram_model_pairing(monkeypatch):
+    import sys
+    from types import SimpleNamespace
+    import app.preprocess as preprocess
+
+    captured = {}
+
+    def fake_rapid_ocr(params):
+        captured.update(params)
+        return object()
+
+    monkeypatch.setitem(sys.modules, "rapidocr", SimpleNamespace(RapidOCR=fake_rapid_ocr))
+    monkeypatch.setattr(preprocess, "_PADDLE_ENGINE", None)
+    try:
+        preprocess._get_paddle_engine()
+    finally:
+        monkeypatch.setattr(preprocess, "_PADDLE_ENGINE", None)
+
+    assert captured["Det.ocr_version"] == "PP-OCRv6"
+    assert captured["Det.model_type"] == "small"
+    assert captured["Rec.ocr_version"] == "PP-OCRv5"
+    assert captured["Rec.lang_type"] == "en"
+    assert captured["Rec.model_type"] == "mobile"
+    assert captured["Global.use_cls"] is False

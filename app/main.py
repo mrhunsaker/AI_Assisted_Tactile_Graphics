@@ -274,10 +274,6 @@ def studio() -> None:
                 analysis_frame = ui.column().props(
                     'role="region" aria-label="Local figure analysis findings"'
                 ).classes("w-full")
-                ui.label(
-                    "PaddleOCR runs locally during raster analysis using TactiDiagram's "
-                    "PP-OCRv6 detector and English PP-OCRv5 recognizer."
-                ).classes("text-caption")
                 initial = ui.textarea(
                     label="Initial instructions",
                     placeholder="Describe tactile simplification, audience, page size, or content priorities…",
