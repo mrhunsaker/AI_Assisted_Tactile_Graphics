@@ -80,7 +80,9 @@ async def generate_svg(
         "paper_label": "US Letter / swell paper — 8.5 × 11 in",
         "page_width_mm": 215.9,
         "page_height_mm": 279.4,
-        "page_margin_mm": 10.0,
+        "page_margin_mm": 12.7,
+        "page_margin_x_mm": 12.7,
+        "page_margin_y_mm": 12.7,
         "device_label": "Swell-form / microcapsule paper",
         "device_description": "Generic swell-paper workflow; calibrate against the actual machine.",
         "coordinate_resolution_mm": None,
@@ -92,7 +94,8 @@ async def generate_svg(
     prompt = (
         f"Original file: {original_name}\n"
         f"OUTPUT PAGE: {output_config['paper_label']} ({output_config['page_width_mm']} × {output_config['page_height_mm']} mm); "
-        f"use exactly these physical SVG dimensions and a {output_config['page_margin_mm']} mm page margin.\n"
+        f"use exactly these physical SVG dimensions with {output_config['page_margin_x_mm']} mm left/right and "
+        f"{output_config['page_margin_y_mm']} mm top/bottom page margins.\n"
         f"OUTPUT DEVICE PROFILE: {output_config['device_label']}. "
         f"{output_config['device_description']}\n"
         f"Index braille font size selection (if applicable): {output_config['index_braille_size_mm']} mm.\n"
