@@ -10,7 +10,7 @@ from nicegui import ui
 
 from app.config import settings
 from app.llm import generate_svg
-from app.preprocess import analyze_figure, run_ocr_fallback
+from app.preprocess import analyze_figure
 from app.validator import validate_tactile_svg
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -40,7 +40,7 @@ def studio() -> None:
     work_dir = Path(tempfile.mkdtemp(prefix="tactile-studio-"))
     state = {
         "original": None, "name": None, "svg": None, "iteration": 0, "busy": False,
-        "analysis_report": {}, "analysis_preview": None, "analysis_normalized": None, "preprocessing": False,
+        "analysis_report": {}, "analysis_preview": None, "preprocessing": False,
     }
 
     async def log(message: str) -> None:
@@ -78,7 +78,7 @@ def studio() -> None:
                 f"Contours: {len(cv_report.get('contours', []))} · "
                 f"OCR: {ocr_status} · Candidate labels: {len(labels)}"
             ).props('role="status" aria-live="polite"')
-            if ocr_button is not None:\n                if report.get("source_type") == "raster" and ocr_status == "deferred_by_policy":\n                    ocr_button.enable()\n                else:\n                    ocr_button.disable()\n            with ui.expansion("Review detailed analysis findings", value=False).classes("w-full"):
+            with ui.expansion("Review detailed analysis findings", value=False).classes("w-full"):
                 ui.code(json.dumps(report, ensure_ascii=False, indent=2), language="json").classes("w-full")
 
     def show_svg(svg: str) -> None:
@@ -90,34 +90,6 @@ def studio() -> None:
                 f'<iframe class="preview" title="Generated tactile SVG" sandbox="" '
                 f'src="data:image/svg+xml;base64,{encoded}"></iframe>'
             ).classes("w-full")
-
-    async def attempt_ocr_fallback() -> None:
-        if state["busy"] or state["preprocessing"]:
-            ui.notify("Wait for the current processing step to finish.", type="warning")
-            return
-        if not state["analysis_normalized"] or not state["analysis_preview"]:
-            ui.notify("A raster analysis preview is required before OCR fallback.", type="warning")
-            return
-        state["busy"] = True
-        ocr_button.disable()
-        generate_button.disable()
-        refine_button.disable()
-        await log("STAGE: Explicit last-resort OCR requested; invoking Tesseract…")
-        try:
-            result = await asyncio.to_thread(
-                run_ocr_fallback, state["analysis_normalized"], state["analysis_preview"]
-            )
-            state["analysis_report"]["ocr"] = result
-            report_path = work_dir / "analysis" / "figure-analysis.json"
-            report_path.write_text(json.dumps(state["analysis_report"], ensure_ascii=False, indent=2), encoding="utf-8")
-            show_analysis()
-            await log(f"STAGE: Last-resort OCR {result['status']}; {len(result.get('labels', []))} candidate labels.")
-        finally:
-            state["busy"] = False
-            if state["original"] is not None:
-                generate_button.enable()
-            if state["svg"] is not None:
-                refine_button.enable()
 
     async def generate(instructions: str, refinement: bool = False) -> None:
         if state["busy"] or state["preprocessing"]:
@@ -214,7 +186,7 @@ def studio() -> None:
         progress.update()
         state.update(
             original=path, name=event.file.name, svg=None, iteration=0,
-            analysis_report={}, analysis_preview=None, analysis_normalized=None, preprocessing=True,
+            analysis_report={}, analysis_preview=None, preprocessing=True,
         )
         show_original(path)
         output_frame.clear()
@@ -302,7 +274,11 @@ def studio() -> None:
                 analysis_frame = ui.column().props(
                     'role="region" aria-label="Local figure analysis findings"'
                 ).classes("w-full")
-                ocr_button = ui.button("Try OCR fallback (last resort)", on_click=attempt_ocr_fallback).props("color=warning outline")\n                ocr_button.disable()\n                ui.label("Tesseract is not run during upload or normal generation. Use this action only when visual and geometric analysis is insufficient.").classes("text-caption")\n                initial = ui.textarea(
+                ui.label(
+                    "PaddleOCR runs locally during raster analysis using TactiDiagram's "
+                    "PP-OCRv6 detector and English PP-OCRv5 recognizer."
+                ).classes("text-caption")
+                initial = ui.textarea(
                     label="Initial instructions",
                     placeholder="Describe tactile simplification, audience, page size, or content priorities…",
                 ).classes("w-full")

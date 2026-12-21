@@ -12,13 +12,13 @@ NiceGUI studio for creating and refining Inkscape-editable tactile-graphics SVGs
 
 ## Workflow
 - Upload JPG/JPEG, BMP, PNG, or SVG and preview the original.
-- Analyze raster figures locally without OCR: normalize orientation and transparency, create an edge preview, and detect line segments and contours when OpenCV is installed. Tesseract OCR is a separate, explicit last-resort action.
+- Analyze raster figures locally: normalize orientation and transparency, detect edges, line segments and contours, and run TactiDiagram’s default PaddleOCR model pairing (PP-OCRv6 detector + English PP-OCRv5 recognizer) through RapidOCR/ONNX Runtime.
 - Generate a replacement SVG using the original source, advisory analysis report, optional edge preview, standalone JSON guidance, and custom instructions.
 - Inspect the output and structural validator report side-by-side.
 - Iterate with the immutable original, previous generated SVG, and new feedback.
 - Download the selected SVG. The bottom panel reports processing stages, streams model output in readable batches, and exposes the exact assembled prompt.
 
-Install optional computer-vision support with `pip install -e '.[vision]'`. Tesseract is excluded from this extra and from the default workflow; only if visual/geometric analysis is insufficient, install `pip install -e '.[ocr]'` and the separate Tesseract executable, then invoke the explicit fallback in the UI. See [the preprocessing guide](docs/preprocessing.md).\n\n## Standalone guidance and validators
+Install the local computer-vision and PaddleOCR stack with `pip install -e '.[vision]'`. OCR model files are downloaded to the local RapidOCR cache on first use; no Tesseract installation is needed or used. See [the preprocessing guide](docs/preprocessing.md).\n\n## Standalone guidance and validators
 - `prompts/generate-tactile-graphics-standards.json`
 - `validate_tactile_svg.py` (Python 3.14+)
 - `validate-tactile-svg.ts` (Node.js 24+, fast-xml-parser)
