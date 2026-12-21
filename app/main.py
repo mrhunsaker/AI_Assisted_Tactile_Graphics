@@ -23,13 +23,15 @@ GUIDANCE = ROOT / "prompts" / "generate-tactile-graphics-standards.json"
 ALLOWED_SUFFIXES = {".jpg", ".jpeg", ".bmp", ".png", ".svg"}
 MAX_UPLOAD_BYTES = 20_000_000
 
-ui.colors(primary="#8839ef", secondary="#179299", accent="#fe640b", dark="#4c4f69",
-          positive="#40a02b", negative="#d20f39", info="#1e66f5", warning="#df8e1d")
+ui.colors(primary="#4b2e83", secondary="#005c58", accent="#fe640b", dark="#4c4f69",
+          positive="#27632a", negative="#a00020", info="#174a9c", warning="#805400")
 ui.add_head_html("""<style>
 :root{color-scheme:light}
 body{background:#eff1f5!important;color:#4c4f69!important}
 .q-header{background:#e6e9ef!important;color:#4c4f69!important}
-.q-card{border:1px solid #ccd0da;border-radius:14px;box-shadow:none}
+.q-card{border:1px solid #9ca0b0;border-radius:14px;box-shadow:none}
+.q-uploader__header{background-color:#4b2e83!important;color:#fff!important}
+.q-uploader__header .q-btn{color:#fff!important}
 .preview{width:100%;height:420px;object-fit:contain;background:#e6e9ef;border:1px dashed #bcc0cc;border-radius:10px}
 .progress{height:29vh;min-height:180px;max-height:420px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#4c4f69;color:#eff1f5;padding:12px;border-radius:10px;font:13px/1.5 monospace}
 .skip-link{position:absolute;z-index:10000;top:-100px;left:12px;padding:12px 16px;background:#1e1e2e;color:#fff;border:3px solid #8839ef;border-radius:8px}
@@ -573,7 +575,7 @@ def studio() -> None:
                     "Optional local segmentation route. SlimSAM and its model weights are loaded only "
                     "after this button is pressed; it is never part of the default run."
                 ).classes("text-caption")
-            with ui.card().classes("w-1/2"):
+            with ui.card().classes("w-full md:w-1/2"):
                 ui.label("Generated result").classes("text-h6").props('role="heading" aria-level="2"')
                 output_frame = ui.column().props(
                     'role="region" aria-label="Generated SVG preview"'
