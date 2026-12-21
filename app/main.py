@@ -15,6 +15,7 @@ from app.output_profiles import apply_output_calibration, build_output_config
 from app.preprocess import analyze_figure
 from app.slimsam import generate_slimsam_svg
 from app.svg_safety import validate_svg_safety
+from app.uploads import validate_upload
 from app.validator import validate_tactile_svg
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -394,6 +395,7 @@ def studio() -> None:
             state["analysis_image"] = result["normalized_path"]
             state["reviewed_labels"] = [{**label, "accepted": True} for label in result["report"].get("ocr", {}).get("labels", [])]
             show_analysis()
+            announce("Local figure analysis completed. Review any OCR candidates before generation.")
             await log(
                 "STAGE: Local analysis "
                 + ("completed." if result["status"] == "complete" else "skipped for vector SVG input.")
@@ -423,6 +425,7 @@ def studio() -> None:
             prompt_preview.update()
 
     settings.validate()
+    ui.link("Skip to main content", "#main-content").classes("skip-link")
     with ui.header().classes("items-center justify-between"):
         ui.label("Tactile Graphics Studio").classes("text-h5 font-bold").props(
             'role="heading" aria-level="1"'
@@ -621,5 +624,4 @@ def studio() -> None:
 
 
 settings.validate()
-ui.link("Skip to main content", "#main-content").classes("skip-link")
 ui.run(host=settings.host, port=settings.port, title="Tactile Graphics Studio", reload=False)
