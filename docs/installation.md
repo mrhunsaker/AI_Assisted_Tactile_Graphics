@@ -47,7 +47,7 @@ LLM_PROVIDER=ollama
 LLM_MODEL=ollama_chat/llama3.2-vision
 OLLAMA_API_BASE=http://localhost:11434
 HOST=127.0.0.1
-PORT=8080
+PORT=7572
 LLM_SUPPORTS_VISION=true
 ~~~
 
@@ -58,10 +58,10 @@ Do not commit .env. The application loads it through python-dotenv. Environment 
 ## 4. Start the application
 
 ~~~bash
-python -m app.main
+uv run tactile-diagram-generator
 ~~~
 
-Open http://127.0.0.1:8080. HOST and PORT can be changed through environment variables. The default bind address is localhost. The configured provider/model is displayed in the page header.
+Open http://127.0.0.1:7572. HOST and PORT can be changed through environment variables. The default bind address is localhost. The configured provider/model is displayed in the page header.
 
 ## 5. First-run OCR setup
 

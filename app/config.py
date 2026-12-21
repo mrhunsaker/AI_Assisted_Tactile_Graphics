@@ -23,7 +23,7 @@ class Settings:
         DEFAULT_MODELS.get(os.getenv("LLM_PROVIDER", "ollama").strip().lower(), DEFAULT_MODELS["ollama"]),
     ).strip()
     host: str = os.getenv("HOST", "127.0.0.1").strip()
-    port: int = int(os.getenv("PORT", "8080"))
+    port: int = int(os.getenv("PORT", "7572"))
 
     def validate(self) -> None:
         supported = set(DEFAULT_MODELS)
