@@ -19,3 +19,9 @@ Detected lines, contours, and OCR labels are hints, not ground truth. Review the
 ## Generation telemetry
 
 The progress area distinguishes application stages from streamed model output. It reports local preprocessing, prompt assembly, provider/model selection, connection, response streaming, SVG validation, and completion or failure. The assembled prompt is available in a disclosure panel for debugging. This is the observable request/response process, not private model reasoning or hidden chain-of-thought.
+
+
+## Related design references
+
+- [TactiDiagram](https://github.com/mrhunsaker/TactiDiagram) demonstrates a richer label-guided pipeline: OCR, text-line grouping, leader-line detection, foreground analysis, segmentation prompts, and tactile layout. This studio adopts the useful early OCR/geometry-analysis concepts without claiming to reproduce its segmentation or tactile page-layout engine.
+- [Salient Features for CVI](https://github.com/mrhunsaker/Salient-features-for-CVI) demonstrates event-based generation telemetry and exposing the assembled prompt and response lifecycle. This studio adopts visible processing stages and prompt inspection; it does not expose hidden model reasoning.

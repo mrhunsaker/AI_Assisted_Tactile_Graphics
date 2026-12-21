@@ -68,12 +68,15 @@ def studio() -> None:
                 ui.image(data_uri(state["analysis_preview"])).props(
                     'alt="Locally generated edge-analysis preview; inspect the original image for meaning."'
                 ).classes("preview").style("height:240px")
-            cv_status = report.get("computer_vision", {}).get("status", "not run")
+            cv_report = report.get("computer_vision", {})
+            cv_status = cv_report.get("status", "not run")
             ocr_status = report.get("ocr", {}).get("status", "not run")
             labels = report.get("ocr", {}).get("labels", [])
             ui.label(
-                f"Computer vision: {cv_status} · OCR: {ocr_status} · "
-                f"Candidate labels: {len(labels)}"
+                f"Computer vision: {cv_status} · "
+                f"Line segments: {len(cv_report.get('line_segments', []))} · "
+                f"Contours: {len(cv_report.get('contours', []))} · "
+                f"OCR: {ocr_status} · Candidate labels: {len(labels)}"
             ).props('role="status" aria-live="polite"')
             with ui.expansion("Review detailed analysis findings", value=False).classes("w-full"):
                 ui.code(json.dumps(report, ensure_ascii=False, indent=2), language="json").classes("w-full")
