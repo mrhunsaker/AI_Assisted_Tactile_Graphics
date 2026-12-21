@@ -323,7 +323,7 @@ def _mask_path(mask, cv2, scale_x: float, scale_y: float) -> str:
         return ""
     commands = []
     hierarchy = hierarchy[0]
-    for index, contour in enumerate(contours):
+    for index, _contour in enumerate(contours):
         if hierarchy[index][3] != -1:
             continue
         for contour_index in [index, *[
