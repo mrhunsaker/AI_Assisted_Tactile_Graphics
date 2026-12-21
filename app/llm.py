@@ -3,9 +3,8 @@ import base64
 import mimetypes
 from pathlib import Path
 
-from litellm import acompletion
-
 from app.config import settings
+from litellm import acompletion
 
 def model_name():
     m=settings.model.strip()
