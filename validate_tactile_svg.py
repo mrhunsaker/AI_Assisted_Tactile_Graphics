@@ -13,6 +13,7 @@ import re
 import sys
 from typing import Any, Literal
 from defusedxml import ElementTree as ET
+from defusedxml.common import DefusedXmlException
 
 INKSCAPE_NS = "http://www.inkscape.org/namespaces/inkscape"
 SODIPODI_NS = "http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
@@ -165,7 +166,7 @@ def validate_tactile_svg(
     # VR-01: Well-formed XML + required Inkscape/Sodipodi namespaces
     try:
         root = ET.fromstring(svg_text)
-    except ET.ParseError as exc:
+    except (ET.ParseError, DefusedXmlException) as exc:
         issues.append(ValidationIssue("VR-01", "error", f"Invalid XML: {exc}"))
         return ValidationReport(
             valid=False,
