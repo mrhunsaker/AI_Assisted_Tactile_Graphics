@@ -7,7 +7,7 @@ from io import BytesIO
 from pathlib import Path
 
 from litellm import acompletion
-from PIL import ImageOps, Image
+from PIL import Image, ImageOps
 
 from app.config import settings
 
