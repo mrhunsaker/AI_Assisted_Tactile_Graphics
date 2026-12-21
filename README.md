@@ -24,25 +24,28 @@ A local-first NiceGUI studio for creating, inspecting, refining, and exporting I
 
 ## Quick start
 
-Requirements: Python 3.14+, a configured LLM provider, and (for the full local OCR/CV workflow) the optional vision dependencies.
+Requirements: Python 3.14+, [uv](https://docs.astral.sh/uv/), a configured LLM provider, and (for the full local OCR/CV workflow) the optional vision dependencies.
 
 ~~~bash
 git clone https://github.com/mrhunsaker/AI_Assisted_Tactile_Graphics.git
 cd AI_Assisted_Tactile_Graphics
-python -m venv .venv
-source .venv/bin/activate
-python -m pip install --upgrade pip
-pip install -e '.[vision]'
+
+# Synchronize the environment, including local OCR and CV support.
+uv sync --extra vision
+
+# Configure provider/model credentials and options.
 cp .env.template .env
+$EDITOR .env
+
+# Start the application.
+uv run tactile-diagram-generator
 ~~~
 
-Edit .env to select a provider/model and add the appropriate credentials. Then run:
+The console command is declared in the project metadata. The first uv run synchronizes the project environment and invokes the installed entry point. The NiceGUI server starts at http://127.0.0.1:8080 unless HOST/PORT are changed in .env.
 
-~~~bash
-python -m app.main
-~~~
+The entry point applies a narrow compatibility shim before importing NiceGUI because the vbuild dependency still references pkgutil.find_loader, removed in Python 3.14. Running uv run app/main.py bypasses this entry point and is not the supported launch command.
 
-Open http://127.0.0.1:8080 in a browser. The default provider is local Ollama; its model and service must be available separately. See [Installation](docs/installation.md) and [Provider configuration](docs/providers.md).
+For a minimal install without local OCR/CV extras, use uv sync instead of uv sync --extra vision. The app can still run, but OCR/OpenCV analysis will report unavailable. See [Installation](docs/installation.md) and [Provider configuration](docs/providers.md).
 
 ## Architecture at a glance
 
