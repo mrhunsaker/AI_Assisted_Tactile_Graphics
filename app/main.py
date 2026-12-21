@@ -53,6 +53,7 @@ def studio() -> None:
             paper_size=paper_size.value,
             device_profile=device_profile.value,
             index_braille_size_mm=index_braille_size.value,
+            viewplus_braille_standard=viewplus_braille_standard.value,
         )
 
     async def log(message: str) -> None:
@@ -387,9 +388,11 @@ def studio() -> None:
                     label="Paper size",
                 ).classes("w-full md:w-1/3")
                 index_braille_size = None
+                viewplus_braille_standard = None
 
                 def update_device_controls(event) -> None:
                     index_braille_size.set_visibility(event.value == "index_basic_d_v5")
+                    viewplus_braille_standard.set_visibility(event.value == "viewplus_delta")
 
                 device_profile = ui.select(
                     options={
@@ -407,6 +410,18 @@ def studio() -> None:
                     label="Index braille font size (mm)",
                 ).classes("w-full md:w-1/4")
                 index_braille_size.set_visibility(False)
+                viewplus_braille_standard = ui.select(
+                    options=[
+                        "American Library of Congress",
+                        "American National Library of the Blind",
+                        "Marburg Medium",
+                        "Japanese Micro Braille",
+                        "Korean Standard",
+                    ],
+                    value="American Library of Congress",
+                    label="ViewPlus Braille spacing standard",
+                ).classes("w-full md:w-1/4")
+                viewplus_braille_standard.set_visibility(False)
             ui.label(
                 "Device profiles provide geometry guidance, not a printer driver. "
                 "Confirm paper feed/form size, braille spacing, dot height, and minimum feature clearance "
