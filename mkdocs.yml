@@ -33,4 +33,5 @@ nav:
   - Local Figure Preprocessing: preprocessing.md
   - Providers: providers.md
   - SVG Safety and Validation: validation.md
+  - Accessibility: accessibility.md
   - Development: development.md
