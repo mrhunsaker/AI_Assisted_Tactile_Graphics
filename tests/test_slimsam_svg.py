@@ -50,3 +50,5 @@ def test_svg_has_physical_page_and_separate_editable_layers():
     assert 'id="braille-labels"' in svg
     assert 'id="braille-label-1"' in svg
     assert 'id="part-1"' in svg
+    from app.svg_safety import validate_svg_safety
+    validate_svg_safety(svg)
