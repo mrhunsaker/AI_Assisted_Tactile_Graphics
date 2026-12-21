@@ -154,8 +154,8 @@ def apply_output_calibration(svg: str, output_config: dict) -> str:
     dy = float(output_config.get("calibration_offset_y_mm", 0.0))
     if (sx, sy, dx, dy) == (1.0, 1.0, 0.0, 0.0):
         return svg
-    root = re.search(r"<svg\\b[^>]*>", svg, flags=re.IGNORECASE)
-    closing = re.search(r"</svg\\s*>\\s*$", svg, flags=re.IGNORECASE)
+    root = re.search(r"<svg\b[^>]*>", svg, flags=re.IGNORECASE)
+    closing = re.search(r"</svg\s*>\s*$", svg, flags=re.IGNORECASE)
     if root is None or closing is None or closing.start() <= root.end():
         raise ValueError("Cannot apply calibration: malformed SVG root element.")
     transform = f"translate({dx:.4f} {dy:.4f}) scale({sx:.6f} {sy:.6f})"
