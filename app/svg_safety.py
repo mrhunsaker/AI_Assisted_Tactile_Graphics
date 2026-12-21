@@ -1,10 +1,10 @@
-""""Reject active or externally referenced SVG content before preview/export."""
+"""Reject active or externally referenced SVG content before preview/export."""
 from __future__ import annotations
 
 from defusedxml import ElementTree
 from defusedxml.common import DefusedXmlException
 
-ACTIVE_ELEMENTS = {"script", "foreignObject", "iframe", "object", "embed", "audio", "video"}
+ACTIVE_ELEMENTS = {"script", "foreignobject", "iframe", "object", "embed", "audio", "video"}
 
 
 def validate_svg_safety(svg_text: str) -> None:

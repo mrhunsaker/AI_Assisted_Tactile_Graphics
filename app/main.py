@@ -342,6 +342,14 @@ def studio() -> None:
                     on_click=lambda: ui.download(state["svg"].encode("utf-8"), "tactile-graphic.svg"),
                 ).props("color=positive")
                 download_button.disable()
+                companion_button = ui.button(
+                    "Download companion review worksheet",
+                    on_click=lambda: ui.download(
+                        state["companion"].encode("utf-8"),
+                        "tactile-graphic-companion-review.md",
+                    ),
+                ).props("color=secondary")
+                companion_button.disable()
                 validation = ui.column().props(
                     'role="region" aria-label="SVG structural validation report"'
                 ).classes("w-full")
