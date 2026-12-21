@@ -3,6 +3,7 @@ import asyncio
 import base64
 import json
 import mimetypes
+import shutil
 import tempfile
 from pathlib import Path
 
@@ -55,8 +56,16 @@ def studio() -> None:
     state = {
         "original": None, "name": None, "svg": None, "iteration": 0, "busy": False,
         "analysis_report": {}, "analysis_preview": None, "analysis_image": None, "preprocessing": False,
-        "reviewed_labels": [], "companion": None,
+        "reviewed_labels": [], "companion": None, "cleanup_pending": False,
     }
+
+    def cleanup_workspace() -> None:
+        """Remove per-client files only after processing has stopped."""
+        state["cleanup_pending"] = True
+        if not state["busy"] and not state["preprocessing"]:
+            shutil.rmtree(work_dir, ignore_errors=True)
+
+    ui.context.client.on_disconnect(cleanup_workspace)
 
     def announce(message: str) -> None:
         status.text = message
@@ -341,6 +350,8 @@ def studio() -> None:
                 slimsam_button.enable()
             if state["svg"] is not None:
                 refine_button.enable()
+            if state["cleanup_pending"]:
+                shutil.rmtree(work_dir, ignore_errors=True)
 
     async def on_upload(event) -> None:
         if state["busy"] or state["preprocessing"]:
@@ -419,6 +430,8 @@ def studio() -> None:
             generate_button.enable()
             if state["analysis_image"] is not None:
                 slimsam_button.enable()
+            if state["cleanup_pending"]:
+                shutil.rmtree(work_dir, ignore_errors=True)
 
     prompt_preview = None
 
