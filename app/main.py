@@ -438,7 +438,7 @@ def studio() -> None:
             with ui.expansion("Manual physical calibration (optional)", value=False).classes("w-full"):
                 ui.label(
                     "Measure a test output on the actual paper/device. Enter scale corrections and offsets here; "
-                    "100% and 0 mm preserve nominal geometry. These values are applied to the final SVG artwork."
+                    "100% and 0 mm preserve nominal geometry. Scale and offsets are applied to the final SVG artwork; feature spacing is a generation target, not an automatic guarantee."
                 ).classes("text-caption")
                 with ui.row().classes("w-full items-start"):
                     margin_x = ui.number("Left/right safe margin (mm; blank = paper default)", value=None, min=0, max=100, step=0.1).classes("w-full md:w-1/4")
@@ -448,7 +448,7 @@ def studio() -> None:
                 with ui.row().classes("w-full items-start"):
                     calibration_offset_x = ui.number("Horizontal offset (mm)", value=0, min=-25, max=25, step=0.1).classes("w-full md:w-1/4")
                     calibration_offset_y = ui.number("Vertical offset (mm)", value=0, min=-25, max=25, step=0.1).classes("w-full md:w-1/4")
-                    minimum_feature_spacing = ui.number("Minimum feature spacing (mm; optional)", value=None, min=0.5, max=20, step=0.1).classes("w-full md:w-1/3")
+                    minimum_feature_spacing = ui.number("Target minimum feature spacing (mm; model guidance)", value=None, min=0.5, max=20, step=0.1).classes("w-full md:w-1/3")
                 with ui.row().classes("w-full items-start"):
                     braille_dot_pitch = ui.number("Braille dot pitch (mm)", value=2.5, min=1.5, max=4, step=0.05).classes("w-full md:w-1/4")
                     braille_dot_radius = ui.number("Braille dot radius (mm)", value=0.72, min=0.3, max=1.5, step=0.02).classes("w-full md:w-1/4")
