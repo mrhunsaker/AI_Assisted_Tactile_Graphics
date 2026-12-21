@@ -87,8 +87,23 @@ def _angle_difference(a: float, b: float) -> float:
 
 
 def _leader_anchors(labels: list[dict[str, Any]], image, cv2) -> list[dict[str, Any]]:
-    """Apply TactiDiagram's thin-stroke/Hough leader assignment heuristic."""
+    """Use text-excluded thin strokes and TactiDiagram-style leader-tip anchors."""
     import numpy as np
+
+    pixels = np.asarray(image, dtype=np.int16)
+    border = np.concatenate((pixels[0], pixels[-1], pixels[:, 0], pixels[:, -1]), axis=0)
+    background = np.median(border, axis=0)
+    foreground = (np.max(np.abs(pixels - background), axis=2) > 24).astype("uint8")
+
+    # Estimate solid drawing occupancy to avoid treating labels printed on the
+    # figure itself as external callouts with leaders.
+    solid = foreground * 255
+    kernel_size = max(5, int(round(0.008 * math.hypot(image.width, image.height))) | 1)
+    solid_kernel = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (kernel_size, kernel_size))
+    solid = cv2.morphologyEx(solid, cv2.MORPH_OPEN, solid_kernel)
+    solid = cv2.morphologyEx(solid, cv2.MORPH_CLOSE, solid_kernel)
+    contours, _ = cv2.findContours(solid, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
+    cv2.drawContours(solid, contours, -1, 255, thickness=-1)
 
     gray = cv2.cvtColor(np.asarray(image), cv2.COLOR_RGB2GRAY)
     kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (7, 7))
@@ -102,6 +117,12 @@ def _leader_anchors(labels: list[dict[str, Any]], image, cv2) -> list[dict[str, 
         x1 = min(image.width - 1, label["x"] + label["width"] + pad)
         y1 = min(image.height - 1, label["y"] + label["height"] + pad)
         cv2.rectangle(thin, (x0, y0), (x1, y1), 0, -1)
+        box = solid[
+            max(0, label["y"]):min(image.height, label["y"] + label["height"]),
+            max(0, label["x"]):min(image.width, label["x"] + label["width"]),
+        ]
+        label["inside"] = bool(box.size and np.count_nonzero(box) / box.size > 0.55)
+
     lines = cv2.HoughLinesP(thin, 1, math.pi / 180, 18, minLineLength=18, maxLineGap=7)
     segments = []
     if lines is not None:
@@ -111,6 +132,8 @@ def _leader_anchors(labels: list[dict[str, Any]], image, cv2) -> list[dict[str, 
 
     candidates = []
     for li, label in enumerate(labels):
+        if label["inside"]:
+            continue
         h = max(1, label["height"])
         cx = label["x"] + label["width"] / 2
         cy = label["y"] + h / 2
@@ -135,8 +158,7 @@ def _leader_anchors(labels: list[dict[str, Any]], image, cv2) -> list[dict[str, 
             continue
         used_labels.add(li)
         used_segments.add(si)
-        dx, dy = qx - px, qy - py
-        direction = math.atan2(dy, dx)
+        direction = math.atan2(qy - py, qx - px)
         tip_x, tip_y = qx, qy
         for _ in range(12):
             best = None
@@ -163,16 +185,11 @@ def _leader_anchors(labels: list[dict[str, Any]], image, cv2) -> list[dict[str, 
             used_segments.add(sj)
         labels[li]["leader"] = {"x1": px, "y1": py, "x2": tip_x, "y2": tip_y}
 
-    # Preserve the distinction between an in-figure label and a label with an
-    # unassigned leader. Only foreground points around the label are eligible.
-    pixels = np.asarray(image, dtype=np.int16)
-    border = np.concatenate((pixels[0], pixels[-1], pixels[:, 0], pixels[:, -1]), axis=0)
-    background = np.median(border, axis=0)
-    foreground = (np.max(np.abs(pixels - background), axis=2) > 24).astype("uint8")
     for label in labels:
         h = max(1, label["height"])
         cx = label["x"] + label["width"] / 2
         cy = label["y"] + h / 2
+        points = []
         if label.get("leader"):
             leader = label["leader"]
             dx, dy = leader["x2"] - leader["x1"], leader["y2"] - leader["y1"]
@@ -183,6 +200,13 @@ def _leader_anchors(labels: list[dict[str, Any]], image, cv2) -> list[dict[str, 
                 leader["y2"] + dy / distance * nudge,
             )
             candidates_xy = [proposed, (leader["x2"], leader["y2"])]
+            for radius in range(1, 15):
+                for angle in range(16):
+                    theta = angle * math.pi / 8
+                    candidates_xy.append((
+                        leader["x2"] + radius * math.cos(theta),
+                        leader["y2"] + radius * math.sin(theta),
+                    ))
         else:
             candidates_xy = [
                 (label["x"] - 0.5 * h, cy),
@@ -190,14 +214,14 @@ def _leader_anchors(labels: list[dict[str, Any]], image, cv2) -> list[dict[str, 
                 (cx, label["y"] - 0.5 * h),
                 (cx, label["y"] + label["height"] + 0.5 * h),
             ]
-        points = []
         for x, y in candidates_xy:
             ix, iy = int(round(x)), int(round(y))
             if 0 <= ix < image.width and 0 <= iy < image.height and foreground[iy, ix]:
                 points.append((float(ix), float(iy)))
+                if label.get("leader"):
+                    break
         label["prompt_points"] = points
     return labels
-
 
 def _select_mask(torch, processor, model, device, image, embedding, points):
     """Return the tightest near-best SlimSAM candidate within the area limits."""
@@ -253,7 +277,8 @@ def _braille_cells(text: str) -> list[tuple[int, ...] | None]:
             if not numeric:
                 cells.append((3, 4, 5, 6))  # number sign
                 numeric = True
-            cells.append(_LETTER_DOTS["abcdefghij"[int(char)]])
+            digit_index = 9 if char == "0" else int(char) - 1
+            cells.append(_LETTER_DOTS["abcdefghij"[digit_index]])
         elif char.isalpha() and char.lower() in _LETTER_DOTS:
             numeric = False
             if char.isupper():
