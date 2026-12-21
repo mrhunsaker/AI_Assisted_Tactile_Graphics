@@ -85,11 +85,16 @@ def test_generate_slimsam_svg_runs_full_conversion_pipeline_with_mocked_checkpoi
 
     cv2 = pytest.importorskip("cv2")
     np = pytest.importorskip("numpy")
-    from PIL import Image
+    from PIL import Image, ImageDraw
     import app.slimsam as slimsam
 
     image_path = tmp_path / "diagram.png"
-    Image.new("RGB", (120, 80), "white").save(image_path)
+    source = Image.new("RGB", (120, 80), "white")
+    drawing = ImageDraw.Draw(source)
+    drawing.rectangle((18, 12, 59, 54), fill="black")
+    drawing.rectangle((30, 25, 44, 39), fill="white")
+    drawing.rectangle((90, 60, 104, 69), fill="black")
+    source.save(image_path)
 
     class FakeTensor:
         def to(self, _device):
