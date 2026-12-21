@@ -428,7 +428,9 @@ def studio() -> None:
             prompt_preview.update()
 
     settings.validate()
-    ui.link("Skip to main content", "#main-content").classes("skip-link")
+    ui.link("Skip to main content", "#main-content").classes("skip-link").style(
+        "color: #ffffff !important; background-color: #1e1e2e !important;"
+    )
     with ui.header().classes("items-center justify-between"):
         ui.label("Tactile Graphics Studio").classes("text-h5 font-bold").props(
             'role="heading" aria-level="1"'
@@ -529,7 +531,9 @@ def studio() -> None:
                 ).props(
                     'accept=".jpg,.jpeg,.bmp,.png,.svg" aria-label="Upload original image file"'
                 ).classes("w-full")
-                ui.button("Choose image file", color="primary").on(
+                ui.button("Choose image file", color="primary").style(
+                    "background-color: #4b2e83 !important; color: #ffffff !important;"
+                ).on(
                     "click",
                     js_handler=f"""() => {{
                         const root = getElement({uploader.id}).$refs.qRef.$el;
@@ -537,34 +541,9 @@ def studio() -> None:
                         if (input) input.click();
                     }}""",
                 )
-                ui.add_body_html(f"""
-                    <script>
-                    (() => {{
-                      const applyNames = () => {{
-                        const component = getElement({uploader.id});
-                        const root = component && component.$refs && component.$refs.qRef && component.$refs.qRef.$el;
-                        if (!root) return false;
-                        const input = root.querySelector('input[type="file"]');
-                        if (!input) return false;
-                        const trigger = input.closest(".q-btn");
-                        if (trigger) {{
-                          root.appendChild(input);
-                          trigger.remove();
-                        }}
-                        input.setAttribute("aria-label", "Choose original image file");
-                        input.setAttribute("title", "Choose original image file");
-                        input.style.cssText = "position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;left:0;top:0;right:auto;bottom:auto;";
-                        return !input.closest(".q-btn");
-                      }};
-                      if (!applyNames()) {{
-                        const observer = new MutationObserver(() => {{
-                          if (applyNames()) observer.disconnect();
-                        }});
-                        observer.observe(document.body, {{childList: true, subtree: true}});
-                      }}
-                    }})();
-                    </script>
-                """)
+                ui.add_head_html(
+                    f"""<style>#c{uploader.id} .q-uploader__header {{ display: none !important; }}</style>"""
+                )
                 analysis_frame = ui.column().props(
                     'role="region" aria-label="Local figure analysis findings"'
                 ).classes("w-full")
