@@ -20,7 +20,8 @@ A local-first NiceGUI studio for creating, inspecting, refining, and exporting I
 6. Offers a separate, explicit **Run SlimSAM Conversion** action. It is never part of upload preprocessing or the default LLM run; Torch, Transformers, and the SlimSAM checkpoint are loaded only after the user presses that button.
 7. Builds point prompts from detected leader tips or foreground points around in-figure labels, computes one image embedding, filters candidate masks, and exports independently editable part paths, leader lines, print labels, and preliminary uncontracted braille dots.
 8. Applies an SVG active-content safety gate and runs a separate structural tactile-SVG validator.
-9. Exports the generated SVG and a companion transcription-review worksheet.
+9. Supports a global physical output profile shared by both generation routes: US Letter swell paper by default, optional 11.5 × 11 inch embosser stock, and device guidance for ViewPlus Delta or Index Basic-D V5.
+10. Exports the generated SVG and a companion transcription-review worksheet.
 
 ## Quick start
 
@@ -50,6 +51,20 @@ uv sync --extra vision --extra slimsam
 ~~~
 
 The model checkpoint is fetched from Hugging Face and cached locally on the first **Run SlimSAM Conversion** button press, not during installation, startup, upload, or the default LLM workflow. The conversion runs locally after the checkpoint is available. The SVG's braille is a preliminary uncontracted English character mapping (letters, digits, and limited punctuation), not a complete UEB translator; verify and correct it with a qualified braille transcriber before production.
+
+## Output page and embosser profiles
+
+The **Output page and device** settings apply to both the LLM and SlimSAM routes:
+
+- **US Letter / swell paper (8.5 × 11 in)** is the default.
+- **11.5 × 11 in** is available for embosser stock (292.1 × 279.4 mm).
+- **Swell-form / microcapsule paper** is the default device profile.
+- **ViewPlus Delta** guidance records the published 100 DPI tactile placement resolution and 1/17 inch minimum graphic-dot spacing. Select the desired Braille spacing standard in the ViewPlus/Tiger software.
+- **Index Basic-D V5** guidance records the published 500 DPI coordinate positioning resolution and offers its 2.2, 2.5, and 3.2 mm braille font-size selections. This coordinate resolution is not the physical dot diameter or a guarantee that dots can be embossed safely at 0.05 mm spacing.
+
+The 11.5 × 11 inch page is within the published paper-width limits of both devices: the ViewPlus Delta supports up to 12 inches and its manual lists an 11.5 × 11 inch form; the Index Basic-D V5 supports paper widths up to 12.8 inches and lengths up to 17 inches. See the [ViewPlus Delta specifications](https://viewplus.com/product/vp-delta-2/), [ViewPlus Delta form-size reference](https://viewplus.com/wp-content/uploads/2018/05/VPDelta_UM_EN_20180510.pdf), and [Index Basic-D V5 specifications](https://indexbraille.com/product/basic-d-v5/).
+
+These profiles guide SVG page geometry and generation instructions; they do not install printer drivers or control embosser firmware. Braille spacing, paper feed/form settings, dot height, line spacing, and minimum clearances must still be set in the manufacturer's software and verified with a physical proof on the actual stock. In particular, nominal positioning DPI must not be mistaken for physical dot density.
 
 The entry point applies a narrow compatibility shim before importing NiceGUI because the vbuild dependency still references pkgutil.find_loader, removed in Python 3.14. Running uv run app/main.py bypasses this entry point and is not the supported launch command.
 
