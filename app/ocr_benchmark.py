@@ -35,7 +35,7 @@ def benchmark_manifest(manifest_path: Path) -> dict[str, Any]:
     """Run local PaddleOCR on every manifest image and aggregate word-set metrics."""
     entries = json.loads(manifest_path.read_text(encoding="utf-8"))
     if not isinstance(entries, list):
-        raise ValueError("Benchmark manifest must be a JSON array.")
+        raise TypeError("Benchmark manifest must be a JSON array.")
     results = []
     totals = {"expected_tokens": 0, "predicted_tokens": 0, "matched_tokens": 0}
     for entry in entries:

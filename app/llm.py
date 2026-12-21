@@ -6,10 +6,9 @@ import os
 from io import BytesIO
 from pathlib import Path
 
+from app.config import settings
 from litellm import acompletion
 from PIL import Image, ImageOps
-
-from app.config import settings
 
 
 MAX_PROVIDER_IMAGE_SIDE = 2048

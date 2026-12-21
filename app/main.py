@@ -95,8 +95,7 @@ def studio() -> None:
                             value=item.get("text", ""),
                             on_change=lambda event, i=index: state["reviewed_labels"][i].update(text=event.value),
                         ).classes("grow")
-                    with ui.expansion("Adjust source-image bounding box", value=False).classes("w-full"):
-                        with ui.row().classes("w-full"):
+                    with ui.expansion("Adjust source-image bounding box", value=False).classes("w-full"), ui.row().classes("w-full"):
                             for coordinate in ("x", "y", "width", "height"):
                                 ui.number(
                                     label=coordinate,
