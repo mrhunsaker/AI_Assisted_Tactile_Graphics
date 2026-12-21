@@ -1,6 +1,9 @@
 """Physical page and output-device profiles for tactile SVG generation."""
 from __future__ import annotations
 
+import math
+import re
+
 VIEWPLUS_BRAILLE_STANDARDS = [
     "American Library of Congress",
     "American National Library of the Blind",
@@ -68,6 +71,15 @@ def build_output_config(
     device_profile: str = "swell",
     index_braille_size_mm: float = 2.5,
     viewplus_braille_standard: str = "American Library of Congress",
+    margin_x_mm: float | None = None,
+    margin_y_mm: float | None = None,
+    calibration_scale_x_pct: float = 100.0,
+    calibration_scale_y_pct: float = 100.0,
+    calibration_offset_x_mm: float = 0.0,
+    calibration_offset_y_mm: float = 0.0,
+    minimum_feature_spacing_mm: float | None = None,
+    braille_dot_pitch_mm: float = 2.5,
+    braille_dot_radius_mm: float = 0.72,
 ) -> dict:
     """Return a validated, JSON-friendly output configuration for generators."""
     if paper_size not in PAPER_SIZES:
@@ -78,6 +90,27 @@ def build_output_config(
         raise ValueError(f"Unsupported ViewPlus braille spacing standard: {viewplus_braille_standard}")
     paper = PAPER_SIZES[paper_size]
     device = DEVICE_PROFILES[device_profile]
+    margin_x = paper["margin_x_mm"] if margin_x_mm is None else float(margin_x_mm)
+    margin_y = paper["margin_y_mm"] if margin_y_mm is None else float(margin_y_mm)
+    scale_x, scale_y = float(calibration_scale_x_pct), float(calibration_scale_y_pct)
+    offset_x, offset_y = float(calibration_offset_x_mm), float(calibration_offset_y_mm)
+    spacing = None if minimum_feature_spacing_mm is None else float(minimum_feature_spacing_mm)
+    pitch, radius = float(braille_dot_pitch_mm), float(braille_dot_radius_mm)
+    values = [margin_x, margin_y, scale_x, scale_y, offset_x, offset_y, pitch, radius]
+    if spacing is not None:
+        values.append(spacing)
+    if not all(math.isfinite(value) for value in values):
+        raise ValueError("Calibration values must be finite numbers.")
+    if not (0 <= margin_x < paper["width_mm"] / 2 and 0 <= margin_y < paper["height_mm"] / 2):
+        raise ValueError("Page margins must be non-negative and less than half the page dimension.")
+    if not (50 <= scale_x <= 150 and 50 <= scale_y <= 150):
+        raise ValueError("Calibration scale must be between 50% and 150% on each axis.")
+    if not (-25 <= offset_x <= 25 and -25 <= offset_y <= 25):
+        raise ValueError("Calibration offsets must be between -25 mm and +25 mm.")
+    if spacing is not None and not (0.5 <= spacing <= 20):
+        raise ValueError("Minimum feature spacing must be between 0.5 and 20 mm.")
+    if not (1.5 <= pitch <= 4.0 and 0.3 <= radius <= 1.5 and radius * 2 < pitch):
+        raise ValueError("Braille dot pitch/radius is outside the supported physical range.")
     braille_sizes = device["braille_font_sizes_mm"]
     if braille_sizes and float(index_braille_size_mm) not in braille_sizes:
         raise ValueError(
@@ -88,9 +121,16 @@ def build_output_config(
         "paper_label": paper["label"],
         "page_width_mm": paper["width_mm"],
         "page_height_mm": paper["height_mm"],
-        "page_margin_mm": max(paper["margin_x_mm"], paper["margin_y_mm"]),
-        "page_margin_x_mm": paper["margin_x_mm"],
-        "page_margin_y_mm": paper["margin_y_mm"],
+        "page_margin_mm": max(margin_x, margin_y),
+        "page_margin_x_mm": margin_x,
+        "page_margin_y_mm": margin_y,
+        "calibration_scale_x_pct": scale_x,
+        "calibration_scale_y_pct": scale_y,
+        "calibration_offset_x_mm": offset_x,
+        "calibration_offset_y_mm": offset_y,
+        "minimum_feature_spacing_mm": spacing,
+        "braille_dot_pitch_mm": pitch,
+        "braille_dot_radius_mm": radius,
         "device_profile": device_profile,
         "device_label": device["label"],
         "device_description": device["description"],
@@ -104,3 +144,19 @@ def build_output_config(
             "verified in the target device software and by a physical test output."
         ),
     }
+
+
+def apply_output_calibration(svg: str, output_config: dict) -> str:
+    """Apply user-measured physical scale and translation to SVG artwork."""
+    sx = float(output_config.get("calibration_scale_x_pct", 100.0)) / 100.0
+    sy = float(output_config.get("calibration_scale_y_pct", 100.0)) / 100.0
+    dx = float(output_config.get("calibration_offset_x_mm", 0.0))
+    dy = float(output_config.get("calibration_offset_y_mm", 0.0))
+    if (sx, sy, dx, dy) == (1.0, 1.0, 0.0, 0.0):
+        return svg
+    root = re.search(r"<svg\\b[^>]*>", svg, flags=re.IGNORECASE)
+    closing = re.search(r"</svg\\s*>\\s*$", svg, flags=re.IGNORECASE)
+    if root is None or closing is None or closing.start() <= root.end():
+        raise ValueError("Cannot apply calibration: malformed SVG root element.")
+    transform = f"translate({dx:.4f} {dy:.4f}) scale({sx:.6f} {sy:.6f})"
+    return svg[:root.end()] + f'<g id="manual-output-calibration" transform="{transform}">' + svg[root.end():closing.start()] + "</g>" + svg[closing.start():]
