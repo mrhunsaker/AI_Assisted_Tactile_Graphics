@@ -12,7 +12,7 @@ from pathlib import Path
 import re
 import sys
 from typing import Any, Literal
-import xml.etree.ElementTree as ET
+from defusedxml import ElementTree as ET
 
 INKSCAPE_NS = "http://www.inkscape.org/namespaces/inkscape"
 SODIPODI_NS = "http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"

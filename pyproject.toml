@@ -1,8 +1,26 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
 [project]
 name = "ai-assisted-tactile-graphics"
 version = "0.1.0"
+description = "Human-reviewed AI-assisted tactile graphics studio"
 requires-python = ">=3.14"
-dependencies = ["nicegui>=2.0,<3", "litellm>=1.60", "python-dotenv>=1.0", "defusedxml>=0.7"]
+dependencies = [
+  "nicegui>=2.0,<3",
+  "litellm>=1.60",
+  "python-dotenv>=1.0",
+  "defusedxml>=0.7",
+]
+
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.9"]
 docs = ["zensical>=0.0.20", "catppuccin-zensical>=0.2.0"]
+
+[tool.setuptools]
+packages = ["app"]
+py-modules = ["validate_tactile_svg"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

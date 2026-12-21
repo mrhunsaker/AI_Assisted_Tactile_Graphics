@@ -2,7 +2,13 @@
   "name": "ai-assisted-tactile-graphics-validator",
   "private": true,
   "type": "module",
-  "engines": { "node": ">=24" },
-  "scripts": { "validate": "node validate-tactile-svg.ts" },
-  "dependencies": { "fast-xml-parser": "5.12.1" }
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test"
+  },
+  "dependencies": {
+    "fast-xml-parser": "5.12.1"
+  }
 }
