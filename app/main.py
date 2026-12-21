@@ -298,7 +298,7 @@ def studio() -> None:
         progress.update()
         state.update(
             original=path, name=event.file.name, svg=None, iteration=0,
-            analysis_report={}, analysis_preview=None, preprocessing=True,
+            analysis_report={}, analysis_preview=None, analysis_image=None, preprocessing=True,
             reviewed_labels=[], companion=None,
         )
         show_original(path)
@@ -314,6 +314,7 @@ def studio() -> None:
             result = await asyncio.to_thread(analyze_figure, path, work_dir / "analysis")
             state["analysis_report"] = result["report"]
             state["analysis_preview"] = result["preview_path"]
+            state["analysis_image"] = result["normalized_path"]
             state["reviewed_labels"] = [{**label, "accepted": True} for label in result["report"].get("ocr", {}).get("labels", [])]
             show_analysis()
             await log(
@@ -327,12 +328,15 @@ def studio() -> None:
                 "limitations": ["Generation can continue using the unchanged original source."],
             }
             state["analysis_preview"] = None
+            state["analysis_image"] = None
             state["reviewed_labels"] = []
             show_analysis()
             await log(f"WARNING: Local preprocessing unavailable ({type(exc).__name__}); original remains usable.")
         finally:
             state["preprocessing"] = False
             generate_button.enable()
+            if state["analysis_image"] is not None:
+                slimsam_button.enable()
 
     prompt_preview = None
 
@@ -395,9 +399,18 @@ def studio() -> None:
                     placeholder="Describe tactile simplification, audience, page size, or content priorities…",
                 ).classes("w-full")
                 generate_button = ui.button(
-                    "Generate new SVG", on_click=lambda: generate(initial.value)
+                    "Generate new SVG (LLM)", on_click=lambda: generate(initial.value)
                 ).props("color=primary")
                 generate_button.disable()
+                slimsam_button = ui.button(
+                    "Run SlimSAM Conversion",
+                    on_click=generate_slimsam,
+                ).props("color=secondary")
+                slimsam_button.disable()
+                ui.label(
+                    "Optional local segmentation route. SlimSAM and its model weights are loaded only "
+                    "after this button is pressed; it is never part of the default run."
+                ).classes("text-caption")
             with ui.card().classes("w-1/2"):
                 ui.label("Generated result").classes("text-h6").props('role="heading" aria-level="2"')
                 output_frame = ui.column().props(
