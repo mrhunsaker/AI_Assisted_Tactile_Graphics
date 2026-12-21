@@ -3,34 +3,49 @@ from pathlib import Path
 APP = Path(__file__).resolve().parents[1] / "app" / "main.py"
 
 
-def test_generation_trace_is_a_live_region_and_prompt_is_inspectable():
+def test_workspace_has_skip_link_and_main_landmark():
     source = APP.read_text(encoding="utf-8")
-    assert 'role="log" aria-live="polite"' in source
-    assert 'aria-label="Generation progress and streamed model response"' in source
-    assert "Inspect the exact prompt sent to the provider" in source
-    assert 'readonly aria-label="Exact assembled prompt sent to the model"' in source
+    assert "Skip to main content" in source
+    assert 'ui.element("section")' in source
+    assert 'id="main-content" tabindex="-1"' in source
 
 
-def test_analysis_findings_have_a_status_region_and_upload_name():
+def test_workflow_feedback_uses_distinct_live_regions():
     source = APP.read_text(encoding="utf-8")
-    assert 'role="status" aria-live="polite"' in source
-    assert 'aria-label="Upload original image file"' in source
-    assert 'setAttribute("aria-label", "Choose original image file")' in source
+    assert 'role="status" aria-live="polite" aria-atomic="true"' in source
+    assert 'role="alert" aria-live="assertive" aria-atomic="true"' in source
+    assert "def announce(message: str)" in source
+    assert "def report_error(message: str)" in source
 
 
-
-def test_previews_and_validation_are_named_regions():
+def test_progress_log_does_not_announce_every_streamed_update():
     source = APP.read_text(encoding="utf-8")
-    assert 'aria-label="Original source image preview"' in source
-    assert 'aria-label="Local figure analysis findings"' in source
-    assert 'aria-label="Generated SVG preview"' in source
-    assert 'aria-label="SVG structural validation report"' in source
+    assert 'role="log" aria-live="off"' in source
 
 
-
-def test_generation_waits_for_preprocessing_and_prevents_duplicate_requests():
+def test_preview_regions_explain_visual_only_content():
     source = APP.read_text(encoding="utf-8")
-    assert 'if state["busy"] or state["preprocessing"]:' in source
-    assert 'preprocessing=True' in source
-    assert 'state["preprocessing"] = False' in source
-    assert 'generate_button.disable()' in source
+    assert "Visual preview only. The image content itself is not described to screen readers." in source
+    assert "Visual preview only. The SVG artwork is not described to screen readers." in source
+
+
+def test_focus_and_reduced_motion_styles_are_present():
+    source = APP.read_text(encoding="utf-8")
+    assert ":focus-visible" in source
+    assert "prefers-reduced-motion:reduce" in source
+
+
+def test_responsive_workspace_can_wrap():
+    source = APP.read_text(encoding="utf-8")
+    assert '"w-full items-start gap-4"' in source
+    assert "no-wrap" not in source
+
+
+def test_uploader_has_programmatic_name_and_validation_report_region():
+    source = APP.read_text(encoding="utf-8")
+    assert 'role="group" aria-label="Upload original image file"' in source
+    assert 'ui.button("Choose image file", color="primary")' in source
+    assert 'display: none !important' in source
+    assert 'Choose original image file' not in source
+    assert "text_color=" not in source
+    assert 'role="region" aria-label="SVG structural validation report"' in source

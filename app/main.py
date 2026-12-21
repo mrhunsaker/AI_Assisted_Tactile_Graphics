@@ -15,21 +15,31 @@ from app.output_profiles import apply_output_calibration, build_output_config
 from app.preprocess import analyze_figure
 from app.slimsam import generate_slimsam_svg
 from app.svg_safety import validate_svg_safety
+from app.uploads import ALLOWED_SUFFIXES, MAX_UPLOAD_BYTES, validate_upload
 from app.validator import validate_tactile_svg
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDANCE = ROOT / "prompts" / "generate-tactile-graphics-standards.json"
-ALLOWED_SUFFIXES = {".jpg", ".jpeg", ".bmp", ".png", ".svg"}
-MAX_UPLOAD_BYTES = 20_000_000
-
-ui.colors(primary="#8839ef", secondary="#179299", accent="#fe640b", dark="#4c4f69",
-          positive="#40a02b", negative="#d20f39", info="#1e66f5", warning="#df8e1d")
+ui.colors(primary="#4b2e83", secondary="#005c58", accent="#fe640b", dark="#4c4f69",
+          positive="#27632a", negative="#a00020", info="#174a9c", warning="#805400")
 ui.add_head_html("""<style>
+:root{color-scheme:light}
 body{background:#eff1f5!important;color:#4c4f69!important}
 .q-header{background:#e6e9ef!important;color:#4c4f69!important}
-.q-card{border:1px solid #ccd0da;border-radius:14px;box-shadow:none}
+.q-card{border:1px solid #9ca0b0;border-radius:14px;box-shadow:none}
+.q-uploader__header{background-color:#4b2e83!important;color:#fff!important}
+.q-uploader__header .q-btn{color:#fff!important}
 .preview{width:100%;height:420px;object-fit:contain;background:#e6e9ef;border:1px dashed #bcc0cc;border-radius:10px}
 .progress{height:29vh;min-height:180px;max-height:420px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#4c4f69;color:#eff1f5;padding:12px;border-radius:10px;font:13px/1.5 monospace}
+.skip-link{position:absolute;z-index:10000;top:-100px;left:12px;padding:12px 16px;background:#1e1e2e;color:#fff;border:3px solid #8839ef;border-radius:8px}
+a.nicegui-link.skip-link{color:#fff!important;background:#1e1e2e!important}
+.skip-link:focus{top:12px}
+body .q-uploader .q-uploader__header{background:#4b2e83!important;color:#fff!important}
+body .q-uploader .q-uploader__header .q-uploader__subtitle{color:#fff!important}
+:focus-visible{outline:3px solid #1e66f5!important;outline-offset:3px!important}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #1e66f5!important;outline-offset:3px!important}
+@media(max-width:900px){.preview{height:min(42vh,340px)}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 </style>""")
 
 
@@ -47,6 +57,16 @@ def studio() -> None:
         "analysis_report": {}, "analysis_preview": None, "analysis_image": None, "preprocessing": False,
         "reviewed_labels": [], "companion": None,
     }
+
+    def announce(message: str) -> None:
+        status.text = message
+        status.update()
+
+    def report_error(message: str) -> None:
+        error_status.text = message
+        error_status.update()
+        announce("An error needs attention. See the error message below the controls.")
+        ui.notify(message, type="negative")
 
     def current_output_config() -> dict:
         return build_output_config(
@@ -130,6 +150,7 @@ def studio() -> None:
         encoded = base64.b64encode(svg.encode("utf-8")).decode("ascii")
         with output_frame:
             ui.label(f"Generated SVG · iteration {state['iteration']}").classes("text-subtitle1")
+            ui.label("Visual preview only. The SVG artwork is not described to screen readers.").classes("text-caption")
             ui.html(
                 f'<iframe class="preview" title="Generated tactile SVG" sandbox="" '
                 f'src="data:image/svg+xml;base64,{encoded}"></iframe>'
@@ -137,15 +158,19 @@ def studio() -> None:
 
     async def generate(instructions: str, refinement: bool = False) -> None:
         if state["busy"] or state["preprocessing"]:
-            ui.notify("Wait for the current processing step to finish.", type="warning")
+            announce("Wait for the current processing step to finish.")
             return
         if state["original"] is None:
-            ui.notify("Upload an image first.", type="warning")
+            report_error("Upload an image first.")
             return
         if refinement and state["svg"] is None:
-            ui.notify("Generate an SVG before requesting a refinement.", type="warning")
+            report_error("Generate an SVG before requesting a refinement.")
             return
         state["busy"] = True
+        output_frame.props('aria-busy="true"')
+        announce("Generating a new SVG." if not refinement else "Refining the current SVG against the original source.")
+        error_status.text = ""
+        error_status.update()
         generate_button.disable()
         slimsam_button.disable()
         refine_button.disable()
@@ -215,9 +240,14 @@ def studio() -> None:
             await log("COMPLETE: Generation finished. Structural checks are not BANA certification.")
         except Exception as exc:
             await log(f"ERROR: {type(exc).__name__}: {exc}")
-            ui.notify(f"Generation failed: {exc}", type="negative")
+            report_error("Generation failed. Check the processing log, then verify provider credentials and connectivity.")
         finally:
             state["busy"] = False
+            output_frame.props('aria-busy="false"')
+            announce(
+                f"Generation finished. Iteration {state['iteration']} is ready."
+                if state["svg"] is not None else "Generation did not produce an SVG."
+            )
             if state["original"] is not None and not state["preprocessing"]:
                 generate_button.enable()
             else:
@@ -234,12 +264,16 @@ def studio() -> None:
     async def generate_slimsam() -> None:
         """Run the optional local segmentation route only after explicit button activation."""
         if state["busy"] or state["preprocessing"]:
-            ui.notify("Wait for the current processing step to finish.", type="warning")
+            announce("Wait for the current processing step to finish.")
             return
         if state["analysis_image"] is None:
-            ui.notify("SlimSAM requires a raster source and completed local preprocessing.", type="warning")
+            report_error("SlimSAM requires a raster source and completed local preprocessing.")
             return
         state["busy"] = True
+        output_frame.props('aria-busy="true"')
+        announce("Running the explicitly requested SlimSAM conversion.")
+        error_status.text = ""
+        error_status.update()
         generate_button.disable()
         slimsam_button.disable()
         refine_button.disable()
@@ -293,9 +327,14 @@ def studio() -> None:
             await log("COMPLETE: SlimSAM conversion finished. Verify every mask, print label, braille cell, and physical proof.")
         except Exception as exc:
             await log(f"ERROR: {type(exc).__name__}: {exc}")
-            ui.notify(f"SlimSAM conversion failed: {exc}", type="negative")
+            report_error("SlimSAM conversion failed. Check the processing log and model availability.")
         finally:
             state["busy"] = False
+            output_frame.props('aria-busy="false"')
+            announce(
+                f"SlimSAM conversion finished. Iteration {state['iteration']} is ready."
+                if state["svg"] is not None else "SlimSAM conversion did not produce an SVG."
+            )
             if state["original"] is not None and not state["preprocessing"]:
                 generate_button.enable()
             if state["analysis_image"] is not None and not state["preprocessing"]:
@@ -305,15 +344,15 @@ def studio() -> None:
 
     async def on_upload(event) -> None:
         if state["busy"] or state["preprocessing"]:
-            ui.notify("Wait for the current processing step to finish before replacing the source.", type="warning")
+            announce("Wait for the current processing step to finish before replacing the source.")
             return
         suffix = Path(event.file.name).suffix.lower()
         if suffix not in ALLOWED_SUFFIXES:
-            ui.notify("Supported formats: JPG, BMP, PNG, and SVG.", type="negative")
+            report_error("Supported formats: JPG, BMP, PNG, and SVG.")
             return
         raw = await event.file.read()
         if len(raw) > MAX_UPLOAD_BYTES:
-            ui.notify("The upload exceeds the 20 MB limit.", type="negative")
+            report_error("The upload exceeds the 20 MB limit.")
             return
         if suffix == ".svg":
             try:
@@ -322,8 +361,13 @@ def studio() -> None:
                 ElementTree.fromstring(raw)
                 validate_svg_safety(raw.decode("utf-8"))
             except (ElementTree.ParseError, DefusedXmlException, ValueError) as exc:
-                ui.notify(f"Invalid or unsafe SVG upload: {exc}", type="negative")
+                report_error(f"Invalid or unsafe SVG upload: {exc}")
                 return
+        upload_error = validate_upload(raw, suffix)
+        if upload_error:
+            report_error(upload_error)
+            announce("Upload rejected. See the upload error notification.")
+            return
         path = work_dir / ("original" + suffix)
         path.write_bytes(raw)
         progress.text = ""
@@ -334,6 +378,9 @@ def studio() -> None:
             reviewed_labels=[], companion=None,
         )
         show_original(path)
+        announce(f"Loaded {Path(event.file.name).name}. Running local figure analysis.")
+        error_status.text = ""
+        error_status.update()
         output_frame.clear()
         validation.clear()
         download_button.disable()
@@ -350,6 +397,7 @@ def studio() -> None:
             state["analysis_image"] = result["normalized_path"]
             state["reviewed_labels"] = [{**label, "accepted": True} for label in result["report"].get("ocr", {}).get("labels", [])]
             show_analysis()
+            announce("Local figure analysis completed. Review any OCR candidates before generation.")
             await log(
                 "STAGE: Local analysis "
                 + ("completed." if result["status"] == "complete" else "skipped for vector SVG input.")
@@ -365,6 +413,7 @@ def studio() -> None:
             state["reviewed_labels"] = []
             show_analysis()
             await log(f"WARNING: Local preprocessing unavailable ({type(exc).__name__}); original remains usable.")
+            announce("Upload accepted, but local preprocessing is unavailable. The original can still be used for generation.")
         finally:
             state["preprocessing"] = False
             generate_button.enable()
@@ -379,13 +428,26 @@ def studio() -> None:
             prompt_preview.update()
 
     settings.validate()
+    ui.link("Skip to main content", "#main-content").classes("skip-link").style(
+        "color: #ffffff !important; background-color: #1e1e2e !important;"
+    )
     with ui.header().classes("items-center justify-between"):
         ui.label("Tactile Graphics Studio").classes("text-h5 font-bold").props(
             'role="heading" aria-level="1"'
         )
         ui.label(f"{settings.provider.upper()} · {settings.model} · Catppuccin Latte").classes("text-caption")
-    with ui.column().classes("w-full max-w-screen-2xl mx-auto p-4 gap-3"):
-        ui.label("Create, inspect, refine, and export tactile graphics").classes("text-subtitle1")
+    with ui.element("section").props('id="main-content" tabindex="-1" aria-label="Tactile graphics workspace"').classes(
+        "w-full max-w-screen-2xl mx-auto p-4 gap-3"
+    ):
+        ui.label("Create, inspect, refine, and export tactile graphics").classes("text-subtitle1").props(
+            'role="heading" aria-level="2"'
+        )
+        status = ui.label("Ready. Upload an original image to begin.").props(
+            'role="status" aria-live="polite" aria-atomic="true"'
+        ).classes("w-full")
+        error_status = ui.label("").props(
+            'role="alert" aria-live="assertive" aria-atomic="true"'
+        ).classes("w-full text-negative")
         with ui.card().classes("w-full"):
             ui.label("Output page and device").classes("text-h6").props('role="heading" aria-level="2"')
             ui.label(
@@ -460,41 +522,28 @@ def studio() -> None:
         with ui.row().classes("w-full items-start gap-4"):
             with ui.card().classes("w-full md:w-1/2"):
                 ui.label("Original image").classes("text-h6").props('role="heading" aria-level="2"')
+                ui.label("Visual preview only. The image content itself is not described to screen readers.").classes("text-caption")
                 original_frame = ui.column().props(
                     'role="region" aria-label="Original source image preview"'
                 ).classes("w-full")
                 uploader = ui.upload(
                     on_upload=on_upload, auto_upload=True, max_file_size=MAX_UPLOAD_BYTES
                 ).props(
-                    'accept=".jpg,.jpeg,.bmp,.png,.svg" aria-label="Upload original image file"'
+                    'accept=".jpg,.jpeg,.bmp,.png,.svg" role="group" aria-label="Upload original image file"'
                 ).classes("w-full")
-                ui.add_body_html(f"""
-                    <script>
-                    (() => {{
-                      const rootId = "{uploader.id}";
-                      const applyNames = () => {{
-                        const root = document.getElementById(rootId);
-                        if (!root) return false;
+                ui.button("Choose image file", color="primary").style(
+                    "background-color: #4b2e83 !important; color: #ffffff !important;"
+                ).on(
+                    "click",
+                    js_handler=f"""() => {{
+                        const root = getElement({uploader.id}).$refs.qRef.$el;
                         const input = root.querySelector('input[type="file"]');
-                        if (input) {{
-                          input.setAttribute("aria-label", "Choose original image file");
-                          input.setAttribute("title", "Choose original image file");
-                        }}
-                        root.querySelectorAll(".q-uploader__header .q-btn").forEach((button) => {{
-                          button.setAttribute("aria-label", "Choose original image file");
-                          button.setAttribute("title", "Choose original image file");
-                        }});
-                        return Boolean(input);
-                      }};
-                      if (!applyNames()) {{
-                        const observer = new MutationObserver(() => {{
-                          if (applyNames()) observer.disconnect();
-                        }});
-                        observer.observe(document.body, {{childList: true, subtree: true}});
-                      }}
-                    }})();
-                    </script>
-                """)
+                        if (input) input.click();
+                    }}""",
+                )
+                ui.add_head_html(
+                    f"""<style>#c{uploader.id} .q-uploader__header {{ display: none !important; }}</style>"""
+                )
                 analysis_frame = ui.column().props(
                     'role="region" aria-label="Local figure analysis findings"'
                 ).classes("w-full")
@@ -515,12 +564,12 @@ def studio() -> None:
                     "Optional local segmentation route. SlimSAM and its model weights are loaded only "
                     "after this button is pressed; it is never part of the default run."
                 ).classes("text-caption")
-            with ui.card().classes("w-1/2"):
+            with ui.card().classes("w-full md:w-1/2"):
                 ui.label("Generated result").classes("text-h6").props('role="heading" aria-level="2"')
                 output_frame = ui.column().props(
-                    'role="region" aria-label="Generated SVG preview"'
+                    'role="region" aria-label="Generated SVG preview" aria-busy="false"'
                 ).classes("w-full")
-                ui.label("No generated result yet.").classes("text-grey")
+                ui.label("No generated result yet.").classes("text-caption")
                 feedback = ui.textarea(
                     label="Refinement instructions",
                     placeholder="Describe the changes needed…",
@@ -550,7 +599,7 @@ def studio() -> None:
                 'role="heading" aria-level="2"'
             )
             progress = ui.label("Waiting for a generation request…").classes("progress w-full").props(
-                'role="log" aria-live="polite" aria-relevant="additions text" '
+                'role="log" aria-live="off" aria-relevant="additions text" '
                 'aria-atomic="false" aria-label="Generation progress and streamed model response" tabindex="0"'
             )
             with ui.expansion("Inspect the exact prompt sent to the provider", value=False).classes("w-full"):
