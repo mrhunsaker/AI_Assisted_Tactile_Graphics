@@ -6,12 +6,12 @@ repo_url = "https://github.com/mrhunsaker/AI_Assisted_Tactile_Graphics"
 repo_name = "mrhunsaker/AI_Assisted_Tactile_Graphics"
 
 [project.theme]
-variant = "classic"
+name = "catppuccin"
 
 [[project.theme.palette]]
-scheme = "latte"
-primary = "mauve"
-accent = "teal"
+scheme = "catppuccin-latte"
+primary = "custom"
+accent = "custom"
 
 [project.markdown_extensions]
 admonition = {}
