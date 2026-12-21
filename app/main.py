@@ -529,7 +529,7 @@ def studio() -> None:
                 uploader = ui.upload(
                     on_upload=on_upload, auto_upload=True, max_file_size=MAX_UPLOAD_BYTES
                 ).props(
-                    'accept=".jpg,.jpeg,.bmp,.png,.svg" aria-label="Upload original image file"'
+                    'accept=".jpg,.jpeg,.bmp,.png,.svg" role="group" aria-label="Upload original image file"'
                 ).classes("w-full")
                 ui.button("Choose image file", color="primary").style(
                     "background-color: #4b2e83 !important; color: #ffffff !important;"
