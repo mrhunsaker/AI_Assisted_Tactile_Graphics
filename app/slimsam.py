@@ -1,0 +1,444 @@
+"""Opt-in SlimSAM point-prompted segmentation and editable SVG export.
+
+The module deliberately imports Torch/Transformers only inside the conversion
+entry point. Importing the web app or uploading an image never loads model code
+or weights.
+"""
+from __future__ import annotations
+
+import html
+import math
+import threading
+from pathlib import Path
+from typing import Any
+
+from PIL import Image, ImageOps
+
+MODEL_ID = "Zigeng/SlimSAM-uniform-77"
+PAGE_WIDTH_MM = 210.0
+PAGE_HEIGHT_MM = 297.0
+PAGE_MARGIN_MM = 10.0
+_MODEL = None
+_MODEL_LOCK = threading.Lock()
+
+# Uncontracted English Grade 1 alphabet. Braille is emitted as vector dots, not
+# font glyphs, so the result does not depend on a particular braille font.
+_LETTER_DOTS = {
+    "a": (1,), "b": (1, 2), "c": (1, 4), "d": (1, 4, 5),
+    "e": (1, 5), "f": (1, 2, 4), "g": (1, 2, 4, 5),
+    "h": (1, 2, 5), "i": (2, 4), "j": (2, 4, 5),
+    "k": (1, 3), "l": (1, 2, 3), "m": (1, 3, 4),
+    "n": (1, 3, 4, 5), "o": (1, 3, 5), "p": (1, 2, 3, 4),
+    "q": (1, 2, 3, 4, 5), "r": (1, 2, 3, 5),
+    "s": (2, 3, 4), "t": (2, 3, 4, 5), "u": (1, 3, 6),
+    "v": (1, 2, 3, 6), "w": (2, 4, 5, 6),
+    "x": (1, 3, 4, 6), "y": (1, 3, 4, 5, 6),
+    "z": (1, 3, 5, 6),
+}
+_PUNCT_DOTS = {
+    ".": (2, 5, 6), ",": (2,), ";": (2, 3), ":": (2, 5),
+    "?": (2, 3, 6), "!": (2, 3, 5), "-": (3, 6),
+    "'": (3,), "/": (3, 4), "(": (1, 2, 6), ")": (3, 4, 5),
+}
+_DOT_POSITIONS = {
+    1: (0, 0), 2: (0, 1), 3: (0, 2),
+    4: (1, 0), 5: (1, 1), 6: (1, 2),
+}
+
+
+def _load_model():
+    """Load the compact checkpoint on first explicit conversion only."""
+    global _MODEL
+    if _MODEL is not None:
+        return _MODEL
+    with _MODEL_LOCK:
+        if _MODEL is None:
+            try:
+                import torch
+                from transformers import SamModel, SamProcessor
+            except ImportError as exc:
+                raise RuntimeError(
+                    "SlimSAM is optional. Install it with "
+                    "`uv sync --extra slimsam` before using this button."
+                ) from exc
+            processor = SamProcessor.from_pretrained(MODEL_ID)
+            model = SamModel.from_pretrained(MODEL_ID)
+            if torch.cuda.is_available():
+                device = torch.device("cuda")
+            elif hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
+                device = torch.device("mps")
+            else:
+                device = torch.device("cpu")
+            model.to(device)
+            model.eval()
+            _MODEL = (torch, processor, model, device)
+    return _MODEL
+
+
+def _distance_to_box(x: float, y: float, box: dict[str, Any]) -> float:
+    dx = max(box["x"] - x, 0, x - (box["x"] + box["width"]))
+    dy = max(box["y"] - y, 0, y - (box["y"] + box["height"]))
+    return math.hypot(dx, dy)
+
+
+def _angle_difference(a: float, b: float) -> float:
+    delta = abs(a - b) % (2 * math.pi)
+    return 2 * math.pi - delta if delta > math.pi else delta
+
+
+def _leader_anchors(labels: list[dict[str, Any]], image, cv2) -> list[dict[str, Any]]:
+    """Apply TactiDiagram's thin-stroke/Hough leader assignment heuristic."""
+    import numpy as np
+
+    gray = cv2.cvtColor(np.asarray(image), cv2.COLOR_RGB2GRAY)
+    kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (7, 7))
+    blackhat = cv2.morphologyEx(gray, cv2.MORPH_BLACKHAT, kernel)
+    tophat = cv2.morphologyEx(gray, cv2.MORPH_TOPHAT, kernel)
+    thin = cv2.max(blackhat, tophat)
+    _, thin = cv2.threshold(thin, 40, 255, cv2.THRESH_BINARY)
+    for label in labels:
+        pad = 3
+        x0, y0 = max(0, label["x"] - pad), max(0, label["y"] - pad)
+        x1 = min(image.width - 1, label["x"] + label["width"] + pad)
+        y1 = min(image.height - 1, label["y"] + label["height"] + pad)
+        cv2.rectangle(thin, (x0, y0), (x1, y1), 0, -1)
+    lines = cv2.HoughLinesP(thin, 1, math.pi / 180, 18, minLineLength=18, maxLineGap=7)
+    segments = []
+    if lines is not None:
+        for line in lines:
+            x1, y1, x2, y2 = (int(v) for v in line[0])
+            segments.append((x1, y1, x2, y2, math.hypot(x2 - x1, y2 - y1)))
+
+    candidates = []
+    for li, label in enumerate(labels):
+        h = max(1, label["height"])
+        cx = label["x"] + label["width"] / 2
+        cy = label["y"] + h / 2
+        for si, (x1, y1, x2, y2, length) in enumerate(segments):
+            for px, py, qx, qy in ((x1, y1, x2, y2), (x2, y2, x1, y1)):
+                dp = _distance_to_box(px, py, label)
+                dq = _distance_to_box(qx, qy, label)
+                if dp > max(10, 1.3 * h) or dq < 1.5 * h:
+                    continue
+                away = _angle_difference(
+                    math.atan2(qy - py, qx - px), math.atan2(py - cy, px - cx)
+                )
+                if away > math.pi / 2.6:
+                    continue
+                candidates.append((length - 4 * dp - 40 * away, li, si, px, py, qx, qy))
+
+    candidates.sort(reverse=True)
+    used_labels: set[int] = set()
+    used_segments: set[int] = set()
+    for _, li, si, px, py, qx, qy in candidates:
+        if li in used_labels or si in used_segments:
+            continue
+        used_labels.add(li)
+        used_segments.add(si)
+        dx, dy = qx - px, qy - py
+        direction = math.atan2(dy, dx)
+        tip_x, tip_y = qx, qy
+        for _ in range(12):
+            best = None
+            for sj, (ax, ay, bx, by, _) in enumerate(segments):
+                if sj in used_segments:
+                    continue
+                gap = math.hypot(ax - tip_x, ay - tip_y)
+                if gap <= 14 and _angle_difference(
+                    math.atan2(by - ay, bx - ax), direction
+                ) <= 0.2:
+                    extension = (bx - tip_x) * math.cos(direction) + (by - tip_y) * math.sin(direction)
+                    if extension > 2 and (best is None or extension > best[0]):
+                        best = (extension, sj, bx, by)
+                gap = math.hypot(bx - tip_x, by - tip_y)
+                if gap <= 14 and _angle_difference(
+                    math.atan2(ay - by, ax - bx), direction
+                ) <= 0.2:
+                    extension = (ax - tip_x) * math.cos(direction) + (ay - tip_y) * math.sin(direction)
+                    if extension > 2 and (best is None or extension > best[0]):
+                        best = (extension, sj, ax, ay)
+            if best is None:
+                break
+            _, sj, tip_x, tip_y = best
+            used_segments.add(sj)
+        labels[li]["leader"] = {"x1": px, "y1": py, "x2": tip_x, "y2": tip_y}
+
+    # Preserve the distinction between an in-figure label and a label with an
+    # unassigned leader. Only foreground points around the label are eligible.
+    pixels = np.asarray(image, dtype=np.int16)
+    border = np.concatenate((pixels[0], pixels[-1], pixels[:, 0], pixels[:, -1]), axis=0)
+    background = np.median(border, axis=0)
+    foreground = (np.max(np.abs(pixels - background), axis=2) > 24).astype("uint8")
+    for label in labels:
+        h = max(1, label["height"])
+        cx = label["x"] + label["width"] / 2
+        cy = label["y"] + h / 2
+        if label.get("leader"):
+            leader = label["leader"]
+            dx, dy = leader["x2"] - leader["x1"], leader["y2"] - leader["y1"]
+            distance = math.hypot(dx, dy) or 1
+            nudge = max(3, 0.004 * math.hypot(image.width, image.height))
+            proposed = (
+                leader["x2"] + dx / distance * nudge,
+                leader["y2"] + dy / distance * nudge,
+            )
+            candidates_xy = [proposed, (leader["x2"], leader["y2"])]
+        else:
+            candidates_xy = [
+                (label["x"] - 0.5 * h, cy),
+                (label["x"] + label["width"] + 0.5 * h, cy),
+                (cx, label["y"] - 0.5 * h),
+                (cx, label["y"] + label["height"] + 0.5 * h),
+            ]
+        points = []
+        for x, y in candidates_xy:
+            ix, iy = int(round(x)), int(round(y))
+            if 0 <= ix < image.width and 0 <= iy < image.height and foreground[iy, ix]:
+                points.append((float(ix), float(iy)))
+        label["prompt_points"] = points
+    return labels
+
+
+def _select_mask(torch, processor, model, device, image, embedding, points):
+    """Return the tightest near-best SlimSAM candidate within the area limits."""
+    prompt_inputs = processor(
+        images=image,
+        input_points=[[points]],
+        input_labels=[[[1] * len(points)]],
+        return_tensors="pt",
+    )
+    input_points = prompt_inputs["input_points"].to(device)
+    input_labels = prompt_inputs["input_labels"].to(device)
+    with torch.inference_mode():
+        output = model(
+            image_embeddings=embedding,
+            input_points=input_points,
+            input_labels=input_labels,
+            multimask_output=True,
+        )
+    masks = processor.post_process_masks(
+        output.pred_masks,
+        prompt_inputs["original_sizes"],
+        prompt_inputs["reshaped_input_sizes"],
+    )[0]
+    scores = output.iou_scores.reshape(-1)
+    candidates = []
+    plane = image.width * image.height
+    for index, mask in enumerate(masks):
+        binary = mask.detach().cpu().numpy() > 0
+        area = int(binary.sum())
+        fraction = area / max(plane, 1)
+        score = float(scores[index].detach().cpu())
+        if 0.0008 <= fraction <= 0.45:
+            candidates.append((score, area, binary))
+    if not candidates:
+        return None, 0.0
+    best_score = max(candidate[0] for candidate in candidates)
+    best = min(
+        (candidate for candidate in candidates if candidate[0] >= best_score - 0.06),
+        key=lambda candidate: candidate[1],
+    )
+    return best[2], best[0]
+
+
+def _braille_cells(text: str) -> list[tuple[int, ...] | None]:
+    """Basic uncontracted English Grade 1 cells; unsupported symbols are omitted."""
+    cells: list[tuple[int, ...] | None] = []
+    numeric = False
+    for char in text:
+        if char.isspace():
+            cells.append(None)
+            numeric = False
+        elif char.isdigit():
+            if not numeric:
+                cells.append((3, 4, 5, 6))  # number sign
+                numeric = True
+            cells.append(_LETTER_DOTS["abcdefghij"[int(char)]])
+        elif char.isalpha() and char.lower() in _LETTER_DOTS:
+            numeric = False
+            if char.isupper():
+                cells.append((6,))  # capital indicator
+            cells.append(_LETTER_DOTS[char.lower()])
+        elif char in _PUNCT_DOTS:
+            numeric = False
+            cells.append(_PUNCT_DOTS[char])
+        else:
+            numeric = False
+    return cells
+
+
+def _braille_svg(text: str, x_mm: float, y_mm: float, label_id: int) -> str:
+    cells = _braille_cells(text)
+    parts = [f'<g id="braille-label-{label_id}" aria-label="Uncontracted Grade 1 braille for {html.escape(text, quote=True)}">']
+    cursor = x_mm
+    dot_radius = 0.72
+    for cell in cells:
+        if cell is None:
+            cursor += 3.2
+            continue
+        for dot in cell:
+            col, row = _DOT_POSITIONS[dot]
+            cx = cursor + col * 2.5
+            cy = y_mm + row * 2.5
+            parts.append(f'<circle cx="{cx:.3f}" cy="{cy:.3f}" r="{dot_radius:.2f}"/>')
+        cursor += 6.0
+    parts.append("</g>")
+    return "".join(parts)
+
+
+def _mask_path(mask, cv2, scale_x: float, scale_y: float) -> str:
+    """Trace binary mask contours, preserving holes as even-odd subpaths."""
+    import numpy as np
+
+    binary = (np.asarray(mask, dtype=np.uint8) * 255)
+    if binary.ndim != 2 or not binary.any():
+        return ""
+    contours, hierarchy = cv2.findContours(binary, cv2.RETR_CCOMP, cv2.CHAIN_APPROX_SIMPLE)
+    if hierarchy is None:
+        return ""
+    commands = []
+    hierarchy = hierarchy[0]
+    for index, contour in enumerate(contours):
+        if hierarchy[index][3] != -1:
+            continue
+        for contour_index in [index, *[
+            child for child, row in enumerate(hierarchy) if row[3] == index
+        ]]:
+            points = cv2.approxPolyDP(contours[contour_index], 1.0, True).reshape(-1, 2)
+            if len(points) < 3 or abs(cv2.contourArea(contours[contour_index])) < 8:
+                continue
+            x0, y0 = points[0]
+            commands.append(f"M{x0 * scale_x:.3f},{y0 * scale_y:.3f}")
+            commands.extend(f"L{x * scale_x:.3f},{y * scale_y:.3f}" for x, y in points[1:])
+            commands.append("Z")
+    return " ".join(commands)
+
+
+def _svg_from_masks(image, labels: list[dict[str, Any]], masks: list[Any]) -> str:
+    """Build a physically sized SVG with independent part, print, and braille groups."""
+    scale = min(
+        (PAGE_WIDTH_MM - 2 * PAGE_MARGIN_MM) / image.width,
+        (PAGE_HEIGHT_MM - 2 * PAGE_MARGIN_MM) / image.height,
+    )
+    rendered_width = image.width * scale
+    rendered_height = image.height * scale
+    offset_x = (PAGE_WIDTH_MM - rendered_width) / 2
+    offset_y = (PAGE_HEIGHT_MM - rendered_height) / 2
+    scale_x = scale
+    scale_y = scale
+
+    import cv2
+
+    parts = [
+        '<?xml version="1.0" encoding="UTF-8"?>',
+        f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" '
+        f'width="{PAGE_WIDTH_MM}mm" height="{PAGE_HEIGHT_MM}mm" viewBox="0 0 {PAGE_WIDTH_MM} {PAGE_HEIGHT_MM}">',
+        '<title>SlimSAM tactile diagram conversion draft</title>',
+        '<desc>Point-prompted SlimSAM masks with independently editable print and preliminary uncontracted braille labels. Human review is required.</desc>',
+        '<g id="diagram-parts" transform="translate(%.4f %.4f)">' % (offset_x, offset_y),
+    ]
+    for index, (label, mask) in enumerate(zip(labels, masks), start=1):
+        if mask is None:
+            continue
+        path = _mask_path(mask, cv2, scale_x, scale_y)
+        if path:
+            parts.append(
+                f'<g id="part-{index}" data-label="{html.escape(label["text"], quote=True)}">'
+                f'<path d="{path}" fill="none" stroke="#000" stroke-width="0.45" fill-rule="evenodd"/>'
+                "</g>"
+            )
+    parts.append("</g>")
+    parts.append('<g id="print-labels" fill="#000" font-family="sans-serif" font-size="3.2">')
+    parts.append('<g id="print-labels-positioned" transform="translate(%.4f %.4f) scale(%.6f)">' % (offset_x, offset_y, scale))
+    for index, label in enumerate(labels, start=1):
+        if not label.get("text", "").strip():
+            continue
+        x = float(label["x"])
+        y = float(label["y"] + label["height"] + 8)
+        parts.append(
+            f'<text id="print-label-{index}" x="{x:.2f}" y="{y:.2f}">'
+            f'{html.escape(label["text"])}</text>'
+        )
+    parts.append("</g></g>")
+    parts.append('<g id="braille-labels" fill="#000" stroke="none" transform="translate(%.4f %.4f)">' % (offset_x, offset_y))
+    for index, label in enumerate(labels, start=1):
+        if not label.get("text", "").strip():
+            continue
+        x_mm = float(label["x"]) * scale
+        y_mm = float(label["y"] + label["height"] + 18) * scale
+        parts.append(_braille_svg(label["text"], x_mm, y_mm, index))
+    parts.extend(["</g>", "</svg>"])
+    return "".join(parts)
+
+
+def generate_slimsam_svg(
+    image_path: Path,
+    analysis_report: dict[str, Any],
+    reviewed_labels: list[dict[str, Any]] | None = None,
+) -> str:
+    """Run label-guided SlimSAM segmentation; called only by the opt-in UI button."""
+    import cv2
+    import numpy as np
+    import torch
+
+    with Image.open(image_path) as opened:
+        image = ImageOps.exif_transpose(opened).convert("RGB")
+    if image.width * image.height > 40_000_000:
+        raise ValueError("SlimSAM source exceeds the 40-megapixel safety limit.")
+
+    labels = reviewed_labels if reviewed_labels is not None else analysis_report.get("ocr", {}).get("labels", [])
+    labels = [
+        {
+            "text": str(item.get("text", "")).strip(),
+            "confidence": float(item.get("confidence", 0)),
+            "x": int(item.get("x", 0)),
+            "y": int(item.get("y", 0)),
+            "width": int(item.get("width", 0)),
+            "height": int(item.get("height", 0)),
+        }
+        for item in labels
+        if item.get("accepted", True) and str(item.get("text", "")).strip()
+    ]
+    if not labels:
+        raise ValueError("No reviewed OCR labels are available to anchor SlimSAM prompts.")
+
+    labels = _leader_anchors(labels, image, cv2)
+    labels_with_points = [label for label in labels if label["prompt_points"]]
+    if not labels_with_points:
+        raise ValueError(
+            "No reliable foreground prompt points were found. Review OCR/leader geometry; "
+            "the conversion will not substitute OCR-box-centre prompts."
+        )
+
+    torch_module, processor, model, device = _load_model()
+    inputs = processor(images=image, return_tensors="pt")
+    pixel_values = inputs["pixel_values"].to(device)
+    with torch_module.inference_mode():
+        embeddings = model.get_image_embeddings(pixel_values)
+
+    foreground = np.asarray(image, dtype=np.int16)
+    border = np.concatenate((foreground[0], foreground[-1], foreground[:, 0], foreground[:, -1]), axis=0)
+    background = np.median(border, axis=0)
+    foreground_mask = (np.max(np.abs(foreground - background), axis=2) > 24).astype(np.uint8)
+    foreground_mask = cv2.dilate(
+        foreground_mask, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
+    )
+
+    masks = []
+    for label in labels:
+        points = label.get("prompt_points", [])
+        if not points:
+            masks.append(None)
+            continue
+        mask, _score = _select_mask(
+            torch_module, processor, model, device, image, embeddings, points
+        )
+        if mask is not None:
+            mask = np.logical_and(mask, foreground_mask.astype(bool))
+            if not mask.any():
+                mask = None
+        masks.append(mask)
+
+    if not any(mask is not None for mask in masks):
+        raise ValueError("SlimSAM returned no usable part masks after area and foreground filtering.")
+    return _svg_from_masks(image, labels, masks)
