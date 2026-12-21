@@ -1,4 +1,4 @@
-"Build a companion transcription/review worksheet from reviewed OCR labels."
+"""Build a companion transcription/review worksheet from reviewed OCR labels."""
 from __future__ import annotations
 
 from typing import Any

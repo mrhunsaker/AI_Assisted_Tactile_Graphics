@@ -8,9 +8,11 @@ from pathlib import Path
 
 from nicegui import ui
 
+from app.companion import build_companion_worksheet
 from app.config import settings
 from app.llm import generate_svg
 from app.preprocess import analyze_figure
+from app.svg_safety import validate_svg_safety
 from app.validator import validate_tactile_svg
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -41,6 +43,7 @@ def studio() -> None:
     state = {
         "original": None, "name": None, "svg": None, "iteration": 0, "busy": False,
         "analysis_report": {}, "analysis_preview": None, "preprocessing": False,
+        "reviewed_labels": [], "companion": None,
     }
 
     async def log(message: str) -> None:
@@ -71,13 +74,27 @@ def studio() -> None:
             cv_report = report.get("computer_vision", {})
             cv_status = cv_report.get("status", "not run")
             ocr_status = report.get("ocr", {}).get("status", "not run")
-            labels = report.get("ocr", {}).get("labels", [])
+            labels = state["reviewed_labels"]
             ui.label(
                 f"Computer vision: {cv_status} · "
                 f"Line segments: {len(cv_report.get('line_segments', []))} · "
                 f"Contours: {len(cv_report.get('contours', []))} · "
                 f"OCR: {ocr_status} · Candidate labels: {len(labels)}"
             ).props('role="status" aria-live="polite"')
+            if labels:
+                ui.label("Review OCR candidates before generation").classes("text-subtitle2")
+                ui.label("Edit recognized text and exclude uncertain detections. Confidence is a model estimate, not a correctness guarantee.").classes("text-caption")
+                for index, item in enumerate(labels):
+                    with ui.row().classes("w-full items-center"):
+                        ui.checkbox(
+                            value=item.get("accepted", True),
+                            on_change=lambda event, i=index: state["reviewed_labels"][i].update(accepted=event.value),
+                        ).props(f'aria-label="Include OCR candidate {index + 1}"')
+                        ui.input(
+                            label=f"Candidate {index + 1} · {item.get('confidence', 0)}% confidence",
+                            value=item.get("text", ""),
+                            on_change=lambda event, i=index: state["reviewed_labels"][i].update(text=event.value),
+                        ).classes("grow")
             with ui.expansion("Review detailed analysis findings", value=False).classes("w-full"):
                 ui.code(json.dumps(report, ensure_ascii=False, indent=2), language="json").classes("w-full")
 
@@ -117,15 +134,32 @@ def studio() -> None:
                 previous_svg=state["svg"] if refinement else None,
                 instructions=instructions,
                 progress=log,
-                analysis_report=state["analysis_report"],
+                analysis_report={
+                    **state["analysis_report"],
+                    "ocr": {
+                        **state["analysis_report"].get("ocr", {}),
+                        "labels": [
+                            {key: value for key, value in label.items() if key != "accepted"}
+                            for label in state["reviewed_labels"]
+                            if label.get("accepted") and label.get("text", "").strip()
+                        ],
+                        "review_status": "human_reviewed",
+                    },
+                },
                 analysis_preview_path=state["analysis_preview"],
                 on_prompt=lambda value: set_prompt_preview(value),
             )
             await log("STAGE: Running structural SVG validation…")
+            validate_svg_safety(svg)
             report = validate_tactile_svg(
                 svg,
                 svg_name=f"iteration-{state['iteration'] + 1}.svg",
                 standards=json.loads(guidance),
+            )
+            state["companion"] = build_companion_worksheet(
+                source_name=state["name"],
+                figure_number=state["iteration"] + 1,
+                labels=[label for label in state["reviewed_labels"] if label.get("accepted") and label.get("text", "").strip()],
             )
             state["iteration"] += 1
             state["svg"] = svg
@@ -143,6 +177,8 @@ def studio() -> None:
                 ui.label(f"{report.error_count} errors · {report.warning_count} warnings")
                 ui.code(json.dumps(report.to_dict(), indent=2), language="json").classes("w-full")
             download_button.enable()
+            if state["companion"]:
+                companion_button.enable()
             refine_button.enable()
             await log("STAGE: SVG validation complete.")
             await log("COMPLETE: Generation finished. Structural checks are not BANA certification.")
@@ -177,7 +213,8 @@ def studio() -> None:
                 from defusedxml import ElementTree
                 from defusedxml.common import DefusedXmlException
                 ElementTree.fromstring(raw)
-            except (ElementTree.ParseError, DefusedXmlException) as exc:
+                validate_svg_safety(raw.decode("utf-8"))
+            except (ElementTree.ParseError, DefusedXmlException, ValueError) as exc:
                 ui.notify(f"Invalid or unsafe SVG upload: {exc}", type="negative")
                 return
         path = work_dir / ("original" + suffix)
@@ -187,11 +224,13 @@ def studio() -> None:
         state.update(
             original=path, name=event.file.name, svg=None, iteration=0,
             analysis_report={}, analysis_preview=None, preprocessing=True,
+            reviewed_labels=[], companion=None,
         )
         show_original(path)
         output_frame.clear()
         validation.clear()
         download_button.disable()
+        companion_button.disable()
         generate_button.disable()
         refine_button.disable()
         await log(f"STAGE: Source loaded ({len(raw):,} bytes); original retained unchanged.")
@@ -200,6 +239,7 @@ def studio() -> None:
             result = await asyncio.to_thread(analyze_figure, path, work_dir / "analysis")
             state["analysis_report"] = result["report"]
             state["analysis_preview"] = result["preview_path"]
+            state["reviewed_labels"] = [{**label, "accepted": True} for label in result["report"].get("ocr", {}).get("labels", [])]
             show_analysis()
             await log(
                 "STAGE: Local analysis "
@@ -212,6 +252,7 @@ def studio() -> None:
                 "limitations": ["Generation can continue using the unchanged original source."],
             }
             state["analysis_preview"] = None
+            state["reviewed_labels"] = []
             show_analysis()
             await log(f"WARNING: Local preprocessing unavailable ({type(exc).__name__}); original remains usable.")
         finally:
