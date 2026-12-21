@@ -1,6 +1,6 @@
 # Installation
 
-Requires Python 3.11+ and an LLM provider or local Ollama.
+Requires Python 3.14+ and an LLM provider or local Ollama.
 
 ```bash
 git clone https://github.com/mrhunsaker/AI_Assisted_Tactile_Graphics.git

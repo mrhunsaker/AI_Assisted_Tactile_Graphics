@@ -5,7 +5,8 @@ Install dev tools with `pip install -e '.[dev]'`. Run `pytest` and `ruff check .
 ## Structure
 - `app/main.py`: NiceGUI workflow and session state.
 - `app/llm.py`: provider-neutral streaming generation.
-- `app/validator.py`: structural SVG checks.
+- `validate_tactile_svg.py`: standalone structural validator, also imported by the app.
+- `validate-tactile-svg.ts`: standalone Node.js 24+ validator.
 - `prompts/`: machine-readable tactile guidance.
 - `docs/`: Zensical/MkDocs documentation.
 

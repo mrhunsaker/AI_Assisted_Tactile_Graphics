@@ -28,7 +28,7 @@ async def generate(instructions,refinement=False):
     try:
         await log("Loading guidance and preparing source context…")
         svg=await generate_svg(guidance=GUIDANCE.read_text(encoding="utf-8"),original_path=state["original"],original_name=state["name"],previous_svg=state["svg"] if refinement else None,instructions=instructions,progress=log)
-        state["iteration"]+=1; state["svg"]=svg; report=validate_tactile_svg(svg,f"iteration-{state['iteration']}.svg")
+        report=validate_tactile_svg(svg,svg_name=f"iteration-{state['iteration']}.svg",standards=json.loads(guidance))
         (WORK/f"iteration-{state['iteration']}.svg").write_text(svg,encoding="utf-8"); show_svg(svg)
         validation.clear()
         with validation:
