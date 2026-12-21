@@ -59,7 +59,7 @@ The **Output page and device** settings apply to both the LLM and SlimSAM routes
 - **US Letter / swell paper (8.5 × 11 in)** is the default.
 - **11.5 × 11 in** is available for embosser stock (292.1 × 279.4 mm).
 - **Swell-form / microcapsule paper** is the default device profile.
-- **ViewPlus Delta** guidance records the published 100 DPI tactile placement resolution and 1/17 inch minimum graphic-dot spacing. Select the desired Braille spacing standard in the ViewPlus/Tiger software.
+- **ViewPlus Delta** guidance records the published 100 DPI tactile placement resolution and 1/17 inch minimum graphic-dot spacing. The UI also lets you select one of the five published Braille spacing standards (American Library of Congress, American National Library of the Blind, Marburg Medium, Japanese Micro Braille, or Korean Standard).
 - **Index Basic-D V5** guidance records the published 500 DPI coordinate positioning resolution and offers its 2.2, 2.5, and 3.2 mm braille font-size selections. This coordinate resolution is not the physical dot diameter or a guarantee that dots can be embossed safely at 0.05 mm spacing.
 
 The 11.5 × 11 inch page is within the published paper-width limits of both devices: the ViewPlus Delta supports up to 12 inches and its manual lists an 11.5 × 11 inch form; the Index Basic-D V5 supports paper widths up to 12.8 inches and lengths up to 17 inches. See the [ViewPlus Delta specifications](https://viewplus.com/product/vp-delta-2/), [ViewPlus Delta form-size reference](https://viewplus.com/wp-content/uploads/2018/05/VPDelta_UM_EN_20180510.pdf), and [Index Basic-D V5 specifications](https://indexbraille.com/product/basic-d-v5/).
