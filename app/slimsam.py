@@ -305,7 +305,7 @@ def _braille_svg(text: str, x_mm: float, y_mm: float, label_id: int, dot_pitch_m
             cx = cursor + col * dot_pitch_mm
             cy = y_mm + row * dot_pitch_mm
             parts.append(f'<circle cx="{cx:.3f}" cy="{cy:.3f}" r="{dot_radius_mm:.2f}"/>')
-        cursor += 6.0
+        cursor += max(6.0, dot_pitch_mm * 2 + 1.0)
     parts.append("</g>")
     return "".join(parts)
 
