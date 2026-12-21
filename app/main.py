@@ -15,14 +15,11 @@ from app.output_profiles import apply_output_calibration, build_output_config
 from app.preprocess import analyze_figure
 from app.slimsam import generate_slimsam_svg
 from app.svg_safety import validate_svg_safety
-from app.uploads import validate_upload
+from app.uploads import ALLOWED_SUFFIXES, MAX_UPLOAD_BYTES, validate_upload
 from app.validator import validate_tactile_svg
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDANCE = ROOT / "prompts" / "generate-tactile-graphics-standards.json"
-ALLOWED_SUFFIXES = {".jpg", ".jpeg", ".bmp", ".png", ".svg"}
-MAX_UPLOAD_BYTES = 20_000_000
-
 ui.colors(primary="#4b2e83", secondary="#005c58", accent="#fe640b", dark="#4c4f69",
           positive="#27632a", negative="#a00020", info="#174a9c", warning="#805400")
 ui.add_head_html("""<style>
