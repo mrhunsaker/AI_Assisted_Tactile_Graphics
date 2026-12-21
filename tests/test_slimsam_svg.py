@@ -42,13 +42,29 @@ def test_svg_has_physical_page_and_separate_editable_layers():
         "leader": {"x1": 34, "y1": 8, "x2": 50, "y2": 20},
     }]
     svg = _svg_from_masks(image, labels, [mask])
-    assert 'width="210.0mm"' in svg
-    assert 'height="297.0mm"' in svg
+    assert 'width="215.9mm"' in svg
+    assert 'height="279.4mm"' in svg
     assert 'id="diagram-parts"' in svg
     assert 'id="leader-lines"' in svg
     assert 'id="print-labels"' in svg
     assert 'id="braille-labels"' in svg
     assert 'id="braille-label-1"' in svg
     assert 'id="part-1"' in svg
+    wide_svg = _svg_from_masks(
+        image,
+        labels,
+        [mask],
+        {
+            "page_width_mm": 292.1,
+            "page_height_mm": 279.4,
+            "page_margin_mm": 10.0,
+            "device_label": "Index Basic-D V5",
+            "device_description": "500 DPI coordinate positioning.",
+            "index_braille_size_mm": 2.5,
+        },
+    )
+    assert 'width="292.1mm"' in wide_svg
+    assert 'height="279.4mm"' in wide_svg
+    assert "Index Basic-D V5" in wide_svg
     from app.svg_safety import validate_svg_safety
     validate_svg_safety(svg)
