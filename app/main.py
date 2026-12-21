@@ -32,7 +32,10 @@ body{background:#eff1f5!important;color:#4c4f69!important}
 .preview{width:100%;height:420px;object-fit:contain;background:#e6e9ef;border:1px dashed #bcc0cc;border-radius:10px}
 .progress{height:29vh;min-height:180px;max-height:420px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#4c4f69;color:#eff1f5;padding:12px;border-radius:10px;font:13px/1.5 monospace}
 .skip-link{position:absolute;z-index:10000;top:-100px;left:12px;padding:12px 16px;background:#1e1e2e;color:#fff;border:3px solid #8839ef;border-radius:8px}
+a.nicegui-link.skip-link{color:#fff!important;background:#1e1e2e!important}
 .skip-link:focus{top:12px}
+body .q-uploader .q-uploader__header{background:#4b2e83!important;color:#fff!important}
+body .q-uploader .q-uploader__header .q-uploader__subtitle{color:#fff!important}
 :focus-visible{outline:3px solid #1e66f5!important;outline-offset:3px!important}
 button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #1e66f5!important;outline-offset:3px!important}
 @media(max-width:900px){.preview{height:min(42vh,340px)}}
@@ -526,24 +529,32 @@ def studio() -> None:
                 ).props(
                     'accept=".jpg,.jpeg,.bmp,.png,.svg" aria-label="Upload original image file"'
                 ).classes("w-full")
+                ui.button("Choose image file", color="primary").on(
+                    "click",
+                    js_handler=f"""() => {{
+                        const root = getElement({uploader.id}).$refs.qRef.$el;
+                        const input = root.querySelector('input[type="file"]');
+                        if (input) input.click();
+                    }}""",
+                )
                 ui.add_body_html(f"""
                     <script>
                     (() => {{
-                      const rootId = "c{uploader.id}";
                       const applyNames = () => {{
-                        const root = document.getElementById(rootId);
+                        const component = getElement({uploader.id});
+                        const root = component && component.$refs && component.$refs.qRef && component.$refs.qRef.$el;
                         if (!root) return false;
                         const input = root.querySelector('input[type="file"]');
-                        if (input) {{
-                          input.setAttribute("aria-label", "Choose original image file");
-                          input.setAttribute("title", "Choose original image file");
+                        if (!input) return false;
+                        const trigger = input.closest(".q-btn");
+                        if (trigger) {{
+                          root.appendChild(input);
+                          trigger.remove();
                         }}
-                        const triggers = root.querySelectorAll(".q-uploader__header .q-btn");
-                        triggers.forEach((button) => {{
-                          button.setAttribute("aria-label", "Choose original image file");
-                          button.setAttribute("title", "Choose original image file");
-                        }});
-                        return Boolean(input && triggers.length);
+                        input.setAttribute("aria-label", "Choose original image file");
+                        input.setAttribute("title", "Choose original image file");
+                        input.style.cssText = "position:absolute;width:1px;height:1px;opacity:0;pointer-events:none;left:0;top:0;right:auto;bottom:auto;";
+                        return !input.closest(".q-btn");
                       }};
                       if (!applyNames()) {{
                         const observer = new MutationObserver(() => {{
@@ -579,7 +590,7 @@ def studio() -> None:
                 output_frame = ui.column().props(
                     'role="region" aria-label="Generated SVG preview" aria-busy="false"'
                 ).classes("w-full")
-                ui.label("No generated result yet.").classes("text-grey")
+                ui.label("No generated result yet.").classes("text-caption")
                 feedback = ui.textarea(
                     label="Refinement instructions",
                     placeholder="Describe the changes needed…",
