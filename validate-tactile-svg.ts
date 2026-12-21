@@ -16,8 +16,8 @@ const MM_PER_INCH = 25.4;
 const MM_PER_PT = 25.4 / 72.0;
 const MM_PER_PX_96 = 25.4 / 96.0;
 
-const BRAILLE_ALLOWED_RE = /^[\\u2800-\\u283f\s]*$/;
-const BRAILLE_TOKEN_RE = /[\\u2800-\\u283f]+/g;
+const BRAILLE_ALLOWED_RE = /^[\u2800-\u283f\s]*$/;
+const BRAILLE_TOKEN_RE = /[\u2800-\u283f]+/g;
 const LENGTH_RE = /^\s*(-?\d+(?:\.\d+)?)\s*(mm|cm|in|pt|px)?\s*$/i;
 
 export type Severity = 'error' | 'warning' | 'info';
@@ -110,7 +110,7 @@ function collectTextNodes(
     const rawText = typeof obj['#text'] === 'string' ? obj['#text'] : '';
     if (rawText.trim().length > 0) {
       if (!BRAILLE_ALLOWED_RE.test(rawText)) {
-        const bad = [...new Set([...rawText].filter((c) => !/[\\u2800-\\u283f\s]/.test(c)))];
+        const bad = [...new Set([...rawText].filter((c) => !/[\u2800-\u283f\s]/.test(c)))];
         issues.push({
           rule_id: 'VR-03',
           severity: 'error',

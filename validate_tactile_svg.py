@@ -23,8 +23,8 @@ MM_PER_PT = 25.4 / 72.0
 MM_PER_PX_96 = 25.4 / 96.0
 
 # UEB 6-dot Unicode Braille Patterns (U+2800..U+283F) + optional ASCII space
-BRAILLE_ALLOWED_RE = re.compile(r"^[\\u2800-\\u283f\s]*$")
-BRAILLE_TOKEN_RE = re.compile(r"[\\u2800-\\u283f]+")
+BRAILLE_ALLOWED_RE = re.compile(r"^[\u2800-\u283f\s]*$")
+BRAILLE_TOKEN_RE = re.compile(r"[\u2800-\u283f]+")
 LENGTH_RE = re.compile(r"^\s*(-?\d+(?:\.\d+)?)\s*(mm|cm|in|pt|px)?\s*$", re.IGNORECASE)
 TRANSFORM_ROTATE_RE = re.compile(r"rotate\s*\(", re.IGNORECASE)
 TRANSFORM_SKEW_RE = re.compile(r"skew[xy]\s*\(", re.IGNORECASE)
@@ -80,7 +80,7 @@ def local_tag(tag: str) -> str:
 
 def extract_root_namespaces(xml_text: str) -> dict[str, str]:
     """Read xmlns declarations on the root <svg> element directly from XML text."""
-    svg_start = re.search(r"<svg\\b[^>]*>", xml_text, re.DOTALL | re.IGNORECASE)
+    svg_start = re.search(r"<svg\b[^>]*>", xml_text, re.DOTALL | re.IGNORECASE)
     if not svg_start:
         return {}
     header = svg_start.group(0)
@@ -219,7 +219,7 @@ def validate_tactile_svg(
             txt = elem.text or ""
             if txt.strip():
                 if not BRAILLE_ALLOWED_RE.match(txt):
-                    bad_chars = sorted({c for c in txt if not re.match(r"[\\u2800-\\u283f\s]", c)})
+                    bad_chars = sorted({c for c in txt if not re.match(r"[\u2800-\u283f\s]", c)})
                     issues.append(
                         ValidationIssue(
                             "VR-03",
