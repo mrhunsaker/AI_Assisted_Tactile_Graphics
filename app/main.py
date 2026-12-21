@@ -360,7 +360,7 @@ def studio() -> None:
                 from defusedxml.common import DefusedXmlException
                 ElementTree.fromstring(raw)
                 validate_svg_safety(raw.decode("utf-8"))
-            except (ElementTree.ParseError, DefusedXmlException, ValueError) as exc:
+            except (ElementTree.ParseError, DefusedXmlException, UnicodeDecodeError, ValueError) as exc:
                 report_error(f"Invalid or unsafe SVG upload: {exc}")
                 return
         upload_error = validate_upload(raw, suffix)
