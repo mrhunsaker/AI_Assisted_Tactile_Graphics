@@ -45,7 +45,7 @@
         "pt_per_inch": 72,
         "px_per_inch_96dpi": 96
       },
-      "default_page_profile": "braille_standard_11_5x11_in"
+      "default_page_profile": "us_letter_8_5x11_in"
     },
     "layer_editability_rules": {
       "groupmode_attribute": "inkscape:groupmode=\"layer\"",
