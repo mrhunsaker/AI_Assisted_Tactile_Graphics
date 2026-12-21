@@ -60,7 +60,7 @@ def studio() -> None:
             calibration_scale_y_pct=calibration_scale_y.value,
             calibration_offset_x_mm=calibration_offset_x.value,
             calibration_offset_y_mm=calibration_offset_y.value,
-            minimum_feature_spacing_mm=minimum_feature_spacing.value or None,
+            minimum_feature_spacing_mm=minimum_feature_spacing.value,
             braille_dot_pitch_mm=braille_dot_pitch.value,
             braille_dot_radius_mm=braille_dot_radius.value,
         )
@@ -439,8 +439,8 @@ def studio() -> None:
                     "100% and 0 mm preserve nominal geometry. These values are applied to the final SVG artwork."
                 ).classes("text-caption")
                 with ui.row().classes("w-full items-start"):
-                    margin_x = ui.number("Left/right safe margin (mm)", value=12.7, min=0, max=100, step=0.1).classes("w-full md:w-1/4")
-                    margin_y = ui.number("Top/bottom safe margin (mm)", value=12.7, min=0, max=100, step=0.1).classes("w-full md:w-1/4")
+                    margin_x = ui.number("Left/right safe margin (mm; blank = paper default)", value=None, min=0, max=100, step=0.1).classes("w-full md:w-1/4")
+                    margin_y = ui.number("Top/bottom safe margin (mm; blank = paper default)", value=None, min=0, max=100, step=0.1).classes("w-full md:w-1/4")
                     calibration_scale_x = ui.number("Horizontal scale (%)", value=100, min=50, max=150, step=0.1).classes("w-full md:w-1/4")
                     calibration_scale_y = ui.number("Vertical scale (%)", value=100, min=50, max=150, step=0.1).classes("w-full md:w-1/4")
                 with ui.row().classes("w-full items-start"):
