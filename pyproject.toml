@@ -1,23 +1,8 @@
 [project]
 name = "ai-assisted-tactile-graphics"
 version = "0.1.0"
-description = "Human-in-the-loop AI studio for accessible tactile graphics SVGs."
 requires-python = ">=3.11"
-dependencies = [
-  "nicegui>=2.0,<3",
-  "litellm>=1.60",
-  "python-dotenv>=1.0",
-  "pillow>=10.0",
-  "defusedxml>=0.7",
-]
-
+dependencies = ["nicegui>=2.0,<3", "litellm>=1.60", "python-dotenv>=1.0", "defusedxml>=0.7"]
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.9"]
 docs = ["zensical>=0.0.20", "zensical-catppuccin"]
-
-[tool.ruff]
-line-length = 100
-target-version = "py311"
-
-[tool.pytest.ini_options]
-testpaths = ["tests"]
