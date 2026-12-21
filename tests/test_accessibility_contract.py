@@ -25,3 +25,12 @@ def test_previews_and_validation_are_named_regions():
     assert 'aria-label="Local figure analysis findings"' in source
     assert 'aria-label="Generated SVG preview"' in source
     assert 'aria-label="SVG structural validation report"' in source
+
+
+
+def test_generation_waits_for_preprocessing_and_prevents_duplicate_requests():
+    source = APP.read_text(encoding="utf-8")
+    assert 'if state["busy"] or state["preprocessing"]:' in source
+    assert 'preprocessing=True' in source
+    assert 'state["preprocessing"] = False' in source
+    assert 'generate_button.disable()' in source

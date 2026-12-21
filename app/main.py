@@ -40,7 +40,7 @@ def studio() -> None:
     work_dir = Path(tempfile.mkdtemp(prefix="tactile-studio-"))
     state = {
         "original": None, "name": None, "svg": None, "iteration": 0, "busy": False,
-        "analysis_report": {}, "analysis_preview": None,
+        "analysis_report": {}, "analysis_preview": None, "preprocessing": False,
     }
 
     async def log(message: str) -> None:
@@ -92,6 +92,9 @@ def studio() -> None:
             ).classes("w-full")
 
     async def generate(instructions: str, refinement: bool = False) -> None:
+        if state["busy"] or state["preprocessing"]:
+            ui.notify("Wait for the current processing step to finish.", type="warning")
+            return
         if state["original"] is None:
             ui.notify("Upload an image first.", type="warning")
             return
@@ -148,15 +151,18 @@ def studio() -> None:
             ui.notify(f"Generation failed: {exc}", type="negative")
         finally:
             state["busy"] = False
-            generate_button.enable()
+            if state["original"] is not None and not state["preprocessing"]:
+                generate_button.enable()
+            else:
+                generate_button.disable()
             if state["svg"] is not None:
                 refine_button.enable()
             else:
                 refine_button.disable()
 
     async def on_upload(event) -> None:
-        if state["busy"]:
-            ui.notify("Wait for the current generation to finish before replacing the source.", type="warning")
+        if state["busy"] or state["preprocessing"]:
+            ui.notify("Wait for the current processing step to finish before replacing the source.", type="warning")
             return
         suffix = Path(event.file.name).suffix.lower()
         if suffix not in ALLOWED_SUFFIXES:
@@ -180,13 +186,13 @@ def studio() -> None:
         progress.update()
         state.update(
             original=path, name=event.file.name, svg=None, iteration=0,
-            analysis_report={}, analysis_preview=None,
+            analysis_report={}, analysis_preview=None, preprocessing=True,
         )
         show_original(path)
         output_frame.clear()
         validation.clear()
         download_button.disable()
-        generate_button.enable()
+        generate_button.disable()
         refine_button.disable()
         await log(f"STAGE: Source loaded ({len(raw):,} bytes); original retained unchanged.")
         await log("STAGE: Running local figure preprocessing…")
@@ -208,6 +214,9 @@ def studio() -> None:
             state["analysis_preview"] = None
             show_analysis()
             await log(f"WARNING: Local preprocessing unavailable ({type(exc).__name__}); original remains usable.")
+        finally:
+            state["preprocessing"] = False
+            generate_button.enable()
 
     prompt_preview = None
 
