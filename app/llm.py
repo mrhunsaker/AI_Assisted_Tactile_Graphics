@@ -18,7 +18,14 @@ MAX_PROVIDER_IMAGE_BYTES = 4_000_000
 def prepare_provider_image(original_path: Path) -> tuple[bytes, str]:
     """Create a bounded JPEG derivative without modifying the original upload."""
     with Image.open(original_path) as opened:
-        image = ImageOps.exif_transpose(opened).convert("RGB")
+        image = ImageOps.exif_transpose(opened)
+        if image.mode in ("RGBA", "LA") or "transparency" in image.info:
+            rgba = image.convert("RGBA")
+            background = Image.new("RGBA", rgba.size, "white")
+            background.alpha_composite(rgba)
+            image = background.convert("RGB")
+        else:
+            image = image.convert("RGB")
         image.thumbnail((MAX_PROVIDER_IMAGE_SIDE, MAX_PROVIDER_IMAGE_SIDE), Image.Resampling.LANCZOS)
         quality = 88
         while True:

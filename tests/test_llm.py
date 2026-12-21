@@ -17,3 +17,5 @@ def test_provider_image_is_bounded_jpeg_and_original_is_unchanged(tmp_path: Path
     with Image.open(BytesIO(payload)) as image:
         assert image.format == "JPEG"
         assert image.size == (2048, 1024)
+        pixel = image.getpixel((0, 0))
+        assert all(channel > 100 for channel in pixel)
