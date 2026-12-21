@@ -15,6 +15,47 @@ MAX_ANALYSIS_SIDE = 1400
 MAX_ANALYSIS_PIXELS = 40_000_000
 
 
+def group_ocr_words(data: dict[str, Any], *, min_confidence: float = 45) -> list[dict[str, Any]]:
+    """Group Tesseract word boxes into text-line labels, as a semantic OCR hint."""
+    groups: dict[tuple[int, int, int], list[dict[str, Any]]] = {}
+    texts = data.get("text", [])
+    for index, raw_text in enumerate(texts):
+        text = " ".join(str(raw_text).split())
+        try:
+            confidence = float(data["conf"][index])
+        except (ValueError, TypeError, KeyError, IndexError):
+            confidence = -1
+        if not text or confidence < min_confidence:
+            continue
+        key = tuple(
+            int(data.get(field, [0] * len(texts))[index])
+            for field in ("block_num", "par_num", "line_num")
+        )
+        groups.setdefault(key, []).append({
+            "text": text,
+            "confidence": confidence,
+            "x": int(data["left"][index]),
+            "y": int(data["top"][index]),
+            "width": int(data["width"][index]),
+            "height": int(data["height"][index]),
+        })
+
+    labels = []
+    for words in groups.values():
+        words.sort(key=lambda word: word["x"])
+        left = min(word["x"] for word in words)
+        top = min(word["y"] for word in words)
+        right = max(word["x"] + word["width"] for word in words)
+        bottom = max(word["y"] + word["height"] for word in words)
+        labels.append({
+            "text": " ".join(word["text"] for word in words)[:240],
+            "confidence": round(sum(word["confidence"] for word in words) / len(words), 1),
+            "x": left, "y": top, "width": right - left, "height": bottom - top,
+        })
+    labels.sort(key=lambda label: (label["y"], label["x"]))
+    return labels[:100]
+
+
 def analyze_figure(source_path: Path, output_dir: Path) -> dict[str, Any]:
     """Analyze a raster locally and return JSON-safe findings plus artifact paths."""
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -127,30 +168,13 @@ def analyze_figure(source_path: Path, output_dir: Path) -> dict[str, Any]:
         from pytesseract import Output
 
         data = pytesseract.image_to_data(gray, output_type=Output.DICT, config="--psm 11")
-        labels = []
-        for index, raw_text in enumerate(data.get("text", [])):
-            text = " ".join(str(raw_text).split())
-            try:
-                confidence = float(data["conf"][index])
-            except (ValueError, TypeError, KeyError):
-                confidence = -1
-            if not text or confidence < 45:
-                continue
-            labels.append({
-                "text": text[:120],
-                "confidence": round(confidence, 1),
-                "x": int(data["left"][index]),
-                "y": int(data["top"][index]),
-                "width": int(data["width"][index]),
-                "height": int(data["height"][index]),
-            })
-            if len(labels) >= 100:
-                break
+        labels = group_ocr_words(data)
         report["ocr"] = {
             "status": "available",
             "engine": "tesseract",
             "labels": labels,
             "truncated": len(labels) >= 100,
+            "grouping": "Tesseract block/paragraph/line groups; word boxes merged into text-line labels",
         }
     except ImportError:
         report["ocr"] = {

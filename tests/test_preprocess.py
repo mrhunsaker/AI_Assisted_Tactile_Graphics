@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from app.preprocess import analyze_figure
+from app.preprocess import analyze_figure, group_ocr_words
 
 
 def test_raster_preprocessing_is_local_and_preserves_original(tmp_path: Path):
@@ -42,3 +42,24 @@ def test_excessive_pixel_dimensions_are_rejected(tmp_path: Path, monkeypatch):
     monkeypatch.setattr("app.preprocess.Image.open", lambda _: FakeImage())
     with pytest.raises(ValueError, match="safety limit"):
         analyze_figure(tmp_path / "large.png", tmp_path / "work")
+
+
+def test_ocr_words_are_grouped_into_readable_lines():
+    data = {
+        "text": ["Left", "ventricle", "noise"],
+        "conf": ["90", "80", "12"],
+        "left": [30, 75, 4],
+        "top": [40, 41, 4],
+        "width": [40, 70, 5],
+        "height": [12, 12, 4],
+        "block_num": [1, 1, 1],
+        "par_num": [1, 1, 1],
+        "line_num": [1, 1, 2],
+    }
+
+    labels = group_ocr_words(data)
+
+    assert len(labels) == 1
+    assert labels[0]["text"] == "Left ventricle"
+    assert labels[0]["x"] == 30
+    assert labels[0]["width"] == 115
