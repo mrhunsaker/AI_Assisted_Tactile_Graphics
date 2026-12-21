@@ -339,16 +339,28 @@ def _mask_path(mask, cv2, scale_x: float, scale_y: float) -> str:
     return " ".join(commands)
 
 
-def _svg_from_masks(image, labels: list[dict[str, Any]], masks: list[Any]) -> str:
-    """Build a physically sized SVG with independent part, print, and braille groups."""
+def _svg_from_masks(
+    image,
+    labels: list[dict[str, Any]],
+    masks: list[Any],
+    output_config: dict[str, Any] | None = None,
+) -> str:
+    """Build a physically sized SVG using the selected sheet and device profile."""
+    output_config = output_config or {}
+    page_width = float(output_config.get("page_width_mm", PAGE_WIDTH_MM))
+    page_height = float(output_config.get("page_height_mm", PAGE_HEIGHT_MM))
+    page_margin = float(output_config.get("page_margin_mm", PAGE_MARGIN_MM))
+    device_label = str(output_config.get("device_label", "Swell-form / microcapsule paper"))
+    device_description = str(output_config.get("device_description", "Generic swell-paper workflow."))
+    index_braille_size = output_config.get("index_braille_size_mm")
     scale = min(
-        (PAGE_WIDTH_MM - 2 * PAGE_MARGIN_MM) / image.width,
-        (PAGE_HEIGHT_MM - 2 * PAGE_MARGIN_MM) / image.height,
+        (page_width - 2 * page_margin) / image.width,
+        (page_height - 2 * page_margin) / image.height,
     )
     rendered_width = image.width * scale
     rendered_height = image.height * scale
-    offset_x = (PAGE_WIDTH_MM - rendered_width) / 2
-    offset_y = (PAGE_HEIGHT_MM - rendered_height) / 2
+    offset_x = (page_width - rendered_width) / 2
+    offset_y = (page_height - rendered_height) / 2
     scale_x = scale
     scale_y = scale
 
@@ -356,10 +368,13 @@ def _svg_from_masks(image, labels: list[dict[str, Any]], masks: list[Any]) -> st
 
     parts = [
         '<?xml version="1.0" encoding="UTF-8"?>',
-        (f'<svg xmlns="http://www.w3.org/2000/svg" width="{PAGE_WIDTH_MM}mm" '
-         f'height="{PAGE_HEIGHT_MM}mm" viewBox="0 0 {PAGE_WIDTH_MM} {PAGE_HEIGHT_MM}">'),
+        (f'<svg xmlns="http://www.w3.org/2000/svg" width="{page_width}mm" '
+         f'height="{page_height}mm" viewBox="0 0 {page_width} {page_height}">'),
         '<title>SlimSAM tactile diagram conversion draft</title>',
-        '<desc>Point-prompted SlimSAM masks with independently editable print and preliminary uncontracted braille labels using a limited English character map. Verify UEB, placement, and tactile dimensions before production.</desc>',
+        f'<desc>Output device: {html.escape(device_label)}. {html.escape(device_description)} '
+        f'Paper: {page_width} by {page_height} mm. Index braille font selection: '
+        f'{html.escape(str(index_braille_size))} mm where applicable. '
+        'Point-prompted SlimSAM masks with independently editable print and preliminary uncontracted braille labels using a limited English character map. Verify UEB, placement, and tactile dimensions before production.</desc>',
         f'<g id="diagram-parts" transform="translate({offset_x:.4f} {offset_y:.4f})">',
     ]
     for index, (label, mask) in enumerate(zip(labels, masks), start=1):
@@ -408,6 +423,7 @@ def generate_slimsam_svg(
     image_path: Path,
     analysis_report: dict[str, Any],
     reviewed_labels: list[dict[str, Any]] | None = None,
+    output_config: dict[str, Any] | None = None,
 ) -> str:
     """Run label-guided SlimSAM segmentation; called only by the opt-in UI button."""
     import cv2
@@ -472,4 +488,4 @@ def generate_slimsam_svg(
 
     if not any(mask is not None for mask in masks):
         raise ValueError("SlimSAM returned no usable part masks after area and foreground filtering.")
-    return _svg_from_masks(image, labels, masks)
+    return _svg_from_masks(image, labels, masks, output_config)
