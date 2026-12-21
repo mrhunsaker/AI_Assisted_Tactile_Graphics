@@ -1,9 +1,94 @@
 # User guide
 
-Upload JPG/JPEG, BMP, PNG, or SVG (20 MB maximum). The source remains unchanged for the session and appears on the left.
+## 1. Start the studio
 
-Enter initial instructions and select **Generate new SVG**. The app first performs local figure preprocessing on raster uploads and displays an edge-analysis preview and report. OCR and OpenCV details are included when their optional dependencies are installed. Review these hints against the original; they are not ground truth. The model receives the original image or SVG source, the advisory analysis report, the optional edge preview, JSON guidance, and your instructions.
+Install and configure the project as described in [Installation](installation.md), then run the application and open its local URL. The page has an original-source panel, a local-analysis area, a generated-result panel, and a progress/prompt-inspection area.
 
-Review the right-hand preview and validation findings. Enter specific feedback and select **Refine current SVG**. Every iteration includes the immutable original and previous generated SVG.
+## 2. Upload a source figure
 
-The bottom progress panel reports distinct processing stages and batches streamed model output. Expand the prompt disclosure to inspect the exact request sent to the provider. Hidden model reasoning is not exposed. See [Local figure preprocessing](preprocessing.md) for setup and limitations. Select **Download SVG** when satisfied. Review and test-emboss all outputs.
+Supported files: JPG, JPEG, PNG, BMP, and SVG. The upload limit is 20 MB.
+
+The original source is displayed and retained unchanged in the page workspace. A new accepted upload clears the previous generated result, iteration count, reviewed OCR labels, and companion worksheet.
+
+Invalid extensions, oversized files, malformed SVG XML, and SVGs rejected by the safety gate are not accepted.
+
+## 3. Review local analysis
+
+Raster uploads are analyzed before the Generate button is enabled. The report includes source and analysis dimensions, normalization details, grayscale/edge statistics, optional OpenCV line and contour findings, and PaddleOCR status and labels.
+
+SVG uploads skip raster analysis and OCR. Their vector markup is passed to the LLM as text after upload safety checks.
+
+### OCR candidate controls
+
+For each OCR candidate:
+
+1. Read the recognized string against the original image.
+2. Edit the text to match the source.
+3. Leave the include checkbox selected only if the label belongs in the tactile output.
+4. Expand the bounding-box controls to adjust x, y, width, or height if the detected region is wrong.
+5. Repeat for every candidate.
+
+Coordinates are in pixels of the normalized analysis image, not necessarily the original image. Confidence is a model score and should not be used as the sole acceptance criterion.
+
+The analysis report remains advisory. Raw report findings may still be present in prompt context even when a candidate is excluded; only accepted, non-empty labels are included in the explicit reviewed-label list.
+
+## 4. Generate a new SVG
+
+Enter initial instructions. Useful instructions can specify:
+
+- Intended reader and tactile experience.
+- Essential spatial relationships and data to preserve.
+- Which decorative details can be removed.
+- Preferred page size or physical dimensions.
+- Key/legend expectations and content hierarchy.
+- Any known errors in the source figure.
+
+Select Generate new SVG. The application assembles the prompt, source payload, optional edge preview, analysis report, and JSON standards guidance, then sends the request to the configured provider.
+
+For raster input, the configured model must accept images. For SVG input, the source is included as text. The progress area shows application stages and streamed model output.
+
+## 5. Inspect the generated result
+
+Inspect the SVG preview and the structural validation report. Review every error and warning; a green/no-error report is not a guarantee of tactile quality. The app's SVG safety gate blocks selected unsafe content before it presents the result.
+
+Open the downloaded SVG in Inkscape and inspect:
+- Layer names, order, editability, and lock state.
+- Physical width, height, viewBox, and page layout.
+- Braille labels, spacing, orientation, and key parity.
+- Line, point, and texture distinctions.
+- Label clearance and collision behavior.
+- Whether the figure communicates the intended information by touch.
+
+## 6. Refine the result
+
+Enter specific feedback and select Refine current SVG. The next request includes the immutable original source, the previous generated SVG, and the new feedback. This makes the previous SVG a revision reference while preserving the original figure as the source of truth.
+
+If generation fails, the previously stored SVG remains available. A new upload resets the iteration history for that page.
+
+## 7. Download the artifacts
+
+### SVG
+Download the generated SVG after it passes the active-content safety gate. Structural validation errors and warnings are reported but do not automatically block download. Treat the file as a draft until reviewed in Inkscape and physically test-embossed.
+
+### Companion transcription worksheet
+The worksheet lists accepted OCR labels, confidence estimates, and analysis-image coordinates. It includes fields for a qualified transcriber to complete UEB, Braille ASCII, expanded text, and production checks.
+
+The worksheet is deliberately not auto-transcribed, not emboss-ready, and not a substitute for a full companion embossing document.
+
+## 8. Prompt and progress inspection
+
+The progress panel distinguishes application status messages from streamed model output. Expand the prompt-inspection area to see the assembled text prompt. Image attachments are not rendered inside that text field. The application does not display private model reasoning or hidden chain-of-thought.
+
+## 9. Production review checklist
+
+- [ ] Source content and spatial relationships are accurate.
+- [ ] Every OCR label is verified against the original.
+- [ ] Every Braille label has been transcribed and checked by a qualified transcriber.
+- [ ] Abbreviations and keys are complete and consistent.
+- [ ] Inkscape layers and SVG geometry are editable and correct.
+- [ ] Physical dimensions and target production process are verified.
+- [ ] Tactile clarity has been reviewed by an experienced tactile-graphics practitioner.
+- [ ] A physical test emboss has been inspected with tactile readers.
+- [ ] The final work has been checked against the current authoritative standards and the organization's human BANA checklist.
+
+This project does not currently contain or infer a complete human BANA compliance checklist.

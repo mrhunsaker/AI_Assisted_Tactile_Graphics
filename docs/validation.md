@@ -1,20 +1,100 @@
-# Validation
+# SVG safety and structural validation
 
-The repository includes the standalone Python validator (`validate_tactile_svg.py`) and Node.js 24+ TypeScript validator (`validate-tactile-svg.ts`). Both are extracted into separate source files from the original research markdown. The Python validator is used by the NiceGUI app.
+## Two separate validation layers
 
-The Python validator implements the machine-checkable structural and geometry rules in the included skill specification (VR-01 through VR-08). The Node.js validator provides a parallel XML-focused check for well-formedness, Inkscape layers, Braille text, rotation, component variety, minimum dimensions, and companion-key parity; its current implementation does not perform the Python validator's label-clearance geometry check. They are **not a substitute for your human-generated BANA compliance checklist**. That checklist has not yet been supplied and is not embedded or inferred by this project. Once you upload it, it can be added as a separate human-review workflow/artifact.
+The application uses two conceptually different checks:
 
-Run Python validation:
+1. **SVG safety gate**: rejects selected active content and external resource references in uploaded and generated SVG.
+2. **Structural tactile-SVG validator**: checks a subset of XML, Inkscape layer, braille-text, geometry, and component rules.
 
-```bash
+A file can pass the safety gate and still have structural errors. A structurally valid file is not necessarily safe in every renderer. Neither check certifies tactile readability or BANA compliance.
+
+## 1. SVG safety gate
+
+The application parses SVG with defusedxml and rejects:
+- script, foreignObject, iframe, object, embed, audio, and video elements;
+- attributes whose names begin with on (event handlers);
+- non-fragment href/src references;
+- JavaScript and HTML data URL patterns;
+- CSS url() references that do not point to a local fragment;
+- CSS @import rules.
+
+This is a conservative allow/reject gate, not a full sanitizer. It does not rewrite the SVG, normalize all CSS, or guarantee safety against every renderer-specific feature. Inspect files before opening them in desktop software. The standalone Python and Node validators do not replace this application safety gate.
+
+## 2. Python validator
+
+The Python implementation is validate_tactile_svg.py. The NiceGUI application calls it through app/validator.py. It reports:
+- valid: whether the report contains zero errors;
+- error_count and warning_count;
+- issue identifiers, severity, message, element ID and optional details;
+- metrics such as layer count, UEB token count, and component variety.
+
+The implementation covers rules VR-01 through VR-08, with approximate geometry where noted.
+
+| Rule | Implemented check | Severity / caveat |
+|---|---|---|
+| VR-01 | XML well-formedness, SVG root, required Inkscape and Sodipodi namespace declarations | Errors |
+| VR-02 | Top-level groups should be editable Inkscape layers with labels and not be locked | Errors |
+| VR-03 | Text and tspan content should contain only six-dot Unicode Braille pattern characters and whitespace | Errors; not a complete UEB linguistic check |
+| VR-04 | Reject textPath and rotated/skewed transforms on text and the designated UEB label layer | Errors |
+| VR-05 | Approximate label-box clearance against bounding boxes for primary lines, lead lines, and point symbols | Errors; only selected primitive types are bounded |
+| VR-06 | Limit the number of distinct fills/textures, line styles, and point-symbol types | Errors; counts are based on selected SVG attributes/elements |
+| VR-07 | Warn about short primary/lead lines, small circular point symbols, and small rectangular textured areas | Warnings |
+| VR-08 | Compare detected braille abbreviation tokens with a supplied companion document | Warning if no companion supplied and tokens exist; errors for missing tokens when companion text is supplied |
+
+### Geometry caveats
+
+The Python validator uses simplified bounding-box calculations. It does not perform full SVG path geometry, text shaping, font metrics, transform composition, clipping, filter, stroke expansion, or renderer layout. It estimates text boxes from character count and nominal spacing. It therefore cannot prove that all elements have correct physical clearance. A passing result is a static check of the implemented subset, not a physical measurement.
+
+The application currently calls the validator without passing companion worksheet text. Therefore, VR-08 companion-key parity is not fully evaluated in the UI workflow. The standalone Python CLI can accept a companion document for this check.
+
+### Run the Python validator
+
+~~~bash
 python validate_tactile_svg.py graphic.svg --standards prompts/generate-tactile-graphics-standards.json --json
-```
+~~~
 
-Run Node validation (Node.js 24+):
+Optional companion parity:
 
-```bash
+~~~bash
+python validate_tactile_svg.py graphic.svg --standards prompts/generate-tactile-graphics-standards.json --companion companion.txt --json
+~~~
+
+## 3. Node.js validator
+
+The Node implementation is validate-tactile-graphics.ts and uses fast-xml-parser. It provides a parallel XML-oriented check for well-formedness, Inkscape layers, braille text, rotation, component variety, minimum dimensions, and optional companion-key parity.
+
+Its checks are not identical to the Python validator. In particular, it does not implement the Python validator's label-clearance geometry check. Do not assume that identical input will produce identical reports.
+
+Run:
+
+~~~bash
 npm install
-node validate-tactile-svg.ts graphic.svg --json
-```
+node validate-tactile-graphics.ts graphic.svg --json
+~~~
 
-The Node validator supports optional companion embossing document parity with `--companion`. The Python CLI supports both `--companion` and `--standards`. Review every result and physically test-emboss the graphic.
+Use --companion when checking companion-document key parity. See the CLI help for the exact options available in the checked-out version.
+
+## 4. Generation-time behavior
+
+After the LLM response is extracted:
+1. The application applies the SVG safety gate.
+2. If the gate raises an error, generation fails and the unsafe output is not installed as the current SVG.
+3. If the safety gate passes, the Python structural validator runs.
+4. The report is displayed and the SVG becomes available for download even when structural errors or warnings are present.
+
+This behavior is intentional for iterative authoring: the report can guide correction. It means the user must not interpret download availability as a pass.
+
+## 5. Standards and human review
+
+The prompt guidance is a machine-readable design specification with references to BANA's 2022 tactile graphics guidance and NLS Specification 800. Some production-specific parameters require local calibration to the target embosser or microcapsule system.
+
+The project does not contain the separate human BANA compliance checklist that the project owner intends to supply. Do not invent or infer that checklist. Qualified review must verify at least:
+- correctness and completeness of the figure's meaning;
+- UEB transcription, contractions, symbols, and key/legend content;
+- spacing and tactile discrimination in the actual production medium;
+- page size, orientation, physical dimensions, and embosser settings;
+- readability with tactile readers and the intended audience;
+- current authoritative standards and institutional requirements.
+
+Physical test embossing is required before production use.
