@@ -15,8 +15,8 @@ from typing import Any
 from PIL import Image, ImageOps
 
 MODEL_ID = "Zigeng/SlimSAM-uniform-77"
-PAGE_WIDTH_MM = 210.0
-PAGE_HEIGHT_MM = 297.0
+PAGE_WIDTH_MM = 215.9
+PAGE_HEIGHT_MM = 279.4
 PAGE_MARGIN_MM = 10.0
 _MODEL = None
 _MODEL_LOCK = threading.Lock()
