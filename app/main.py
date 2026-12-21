@@ -129,6 +129,7 @@ def studio() -> None:
             return
         state["busy"] = True
         generate_button.disable()
+        slimsam_button.disable()
         refine_button.disable()
         progress.text = ""
         progress.update()
@@ -200,6 +201,10 @@ def studio() -> None:
                 generate_button.enable()
             else:
                 generate_button.disable()
+            if state["analysis_image"] is not None and not state["preprocessing"]:
+                slimsam_button.enable()
+            else:
+                slimsam_button.disable()
             if state["svg"] is not None:
                 refine_button.enable()
             else:
@@ -307,6 +312,7 @@ def studio() -> None:
         download_button.disable()
         companion_button.disable()
         generate_button.disable()
+        slimsam_button.disable()
         refine_button.disable()
         await log(f"STAGE: Source loaded ({len(raw):,} bytes); original retained unchanged.")
         await log("STAGE: Running local figure preprocessing…")
