@@ -247,9 +247,9 @@ def studio() -> None:
             if state["companion"]:
                 companion_button.enable()
             refine_button.enable()
+            succeeded = True
             await log("STAGE: SVG validation complete.")
             await log("COMPLETE: Generation finished. Structural checks are not BANA certification.")
-            succeeded = True
         except Exception as exc:
             await log(f"ERROR: {type(exc).__name__}: {exc}")
             report_error("Generation failed. Check the processing log, then verify provider credentials and connectivity.")
@@ -341,8 +341,8 @@ def studio() -> None:
             download_button.enable()
             companion_button.enable()
             refine_button.enable()
-            await log("COMPLETE: SlimSAM conversion finished. Verify every mask, print label, braille cell, and physical proof.")
             succeeded = True
+            await log("COMPLETE: SlimSAM conversion finished. Verify every mask, print label, braille cell, and physical proof.")
         except Exception as exc:
             await log(f"ERROR: {type(exc).__name__}: {exc}")
             report_error("SlimSAM conversion failed. Check the processing log and model availability.")
