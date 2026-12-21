@@ -45,4 +45,6 @@ def test_uploader_has_programmatic_name_and_validation_report_region():
     source = APP.read_text(encoding="utf-8")
     assert 'aria-label="Upload original image file"' in source
     assert 'input.setAttribute("aria-label", "Choose original image file")' in source
+    assert "return Boolean(input && triggers.length)" in source
+    assert "text_color=" not in source
     assert 'role="region" aria-label="SVG structural validation report"' in source
