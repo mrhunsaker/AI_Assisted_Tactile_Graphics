@@ -44,7 +44,8 @@ def studio() -> None:
     }
 
     async def log(message: str) -> None:
-        progress.text = (progress.text or "") + ("" if not progress.text else "\n") + str(message)
+        updated = (progress.text or "") + ("" if not progress.text else "\n") + str(message)
+        progress.text = updated[-60000:]
         progress.update()
         await asyncio.sleep(0)
 
@@ -52,7 +53,9 @@ def studio() -> None:
         original_frame.clear()
         with original_frame:
             ui.label(state["name"]).classes("text-subtitle1")
-            ui.image(data_uri(path)).classes("preview")
+            ui.image(data_uri(path)).props(
+                'alt="Original uploaded source image; visual inspection is required."'
+            ).classes("preview")
 
     def show_analysis() -> None:
         analysis_frame.clear()
@@ -124,7 +127,9 @@ def studio() -> None:
             show_svg(svg)
             validation.clear()
             with validation:
-                ui.label("Structural validation").classes("text-subtitle1")
+                ui.label("Structural validation").classes("text-subtitle1").props(
+                'role="heading" aria-level="3"'
+            )
                 ui.badge(
                     "No detected errors" if report.valid else "Errors detected",
                     color="positive" if report.valid else "negative",
@@ -265,10 +270,22 @@ def studio() -> None:
                 download_button.disable()
                 validation = ui.column().classes("w-full")
         with ui.card().classes("w-full"):
-            ui.label("LLM processing and feedback").classes("text-h6").props('role="heading" aria-level="2"')
-            progress = ui.label("Waiting for a generation request…").classes("progress w-full")
+            ui.label("LLM processing and feedback").classes("text-h6").props(
+                'role="heading" aria-level="2"'
+            )
+            progress = ui.label("Waiting for a generation request…").classes("progress w-full").props(
+                'role="log" aria-live="polite" aria-relevant="additions text" '
+                'aria-atomic="false" aria-label="Generation progress and streamed model response" tabindex="0"'
+            )
+            with ui.expansion("Inspect the exact prompt sent to the provider", value=False).classes("w-full"):
+                prompt_preview = ui.textarea(
+                    label="Assembled prompt",
+                    value="",
+                    placeholder="The prompt will appear here before the provider request.",
+                ).props('readonly aria-label="Exact assembled prompt sent to the model"').classes("w-full")
             ui.label(
-                "Hosted providers receive uploaded source images. Model hidden reasoning is not exposed."
+                "Hosted providers receive the original source image and local analysis preview. "
+                "The app shows the request and response stream, not hidden model reasoning."
             ).classes("text-caption")
 
 
