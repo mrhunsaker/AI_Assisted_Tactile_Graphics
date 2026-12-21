@@ -26,7 +26,7 @@ def test_mask_to_path_preserves_outer_boundary_and_hole():
 
 
 def test_svg_has_physical_page_and_separate_editable_layers():
-    cv2 = pytest.importorskip("cv2")
+    pytest.importorskip("cv2")
     np = pytest.importorskip("numpy")
     from PIL import Image
 
