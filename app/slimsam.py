@@ -331,7 +331,7 @@ def _svg_from_masks(image, labels: list[dict[str, Any]], masks: list[Any]) -> st
 
     parts = [
         '<?xml version="1.0" encoding="UTF-8"?>',
-        f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" '
+        f'<svg xmlns="http://www.w3.org/2000/svg" '
         f'width="{PAGE_WIDTH_MM}mm" height="{PAGE_HEIGHT_MM}mm" viewBox="0 0 {PAGE_WIDTH_MM} {PAGE_HEIGHT_MM}">',
         '<title>SlimSAM tactile diagram conversion draft</title>',
         '<desc>Point-prompted SlimSAM masks with independently editable print and preliminary uncontracted braille labels. Human review is required.</desc>',
@@ -348,7 +348,15 @@ def _svg_from_masks(image, labels: list[dict[str, Any]], masks: list[Any]) -> st
                 "</g>"
             )
     parts.append("</g>")
-    parts.append('<g id="print-labels" fill="#000" font-family="sans-serif" font-size="3.2">')
+    parts.append('<g id="leader-lines" fill="none" stroke="#000" stroke-width="0.3" transform="translate(%.4f %.4f) scale(%.6f)">' % (offset_x, offset_y, scale))
+    for index, label in enumerate(labels, start=1):
+        leader = label.get("leader")
+        if leader:
+            parts.append(
+                f'<path id="leader-{index}" d="M{leader["x1"]:.2f},{leader["y1"]:.2f} L{leader["x2"]:.2f},{leader["y2"]:.2f}"/>'
+            )
+    parts.append("</g>")
+    parts.append('<g id="print-labels" fill="#000" font-family="sans-serif" font-size="20">')
     parts.append('<g id="print-labels-positioned" transform="translate(%.4f %.4f) scale(%.6f)">' % (offset_x, offset_y, scale))
     for index, label in enumerate(labels, start=1):
         if not label.get("text", "").strip():
@@ -379,8 +387,6 @@ def generate_slimsam_svg(
     """Run label-guided SlimSAM segmentation; called only by the opt-in UI button."""
     import cv2
     import numpy as np
-    import torch
-
     with Image.open(image_path) as opened:
         image = ImageOps.exif_transpose(opened).convert("RGB")
     if image.width * image.height > 40_000_000:
