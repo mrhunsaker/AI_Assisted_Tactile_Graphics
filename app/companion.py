@@ -22,7 +22,7 @@ def build_companion_worksheet(*, source_name: str, figure_number: int, labels: l
         "Verify every source label against the original figure. Determine the appropriate UEB transcription, abbreviation/key policy, and Braille ASCII representation using applicable transcription standards. Do not infer missing text from OCR confidence.", "",
         "## Label inventory and transcription fields", "",
         "| # | Reviewed source text | OCR confidence | Source-image box (x, y, w, h) | UEB / Braille ASCII / expansion |",
-        "|---:|---|---:|---|---|", ...rows, "",
+        "|---:|---|---:|---|---|", *rows, "",
         "## Production checks", "",
         "- [ ] UEB transcription reviewed by a qualified transcriber.",
         "- [ ] Braille ASCII mapping verified for the target embossing workflow.",
