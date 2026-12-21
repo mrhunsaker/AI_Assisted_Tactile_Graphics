@@ -163,4 +163,4 @@ The provider derivative is EXIF-corrected, converted to RGB, transparent pixels 
 
 ## 8. Operational security
 
-The default host is 127.0.0.1. The application does not implement authentication, authorization, CSRF policy, tenant isolation beyond per-page state, or durable audit storage. Do not bind it to a public interface or shared network without adding appropriate authentication, TLS, request limits, and deployment hardening. See [Security](../SECURITY.md).
+The default host is 127.0.0.1. The application does not implement authentication, authorization, CSRF policy, tenant isolation beyond per-page state, or durable audit storage. Do not bind it to a public interface or shared network without adding appropriate authentication, TLS, request limits, and deployment hardening. See [Security](https://github.com/mrhunsaker/AI_Assisted_Tactile_Graphics/blob/main/SECURITY.md).

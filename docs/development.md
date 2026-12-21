@@ -76,4 +76,4 @@ Use mkdocs serve or zensical serve for local preview.
 4. Run the Python, Ruff, Node and documentation checks applicable to the change.
 5. Describe test coverage, limitations, screenshots if safe, and known risks in the pull request.
 
-See [CONTRIBUTING.md](../CONTRIBUTING.md) and [SECURITY.md](../SECURITY.md).
+See [CONTRIBUTING.md](https://github.com/mrhunsaker/AI_Assisted_Tactile_Graphics/blob/main/CONTRIBUTING.md) and [SECURITY.md](https://github.com/mrhunsaker/AI_Assisted_Tactile_Graphics/blob/main/SECURITY.md).
