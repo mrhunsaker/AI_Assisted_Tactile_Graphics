@@ -16,10 +16,10 @@ A local-first NiceGUI studio for creating, inspecting, refining, and exporting I
 2. Preserves the uploaded source unchanged for the active browser session.
 3. Analyzes raster images locally using Pillow, optional OpenCV geometry extraction, and PaddleOCR through RapidOCR/ONNX Runtime.
 4. Presents OCR text and geometry candidates for correction and inclusion/exclusion by the user.
-5. Sends the original source, advisory analysis, reviewed OCR labels, machine-readable tactile-graphics guidance, and user instructions to a configured vision-capable LLM provider.
-6. Streams generation progress and model output, and exposes the assembled text prompt for inspection.
-7. Applies an SVG active-content safety gate and runs a separate structural tactile-SVG validator.
-8. Supports iterative refinement using the original source and the previous generated SVG.
+5. Uses the configured vision-capable LLM provider for the default SVG-generation and refinement workflow.
+6. Offers a separate, explicit **Run SlimSAM Conversion** action. It is never part of upload preprocessing or the default LLM run; Torch, Transformers, and the SlimSAM checkpoint are loaded only after the user presses that button.
+7. Builds point prompts from detected leader tips or foreground points around in-figure labels, computes one image embedding, filters candidate masks, and exports independently editable part paths, leader lines, print labels, and preliminary uncontracted braille dots.
+8. Applies an SVG active-content safety gate and runs a separate structural tactile-SVG validator.
 9. Exports the generated SVG and a companion transcription-review worksheet.
 
 ## Quick start
@@ -42,6 +42,14 @@ uv run tactile-diagram-generator
 ~~~
 
 The console command is declared in the project metadata. The first uv run synchronizes the project environment and invokes the installed entry point. The NiceGUI server starts at http://127.0.0.1:7572 unless HOST/PORT are changed in .env.
+
+To enable the optional SlimSAM route, install its separate inference dependencies as well:
+
+~~~bash
+uv sync --extra vision --extra slimsam
+~~~
+
+The model checkpoint is fetched from Hugging Face and cached locally on the first **Run SlimSAM Conversion** button press, not during installation, startup, upload, or the default LLM workflow. The conversion runs locally after the checkpoint is available. The SVG's braille is a preliminary uncontracted English character mapping (letters, digits, and limited punctuation), not a complete UEB translator; verify and correct it with a qualified braille transcriber before production.
 
 The entry point applies a narrow compatibility shim before importing NiceGUI because the vbuild dependency still references pkgutil.find_loader, removed in Python 3.14. Running uv run app/main.py bypasses this entry point and is not the supported launch command.
 
@@ -95,7 +103,7 @@ The documentation site is configured for both MkDocs and Zensical. Install docs 
 - Hosted providers receive the original raster image and the local edge-analysis preview. Review the provider's data-retention and privacy terms before uploading sensitive material. SVG input is sent as SVG text.
 - The SVG safety gate rejects selected active elements, event handlers, executable URLs, and external resource references. It is not a complete sanitizer.
 - Structural validation is approximate and does not establish tactile legibility or standards compliance.
-- The companion worksheet is a draft. It deliberately does not generate UEB, Braille ASCII, or expanded transcription.
+- The companion worksheet is a draft. The default LLM workflow does not generate braille. The optional SlimSAM route emits preliminary uncontracted English braille dots from a limited character map; it does not implement the complete UEB rules or guarantee correct transcription, placement, or tactile readability.
 - The OCR benchmark measures case-insensitive word-set overlap; it does not measure text order, duplicate occurrences, or bounding-box localization. No real-world accuracy claim is made without a representative labelled corpus.
 - The application has no built-in authentication or multi-user persistent project store. Keep the service bound to localhost unless you add appropriate access controls and TLS.
 
