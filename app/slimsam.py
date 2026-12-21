@@ -292,20 +292,19 @@ def _braille_cells(text: str) -> list[tuple[int, ...] | None]:
     return cells
 
 
-def _braille_svg(text: str, x_mm: float, y_mm: float, label_id: int) -> str:
+def _braille_svg(text: str, x_mm: float, y_mm: float, label_id: int, dot_pitch_mm: float = 2.5, dot_radius_mm: float = 0.72) -> str:
     cells = _braille_cells(text)
     parts = [f'<g id="braille-label-{label_id}" aria-label="Uncontracted Grade 1 braille for {html.escape(text, quote=True)}">']
     cursor = x_mm
-    dot_radius = 0.72
     for cell in cells:
         if cell is None:
             cursor += 3.2
             continue
         for dot in cell:
             col, row = _DOT_POSITIONS[dot]
-            cx = cursor + col * 2.5
-            cy = y_mm + row * 2.5
-            parts.append(f'<circle cx="{cx:.3f}" cy="{cy:.3f}" r="{dot_radius:.2f}"/>')
+            cx = cursor + col * dot_pitch_mm
+            cy = y_mm + row * dot_pitch_mm
+            parts.append(f'<circle cx="{cx:.3f}" cy="{cy:.3f}" r="{dot_radius_mm:.2f}"/>')
         cursor += 6.0
     parts.append("</g>")
     return "".join(parts)
@@ -355,6 +354,8 @@ def _svg_from_masks(
     device_description = str(output_config.get("device_description", "Generic swell-paper workflow."))
     index_braille_size = output_config.get("index_braille_size_mm")
     viewplus_braille_standard = output_config.get("viewplus_braille_standard")
+    braille_dot_pitch = float(output_config.get("braille_dot_pitch_mm", 2.5))
+    braille_dot_radius = float(output_config.get("braille_dot_radius_mm", 0.72))
     scale = min(
         (page_width - 2 * page_margin_x) / image.width,
         (page_height - 2 * page_margin_y) / image.height,
@@ -417,7 +418,7 @@ def _svg_from_masks(
             continue
         x_mm = float(label["x"]) * scale
         y_mm = float(label["y"] + label["height"] + 18) * scale
-        parts.append(_braille_svg(label["text"], x_mm, y_mm, index))
+        parts.append(_braille_svg(label["text"], x_mm, y_mm, index, braille_dot_pitch, braille_dot_radius))
     parts.extend(["</g>", "</svg>"])
     return "".join(parts)
 
