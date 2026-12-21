@@ -10,6 +10,7 @@ from nicegui import ui
 
 from app.config import settings
 from app.llm import generate_svg
+from app.preprocess import analyze_figure
 from app.validator import validate_tactile_svg
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -37,7 +38,10 @@ def data_uri(path: Path) -> str:
 def studio() -> None:
     """Build a fresh workspace and component tree for each browser client."""
     work_dir = Path(tempfile.mkdtemp(prefix="tactile-studio-"))
-    state = {"original": None, "name": None, "svg": None, "iteration": 0, "busy": False}
+    state = {
+        "original": None, "name": None, "svg": None, "iteration": 0, "busy": False,
+        "analysis_report": {}, "analysis_preview": None,
+    }
 
     async def log(message: str) -> None:
         progress.text = (progress.text or "") + ("" if not progress.text else "\n") + str(message)
@@ -49,6 +53,27 @@ def studio() -> None:
         with original_frame:
             ui.label(state["name"]).classes("text-subtitle1")
             ui.image(data_uri(path)).classes("preview")
+
+    def show_analysis() -> None:
+        analysis_frame.clear()
+        report = state["analysis_report"]
+        with analysis_frame:
+            ui.label("Local figure analysis").classes("text-subtitle1").props(
+                'role="heading" aria-level="3"'
+            )
+            if state["analysis_preview"] is not None:
+                ui.image(data_uri(state["analysis_preview"])).props(
+                    'alt="Locally generated edge-analysis preview; inspect the original image for meaning."'
+                ).classes("preview").style("height:240px")
+            cv_status = report.get("computer_vision", {}).get("status", "not run")
+            ocr_status = report.get("ocr", {}).get("status", "not run")
+            labels = report.get("ocr", {}).get("labels", [])
+            ui.label(
+                f"Computer vision: {cv_status} · OCR: {ocr_status} · "
+                f"Candidate labels: {len(labels)}"
+            ).props('role="status" aria-live="polite"')
+            with ui.expansion("Review detailed analysis findings", value=False).classes("w-full"):
+                ui.code(json.dumps(report, ensure_ascii=False, indent=2), language="json").classes("w-full")
 
     def show_svg(svg: str) -> None:
         output_frame.clear()
@@ -75,6 +100,7 @@ def studio() -> None:
         try:
             await log("Loading extracted JSON standards guidance…")
             guidance = GUIDANCE.read_text(encoding="utf-8")
+            await log("STAGE: Preparing original source and local figure-analysis context…")
             svg = await generate_svg(
                 guidance=guidance,
                 original_path=state["original"],
@@ -82,7 +108,11 @@ def studio() -> None:
                 previous_svg=state["svg"] if refinement else None,
                 instructions=instructions,
                 progress=log,
+                analysis_report=state["analysis_report"],
+                analysis_preview_path=state["analysis_preview"],
+                on_prompt=lambda value: set_prompt_preview(value),
             )
+            await log("STAGE: Running structural SVG validation…")
             report = validate_tactile_svg(
                 svg,
                 svg_name=f"iteration-{state['iteration'] + 1}.svg",
@@ -102,7 +132,8 @@ def studio() -> None:
                 ui.label(f"{report.error_count} errors · {report.warning_count} warnings")
                 ui.code(json.dumps(report.to_dict(), indent=2), language="json").classes("w-full")
             download_button.enable()
-            await log("Generation complete. Structural checks are not BANA certification.")
+            await log("STAGE: SVG validation complete.")
+            await log("COMPLETE: Generation finished. Structural checks are not BANA certification.")
         except Exception as exc:
             await log(f"ERROR: {type(exc).__name__}: {exc}")
             ui.notify(f"Generation failed: {exc}", type="negative")
@@ -133,12 +164,38 @@ def studio() -> None:
                 return
         path = work_dir / ("original" + suffix)
         path.write_bytes(raw)
-        state.update(original=path, name=event.file.name, svg=None, iteration=0)
+        state.update(
+            original=path, name=event.file.name, svg=None, iteration=0,
+            analysis_report={}, analysis_preview=None,
+        )
         show_original(path)
         output_frame.clear()
         validation.clear()
         download_button.disable()
-        await log(f"Loaded {event.file.name} ({len(raw):,} bytes). Original retained for all iterations.")
+        await log(f"STAGE: Source loaded ({len(raw):,} bytes); original retained unchanged.")
+        await log("STAGE: Running local figure preprocessing…")
+        try:
+            result = await asyncio.to_thread(analyze_figure, path, work_dir / "analysis")
+            state["analysis_report"] = result["report"]
+            state["analysis_preview"] = result["preview_path"]
+            show_analysis()
+            await log(
+                "STAGE: Local analysis "
+                + ("completed." if result["status"] == "complete" else "skipped for vector SVG input.")
+            )
+        except Exception as exc:
+            state["analysis_report"] = {
+                "status": "unavailable",
+                "message": f"Local preprocessing could not complete: {type(exc).__name__}: {exc}",
+                "limitations": ["Generation can continue using the unchanged original source."],
+            }
+            state["analysis_preview"] = None
+            show_analysis()
+            await log(f"WARNING: Local preprocessing unavailable ({type(exc).__name__}); original remains usable.")
+
+    def set_prompt_preview(value: str) -> None:
+        prompt_preview.value = value
+        prompt_preview.update()
 
     settings.validate()
     with ui.header().classes("items-center justify-between"):
@@ -148,11 +205,41 @@ def studio() -> None:
         ui.label("Create, inspect, refine, and export tactile graphics").classes("text-subtitle1")
         with ui.row().classes("w-full items-start gap-4 no-wrap"):
             with ui.card().classes("w-1/2"):
-                ui.label("Original image").classes("text-h6")
+                ui.label("Original image").classes("text-h6").props('role="heading" aria-level="2"')
                 original_frame = ui.column().classes("w-full")
-                ui.upload(on_upload=on_upload, auto_upload=True, max_file_size=MAX_UPLOAD_BYTES).props(
-                    "accept=.jpg,.jpeg,.bmp,.png,.svg"
+                uploader = ui.upload(
+                    on_upload=on_upload, auto_upload=True, max_file_size=MAX_UPLOAD_BYTES
+                ).props(
+                    'accept=".jpg,.jpeg,.bmp,.png,.svg" aria-label="Upload original image file"'
                 ).classes("w-full")
+                ui.add_body_html(f"""
+                    <script>
+                    (() => {{
+                      const rootId = "{uploader.id}";
+                      const applyNames = () => {{
+                        const root = document.getElementById(rootId);
+                        if (!root) return false;
+                        const input = root.querySelector('input[type="file"]');
+                        if (input) {{
+                          input.setAttribute("aria-label", "Choose original image file");
+                          input.setAttribute("title", "Choose original image file");
+                        }}
+                        root.querySelectorAll(".q-uploader__header .q-btn").forEach((button) => {{
+                          button.setAttribute("aria-label", "Choose original image file");
+                          button.setAttribute("title", "Choose original image file");
+                        }});
+                        return Boolean(input);
+                      }};
+                      if (!applyNames()) {{
+                        const observer = new MutationObserver(() => {{
+                          if (applyNames()) observer.disconnect();
+                        }});
+                        observer.observe(document.body, {{childList: true, subtree: true}});
+                      }}
+                    }})();
+                    </script>
+                """)
+                analysis_frame = ui.column().classes("w-full")
                 initial = ui.textarea(
                     label="Initial instructions",
                     placeholder="Describe tactile simplification, audience, page size, or content priorities…",
@@ -161,7 +248,7 @@ def studio() -> None:
                     "Generate new SVG", on_click=lambda: generate(initial.value)
                 ).props("color=primary")
             with ui.card().classes("w-1/2"):
-                ui.label("Generated result").classes("text-h6")
+                ui.label("Generated result").classes("text-h6").props('role="heading" aria-level="2"')
                 output_frame = ui.column().classes("w-full")
                 ui.label("No generated result yet.").classes("text-grey")
                 feedback = ui.textarea(
@@ -178,7 +265,7 @@ def studio() -> None:
                 download_button.disable()
                 validation = ui.column().classes("w-full")
         with ui.card().classes("w-full"):
-            ui.label("LLM processing and feedback").classes("text-h6")
+            ui.label("LLM processing and feedback").classes("text-h6").props('role="heading" aria-level="2"')
             progress = ui.label("Waiting for a generation request…").classes("progress w-full")
             ui.label(
                 "Hosted providers receive uploaded source images. Model hidden reasoning is not exposed."
