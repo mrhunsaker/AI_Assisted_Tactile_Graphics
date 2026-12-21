@@ -34,7 +34,7 @@ def analyze_figure(source_path: Path, output_dir: Path) -> dict[str, Any]:
                 f"Image dimensions ({opened.width:,} × {opened.height:,}) exceed the "
                 f"{MAX_ANALYSIS_PIXELS:,}-pixel local-analysis safety limit."
             )
-        image = ImageOps.exif_transpose(opened)
+        image = ImageOps.exif_transpose(opened).copy()
         original_size = image.size
         image.thumbnail((MAX_ANALYSIS_SIDE, MAX_ANALYSIS_SIDE), Image.Resampling.LANCZOS)
         if image.mode in ("RGBA", "LA") or "transparency" in image.info:
@@ -51,7 +51,8 @@ def analyze_figure(source_path: Path, output_dir: Path) -> dict[str, Any]:
     gray = ImageOps.grayscale(normalized)
     edge_image = gray.filter(ImageFilter.FIND_EDGES)
     stats = ImageStat.Stat(gray)
-    edge_pixels = sum(1 for value in edge_image.getdata() if value >= 48)
+    edge_histogram = edge_image.histogram()
+    edge_pixels = sum(edge_histogram[48:])
     pixel_count = gray.width * gray.height
 
     report: dict[str, Any] = {
