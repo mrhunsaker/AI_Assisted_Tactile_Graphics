@@ -46,6 +46,9 @@ def test_uploader_has_programmatic_name_and_validation_report_region():
     assert 'aria-label="Upload original image file"' in source
     assert 'const rootId = "c{uploader.id}";' in source
     assert 'input.setAttribute("aria-label", "Choose original image file")' in source
-    assert "return Boolean(input && triggers.length)" in source
+    assert 'ui.button("Choose image file", color="primary")' in source
+    assert 'input.closest(".q-btn")' in source
+    assert 'trigger.remove()' in source
+    assert "return Boolean(input && triggers.length)" not in source
     assert "text_color=" not in source
     assert 'role="region" aria-label="SVG structural validation report"' in source
