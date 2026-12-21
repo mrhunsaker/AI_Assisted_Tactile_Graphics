@@ -198,9 +198,12 @@ def studio() -> None:
             show_analysis()
             await log(f"WARNING: Local preprocessing unavailable ({type(exc).__name__}); original remains usable.")
 
+    prompt_preview = None
+
     def set_prompt_preview(value: str) -> None:
-        prompt_preview.value = value
-        prompt_preview.update()
+        if prompt_preview is not None:
+            prompt_preview.value = value
+            prompt_preview.update()
 
     settings.validate()
     with ui.header().classes("items-center justify-between"):

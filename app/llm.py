@@ -1,7 +1,7 @@
 """Provider-neutral streaming image-to-SVG generation via LiteLLM."""
 import base64
-import mimetypes
 import json
+import mimetypes
 from io import BytesIO
 from pathlib import Path
 
