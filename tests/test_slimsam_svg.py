@@ -9,7 +9,7 @@ def test_uncontracted_braille_cells_handle_capitals_and_digits():
 
 
 def test_empty_mask_produces_no_svg_path():
-    pytest.importorskip("cv2")
+    cv2 = pytest.importorskip("cv2")
     np = pytest.importorskip("numpy")
     assert _mask_path(np.zeros((24, 24), dtype=np.uint8), cv2, 1.0, 1.0) == ""
 
