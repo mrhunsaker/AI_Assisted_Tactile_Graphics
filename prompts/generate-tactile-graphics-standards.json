@@ -1,0 +1,22 @@
+{
+  "skill_metadata":{"id":"generate-tactile-graphics-standards","version":"1.0.0","description":"Tactile graphics guidance adapted from the repository's BANA 2022 / NLS Specification 800 skill specification."},
+  "provenance":"Adapted from Tactile Graphics SVG Skill JSON.md. Confirm all requirements against current authoritative BANA publications and local production equipment.",
+  "core_directives":[
+    "Design for sequential tactile exploration rather than literal visual copying; simplify decoration while preserving spatial and factual relationships.",
+    "Do not put ordinary print text in the graphic. Use Unicode Braille Patterns U+2800–U+283F for visible UEB labels and supply a companion key/embossing document.",
+    "Use short keyed abbreviations and define every abbreviation in a companion document.",
+    "Use named, unlocked Inkscape layers with Inkscape and Sodipodi namespaces.",
+    "Maintain clearances between labels, symbols, arrowheads, lines and textures; split crowded designs into panels.",
+    "Do not invent production-specific stroke weights or texture tiles; require local test embossing."
+  ],
+  "svg_requirements":{
+    "units":"mm","physical_width_and_height":true,"matching_viewBox":true,
+    "namespaces":{"xmlns":"http://www.w3.org/2000/svg","xmlns:inkscape":"http://www.inkscape.org/namespaces/inkscape","xmlns:sodipodi":"http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"},
+    "layers_bottom_to_top":["01_Page_Guides_NonPrinting","02_Area_Textures","03_Primary_Lines_And_Axes","04_Lead_Lines","05_Point_Symbols","06_Key_Legend_Samples","07_UEB_Braille_Labels"],
+    "forbid_locked_layers":true,"forbid_embedded_raster_images":true,"forbid_text_on_path":true,"forbid_rotated_or_skewed_braille":true
+  },
+  "page_profiles":{"braille_standard_11_5x11_in":{"width_mm":292.1,"height_mm":279.4,"max_cells_per_line":40,"max_lines":25},"us_letter_8_5x11_in":{"width_mm":215.9,"height_mm":279.4,"max_cells_per_line":30,"max_lines":25}},
+  "nls_spec_800_nominal_mm":{"dot_height":0.483,"dot_base_diameter":1.448,"intra_cell_dot_spacing":2.337,"cell_to_cell_spacing":6.223,"line_to_line_spacing":10.16},
+  "geometry":{"minimum_clearance_mm":3.175,"minimum_primary_line_length_mm":12.7,"minimum_lead_line_length_mm":19.05,"minimum_point_symbol_diameter_mm":6.35,"minimum_texture_area_mm2":161.29,"maximum_distinct_line_styles":5,"maximum_distinct_point_symbols":5,"maximum_distinct_area_textures":5},
+  "validation_rules":["VR-01","VR-02","VR-03","VR-04","VR-05","VR-06","VR-07","VR-08"]
+}
