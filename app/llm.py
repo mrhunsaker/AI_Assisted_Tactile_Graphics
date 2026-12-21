@@ -1,10 +1,12 @@
 """Provider-neutral streaming image-to-SVG generation via LiteLLM."""
 import base64
 import mimetypes
+from io import BytesIO
 from pathlib import Path
 
-from app.config import settings
 from litellm import acompletion
+
+from app.config import settings
 
 def model_name():
     m=settings.model.strip()

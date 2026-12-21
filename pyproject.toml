@@ -12,6 +12,7 @@ dependencies = [
   "litellm>=1.60",
   "python-dotenv>=1.0",
   "defusedxml>=0.7",
+  "Pillow>=10",
 ]
 
 [project.optional-dependencies]

@@ -37,7 +37,7 @@ def data_uri(path: Path) -> str:
 def studio() -> None:
     """Build a fresh workspace and component tree for each browser client."""
     work_dir = Path(tempfile.mkdtemp(prefix="tactile-studio-"))
-    state = {"original": None, "name": None, "svg": None, "iteration": 0}
+    state = {"original": None, "name": None, "svg": None, "iteration": 0, "busy": False}
 
     async def log(message: str) -> None:
         progress.text = (progress.text or "") + ("" if not progress.text else "\n") + str(message)
@@ -64,6 +64,10 @@ def studio() -> None:
         if state["original"] is None:
             ui.notify("Upload an image first.", type="warning")
             return
+        if refinement and state["svg"] is None:
+            ui.notify("Generate an SVG before requesting a refinement.", type="warning")
+            return
+        state["busy"] = True
         generate_button.disable()
         refine_button.disable()
         progress.text = ""
@@ -103,10 +107,14 @@ def studio() -> None:
             await log(f"ERROR: {type(exc).__name__}: {exc}")
             ui.notify(f"Generation failed: {exc}", type="negative")
         finally:
+            state["busy"] = False
             generate_button.enable()
             refine_button.enable()
 
     async def on_upload(event) -> None:
+        if state["busy"]:
+            ui.notify("Wait for the current generation to finish before replacing the source.", type="warning")
+            return
         suffix = Path(event.file.name).suffix.lower()
         if suffix not in ALLOWED_SUFFIXES:
             ui.notify("Supported formats: JPG, BMP, PNG, and SVG.", type="negative")
