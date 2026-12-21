@@ -162,39 +162,16 @@ def analyze_figure(source_path: Path, output_dir: Path) -> dict[str, Any]:
             "Install the optional vision extra to enable OpenCV line and contour analysis."
         )
 
-    # Optional OCR stage. Tesseract itself is a separate system executable.
-    try:
-        import pytesseract
-        from pytesseract import Output
-
-        data = pytesseract.image_to_data(gray, output_type=Output.DICT, config="--psm 11")
-        labels = group_ocr_words(data)
-        report["ocr"] = {
-            "status": "available",
-            "engine": "tesseract",
-            "labels": labels,
-            "truncated": len(labels) >= 100,
-            "grouping": "Tesseract block/paragraph/line groups; word boxes merged into text-line labels",
-        }
-    except ImportError:
-        report["ocr"] = {
-            "status": "not_installed",
-            "labels": [],
-            "message": "Install the optional vision extra and the Tesseract executable to enable OCR.",
-        }
-    except Exception as exc:
-        report["ocr"] = {
-            "status": "unavailable",
-            "labels": [],
-            "message": f"OCR could not run: {type(exc).__name__}",
-        }
+    # OCR is deliberately deferred. The default path must never invoke Tesseract.
+    report["ocr"] = {
+        "status": "deferred_by_policy",
+        "labels": [],
+        "message": "OCR was not attempted. Use the explicit last-resort OCR action only if visual and geometric analysis are insufficient.",
+    }
 
     # The preview is deliberately an analysis aid, not a replacement for the source.
     preview_image = edge_image.convert("RGB")
     draw = ImageDraw.Draw(preview_image)
-    for label in report["ocr"]["labels"]:
-        x, y = label["x"], label["y"]
-        draw.rectangle((x, y, x + label["width"], y + label["height"]), outline="#d20f39", width=2)
     preview_image.save(preview_path, format="PNG", optimize=True)
     report_path = output_dir / "figure-analysis.json"
     report_path.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -206,3 +183,41 @@ def analyze_figure(source_path: Path, output_dir: Path) -> dict[str, Any]:
         "report_path": report_path,
         "report": report,
     }
+
+
+def run_ocr_fallback(normalized_path: Path, preview_path: Path) -> dict[str, Any]:
+    """Run Tesseract only after an explicit last-resort user request."""
+    try:
+        import pytesseract
+        from pytesseract import Output
+    except ImportError:
+        return {
+            "status": "not_installed", "labels": [],
+            "message": "The Python Tesseract wrapper is not installed. OCR fallback was not run.",
+        }
+    try:
+        with Image.open(normalized_path) as image:
+            data = pytesseract.image_to_data(
+                image.convert("L"), output_type=Output.DICT, config="--psm 11"
+            )
+        labels = group_ocr_words(data)
+        result = {
+            "status": "complete", "engine": "tesseract", "labels": labels,
+            "truncated": len(labels) >= 100,
+            "grouping": "Tesseract block/paragraph/line groups; word boxes merged into text-line labels",
+            "message": "Last-resort OCR completed. Verify every candidate against the original.",
+        }
+        if preview_path.is_file():
+            with Image.open(preview_path) as opened:
+                preview = opened.convert("RGB")
+            draw = ImageDraw.Draw(preview)
+            for label in labels:
+                x, y = label["x"], label["y"]
+                draw.rectangle((x, y, x + label["width"], y + label["height"]), outline="#d20f39", width=2)
+            preview.save(preview_path, format="PNG", optimize=True)
+        return result
+    except Exception as exc:
+        return {
+            "status": "unavailable", "labels": [],
+            "message": f"OCR fallback failed: {type(exc).__name__}",
+        }

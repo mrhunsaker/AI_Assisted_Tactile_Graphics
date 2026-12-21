@@ -17,7 +17,7 @@ def test_raster_preprocessing_is_local_and_preserves_original(tmp_path: Path):
     assert result["normalized_path"].is_file()
     assert result["preview_path"].is_file()
     assert result["report_path"].is_file()
-    assert result["report"]["analysis_dimensions"] == {"width": 80, "height": 40}
+    assert result["report"]["analysis_dimensions"] == {"width": 80, "height": 40}\n    assert result["report"]["ocr"]["status"] == "deferred_by_policy"
     assert source.read_bytes() == before
 
 
@@ -63,3 +63,32 @@ def test_ocr_words_are_grouped_into_readable_lines():
     assert labels[0]["text"] == "Left ventricle"
     assert labels[0]["x"] == 30
     assert labels[0]["width"] == 115
+
+
+def test_ocr_fallback_is_a_separate_explicit_operation(tmp_path: Path, monkeypatch):
+    import sys
+    from app.preprocess import run_ocr_fallback
+
+    source = tmp_path / "source.png"
+    preview = tmp_path / "preview.png"
+    Image.new("RGB", (80, 40), "white").save(source)
+    Image.new("RGB", (80, 40), "black").save(preview)
+
+    class FakeOutput:
+        DICT = "dict"
+
+    class FakeTesseract:
+        Output = FakeOutput
+
+        @staticmethod
+        def image_to_data(*args, **kwargs):
+            return {
+                "text": ["Anatomy"], "conf": ["92"], "left": [5], "top": [6],
+                "width": [30], "height": [8], "block_num": [1],
+                "par_num": [1], "line_num": [1],
+            }
+
+    monkeypatch.setitem(sys.modules, "pytesseract", FakeTesseract)
+    result = run_ocr_fallback(source, preview)
+    assert result["status"] == "complete"
+    assert result["labels"][0]["text"] == "Anatomy"
