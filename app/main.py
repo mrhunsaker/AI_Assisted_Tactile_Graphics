@@ -95,6 +95,15 @@ def studio() -> None:
                             value=item.get("text", ""),
                             on_change=lambda event, i=index: state["reviewed_labels"][i].update(text=event.value),
                         ).classes("grow")
+                    with ui.expansion("Adjust source-image bounding box", value=False).classes("w-full"):
+                        with ui.row().classes("w-full"):
+                            for coordinate in ("x", "y", "width", "height"):
+                                ui.number(
+                                    label=coordinate,
+                                    value=item.get(coordinate, 0),
+                                    min=0,
+                                    on_change=lambda event, i=index, key=coordinate: state["reviewed_labels"][i].update({key: max(0, round(event.value or 0))}),
+                                ).classes("w-1/5")
             with ui.expansion("Review detailed analysis findings", value=False).classes("w-full"):
                 ui.code(json.dumps(report, ensure_ascii=False, indent=2), language="json").classes("w-full")
 

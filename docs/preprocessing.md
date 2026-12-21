@@ -36,3 +36,16 @@ OCR candidates are presented for human correction and inclusion/exclusion before
 ## SVG active-content policy
 
 The app parses SVG with defusedxml and rejects active elements (script, foreignObject, embedded browsing/media elements), event-handler attributes, executable URLs, and external resource references before accepting uploads or generated output. This is a conservative safety gate, not a full SVG sanitizer or guarantee against every renderer-specific issue.
+
+## Reproducible OCR benchmark
+
+Create a JSON manifest alongside a set of representative raster images:
+
+```json
+[
+  {"image": "sample-01.png", "expected_text": ["North Ridge", "12 km"]},
+  {"image": "sample-02.jpg", "expected_text": ["River", "West"]}
+]
+```
+
+Run `python -m app.ocr_benchmark --manifest path/to/manifest.json` after installing the vision extra. The report includes per-image and aggregate case-insensitive word-set precision, recall, and F1. This is a lightweight text-recognition benchmark, not a localization metric; a representative labelled corpus and human verification are necessary before interpreting model quality.
