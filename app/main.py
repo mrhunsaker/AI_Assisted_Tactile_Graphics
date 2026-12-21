@@ -154,6 +154,7 @@ def studio() -> None:
         try:
             await log("Loading extracted JSON standards guidance…")
             guidance = GUIDANCE.read_text(encoding="utf-8")
+            output_config = current_output_config()
             await log("STAGE: Preparing original source and local figure-analysis context…")
             svg = await generate_svg(
                 guidance=guidance,
@@ -175,10 +176,10 @@ def studio() -> None:
                     },
                 },
                 analysis_preview_path=state["analysis_preview"],
-                output_config=current_output_config(),
+                output_config=output_config,
                 on_prompt=lambda value: set_prompt_preview(value),
             )
-            svg = apply_output_calibration(svg, current_output_config())
+            svg = apply_output_calibration(svg, output_config)
             await log("STAGE: Applied user physical calibration; running structural SVG validation…")
             validate_svg_safety(svg)
             report = validate_tactile_svg(
@@ -246,6 +247,7 @@ def studio() -> None:
         progress.update()
         try:
             await log("STAGE: Explicit SlimSAM conversion requested; loading the optional model now…")
+            output_config = current_output_config()
             reviewed = [
                 {key: value for key, value in label.items() if key != "accepted"}
                 for label in state["reviewed_labels"]
@@ -256,9 +258,9 @@ def studio() -> None:
                 state["analysis_image"],
                 state["analysis_report"],
                 reviewed,
-                current_output_config(),
+                output_config,
             )
-            svg = apply_output_calibration(svg, current_output_config())
+            svg = apply_output_calibration(svg, output_config)
             await log("STAGE: SlimSAM masks converted; user physical calibration applied.")
             validate_svg_safety(svg)
             guidance = json.loads(GUIDANCE.read_text(encoding="utf-8"))
