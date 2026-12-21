@@ -22,6 +22,7 @@ test("skip link is the first tab stop and moves focus to main", async ({ page })
 
 test("workspace controls expose accessible names", async ({ page }) => {
   await page.goto("/");
+  await expect(page.getByRole("group", { name: "Upload original image file" })).toBeVisible();
   await expect(page.locator(".q-uploader__header")).toBeHidden();
   await expect(page.getByRole("button", { name: "Choose image file" })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Initial instructions" })).toBeVisible();
