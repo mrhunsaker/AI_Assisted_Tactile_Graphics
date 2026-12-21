@@ -33,7 +33,7 @@ python -m app.main
 ```
 Open http://127.0.0.1:8080.
 
-For docs: `pip install -e '.[docs]'`, then `zensical serve`.
+For documentation: `pip install -e '.[docs]'`; preview the MkDocs site with `mkdocs serve` or the Zensical site with `zensical serve`. GitHub Actions builds both configurations and deploys the Zensical site to GitHub Pages from `main`.
 
 ## Human review and BANA checklist
 Automated validators cover technical XML/SVG rules only. They do not determine BANA compliance or replace the human-generated compliance checklist that will be supplied separately. That checklist is intentionally not fabricated or represented as already implemented. Human review and physical test embossing remain required.
