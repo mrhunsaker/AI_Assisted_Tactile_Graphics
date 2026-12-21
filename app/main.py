@@ -158,13 +158,13 @@ def studio() -> None:
 
     async def generate(instructions: str, refinement: bool = False) -> None:
         if state["busy"] or state["preprocessing"]:
-            ui.notify("Wait for the current processing step to finish.", type="warning")
+            announce("Wait for the current processing step to finish.")
             return
         if state["original"] is None:
-            ui.notify("Upload an image first.", type="warning")
+            report_error("Upload an image first.")
             return
         if refinement and state["svg"] is None:
-            ui.notify("Generate an SVG before requesting a refinement.", type="warning")
+            report_error("Generate an SVG before requesting a refinement.")
             return
         state["busy"] = True
         output_frame.props('aria-busy="true"')
@@ -264,10 +264,10 @@ def studio() -> None:
     async def generate_slimsam() -> None:
         """Run the optional local segmentation route only after explicit button activation."""
         if state["busy"] or state["preprocessing"]:
-            ui.notify("Wait for the current processing step to finish.", type="warning")
+            announce("Wait for the current processing step to finish.")
             return
         if state["analysis_image"] is None:
-            ui.notify("SlimSAM requires a raster source and completed local preprocessing.", type="warning")
+            report_error("SlimSAM requires a raster source and completed local preprocessing.")
             return
         state["busy"] = True
         output_frame.props('aria-busy="true"')
@@ -344,15 +344,15 @@ def studio() -> None:
 
     async def on_upload(event) -> None:
         if state["busy"] or state["preprocessing"]:
-            ui.notify("Wait for the current processing step to finish before replacing the source.", type="warning")
+            announce("Wait for the current processing step to finish before replacing the source.")
             return
         suffix = Path(event.file.name).suffix.lower()
         if suffix not in ALLOWED_SUFFIXES:
-            ui.notify("Supported formats: JPG, BMP, PNG, and SVG.", type="negative")
+            report_error("Supported formats: JPG, BMP, PNG, and SVG.")
             return
         raw = await event.file.read()
         if len(raw) > MAX_UPLOAD_BYTES:
-            ui.notify("The upload exceeds the 20 MB limit.", type="negative")
+            report_error("The upload exceeds the 20 MB limit.")
             return
         if suffix == ".svg":
             try:
@@ -361,11 +361,11 @@ def studio() -> None:
                 ElementTree.fromstring(raw)
                 validate_svg_safety(raw.decode("utf-8"))
             except (ElementTree.ParseError, DefusedXmlException, ValueError) as exc:
-                ui.notify(f"Invalid or unsafe SVG upload: {exc}", type="negative")
+                report_error(f"Invalid or unsafe SVG upload: {exc}")
                 return
         upload_error = validate_upload(raw, suffix)
         if upload_error:
-            ui.notify(upload_error, type="negative")
+            report_error(upload_error)
             announce("Upload rejected. See the upload error notification.")
             return
         path = work_dir / ("original" + suffix)
@@ -413,6 +413,7 @@ def studio() -> None:
             state["reviewed_labels"] = []
             show_analysis()
             await log(f"WARNING: Local preprocessing unavailable ({type(exc).__name__}); original remains usable.")
+            announce("Upload accepted, but local preprocessing is unavailable. The original can still be used for generation.")
         finally:
             state["preprocessing"] = False
             generate_button.enable()
