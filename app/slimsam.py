@@ -373,11 +373,11 @@ def _svg_from_masks(
         (f'<svg xmlns="http://www.w3.org/2000/svg" width="{page_width}mm" '
          f'height="{page_height}mm" viewBox="0 0 {page_width} {page_height}">'),
         '<title>SlimSAM tactile diagram conversion draft</title>',
-        f'<desc>Output device: {html.escape(device_label)}. {html.escape(device_description)} '
-        f'Paper: {page_width} by {page_height} mm. Index braille font selection: '
-        f'{html.escape(str(index_braille_size))} mm where applicable. '
-        f'ViewPlus Braille standard: {html.escape(str(viewplus_braille_standard))}. '
-        'Point-prompted SlimSAM masks with independently editable print and preliminary uncontracted braille labels using a limited English character map. Verify UEB, placement, and tactile dimensions before production.</desc>',
+        (f'<desc>Output device: {html.escape(device_label)}. {html.escape(device_description)} '
+         f'Paper: {page_width} by {page_height} mm. Index braille font selection: '
+         f'{html.escape(str(index_braille_size))} mm where applicable. '
+         f'ViewPlus Braille standard: {html.escape(str(viewplus_braille_standard))}. '
+         'Point-prompted SlimSAM masks with independently editable print and preliminary uncontracted braille labels using a limited English character map. Verify UEB, placement, and tactile dimensions before production.</desc>'),
         f'<g id="diagram-parts" transform="translate({offset_x:.4f} {offset_y:.4f})">',
     ]
     for index, (label, mask) in enumerate(zip(labels, masks), start=1):
