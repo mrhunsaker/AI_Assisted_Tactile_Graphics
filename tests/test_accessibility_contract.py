@@ -6,7 +6,7 @@ APP = Path(__file__).resolve().parents[1] / "app" / "main.py"
 def test_workspace_has_skip_link_and_main_landmark():
     source = APP.read_text(encoding="utf-8")
     assert "Skip to main content" in source
-    assert 'ui.element("main")' in source
+    assert 'ui.element("section")' in source
     assert 'id="main-content" tabindex="-1"' in source
 
 
@@ -44,6 +44,7 @@ def test_responsive_workspace_can_wrap():
 def test_uploader_has_programmatic_name_and_validation_report_region():
     source = APP.read_text(encoding="utf-8")
     assert 'aria-label="Upload original image file"' in source
+    assert 'const rootId = "c{uploader.id}";' in source
     assert 'input.setAttribute("aria-label", "Choose original image file")' in source
     assert "return Boolean(input && triggers.length)" in source
     assert "text_color=" not in source
