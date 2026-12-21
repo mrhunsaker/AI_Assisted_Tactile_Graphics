@@ -11,8 +11,8 @@ from nicegui import ui
 
 from app.companion import build_companion_worksheet
 from app.config import settings
-from app.llm import generate_svg
 from app.lifecycle import operation_status_message
+from app.llm import generate_svg
 from app.output_profiles import apply_output_calibration, build_output_config
 from app.preprocess import analyze_figure
 from app.slimsam import generate_slimsam_svg
