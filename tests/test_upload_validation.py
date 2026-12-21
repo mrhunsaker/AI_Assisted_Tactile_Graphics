@@ -35,3 +35,11 @@ def test_malformed_svg_is_rejected():
 def test_svg_entity_expansion_is_rejected():
     unsafe = b'<!DOCTYPE svg [<!ENTITY x "boom">]><svg>&x;</svg>'
     assert "unsafe XML" in validate_upload(unsafe, ".svg")
+
+
+def test_decompression_bomb_is_rejected(monkeypatch):
+    def raise_bomb(_source):
+        raise Image.DecompressionBombError("pixel limit exceeded")
+
+    monkeypatch.setattr(Image, "open", raise_bomb)
+    assert "dimensions" in validate_upload(b"image bytes", ".png")
