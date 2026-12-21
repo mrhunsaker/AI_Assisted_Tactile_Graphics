@@ -3,7 +3,7 @@ from pathlib import Path
 import pytest
 from PIL import Image
 
-from app.preprocess import analyze_figure, _paddle_labels
+from app.preprocess import _paddle_labels, analyze_figure
 
 
 def test_raster_preprocessing_is_local_and_preserves_original(tmp_path: Path, monkeypatch):
@@ -75,7 +75,7 @@ def test_default_paddle_engine_matches_tactidiagram_model_pairing(monkeypatch):
     import sys
     from types import SimpleNamespace
 
-    import app.preprocess as preprocess
+    from app import preprocess
 
     captured = {}
 

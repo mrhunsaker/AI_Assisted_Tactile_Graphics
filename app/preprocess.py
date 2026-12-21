@@ -62,10 +62,10 @@ def _paddle_labels(boxes, texts, scores) -> list[dict[str, Any]]:
         if not text:
             continue
         points = [(float(point[0]), float(point[1])) for point in box]
-        left = max(0, int(round(min(point[0] for point in points))))
-        top = max(0, int(round(min(point[1] for point in points))))
-        right = int(round(max(point[0] for point in points)))
-        bottom = int(round(max(point[1] for point in points)))
+        left = max(0, round(min(point[0] for point in points)))
+        top = max(0, round(min(point[1] for point in points)))
+        right = round(max(point[0] for point in points))
+        bottom = round(max(point[1] for point in points))
         labels.append({
             "text": text[:240],
             "confidence": round(float(raw_score) * 100, 1),

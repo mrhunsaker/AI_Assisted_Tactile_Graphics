@@ -2,13 +2,36 @@
 import base64
 import json
 import mimetypes
+import os
 from io import BytesIO
 from pathlib import Path
 
 from litellm import acompletion
-from PIL import Image
+from PIL import Image, ImageOps
 
 from app.config import settings
+
+
+MAX_PROVIDER_IMAGE_SIDE = 2048
+MAX_PROVIDER_IMAGE_BYTES = 4_000_000
+
+
+def prepare_provider_image(original_path: Path) -> tuple[bytes, str]:
+    """Create a bounded JPEG derivative without modifying the original upload."""
+    with Image.open(original_path) as opened:
+        image = ImageOps.exif_transpose(opened).convert("RGB")
+        image.thumbnail((MAX_PROVIDER_IMAGE_SIDE, MAX_PROVIDER_IMAGE_SIDE), Image.Resampling.LANCZOS)
+        quality = 88
+        while True:
+            output = BytesIO()
+            image.save(output, format="JPEG", quality=quality, optimize=True)
+            payload = output.getvalue()
+            if len(payload) <= MAX_PROVIDER_IMAGE_BYTES or quality <= 55:
+                break
+            quality -= 8
+        if len(payload) > MAX_PROVIDER_IMAGE_BYTES:
+            raise ValueError("Provider-ready image exceeds the 4 MB limit after resizing.")
+        return payload, "image/jpeg"
 
 
 def model_name() -> str:
@@ -60,13 +83,9 @@ async def generate_svg(
     mime = mimetypes.guess_type(original_path.name)[0] or ""
 
     if mime.startswith("image/") and mime != "image/svg+xml":
-        image_bytes = original_path.read_bytes()
-        if original_path.suffix.lower() == ".bmp":
-            with Image.open(original_path) as image:
-                converted = BytesIO()
-                image.convert("RGB").save(converted, format="PNG")
-                image_bytes = converted.getvalue()
-            mime = "image/png"
+        if os.getenv("LLM_SUPPORTS_VISION", "true").strip().lower() not in {"1", "true", "yes"}:
+            raise RuntimeError("Configured model is marked text-only (LLM_SUPPORTS_VISION=false).")
+        image_bytes, mime = prepare_provider_image(original_path)
         encoded = base64.b64encode(image_bytes).decode("ascii")
         content.append({"type": "image_url", "image_url": {"url": f"data:{mime};base64,{encoded}"}})
     else:

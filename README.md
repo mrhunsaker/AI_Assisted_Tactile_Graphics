@@ -13,10 +13,13 @@ NiceGUI studio for creating and refining Inkscape-editable tactile-graphics SVGs
 ## Workflow
 - Upload JPG/JPEG, BMP, PNG, or SVG and preview the original.
 - Analyze raster figures locally: normalize orientation and transparency, detect edges, line segments and contours, and run TactiDiagram’s default PaddleOCR model pairing (PP-OCRv6 detector + English PP-OCRv5 recognizer) through RapidOCR/ONNX Runtime.
-- Generate a replacement SVG using the original source, advisory analysis report, optional edge preview, standalone JSON guidance, and custom instructions.
+- Review, edit, and exclude OCR candidates before generation. Only accepted, reviewed labels are sent as OCR context.
+- Generate a replacement SVG using a bounded provider-ready image derivative, advisory analysis report, optional edge preview, standalone JSON guidance, and custom instructions.
+- Reject uploaded and generated SVGs containing active elements, event handlers, executable URLs, or external resource references.
+- Download a companion transcription worksheet containing reviewed source labels and production checks. The worksheet is a draft, not an emboss-ready braille transcription.
 - Inspect the output and structural validator report side-by-side.
 - Iterate with the immutable original, previous generated SVG, and new feedback.
-- Download the selected SVG. The bottom panel reports processing stages, streams model output in readable batches, and exposes the exact assembled prompt.
+- Download the selected SVG and companion review worksheet. Original uploads remain unchanged; raster attachments are EXIF-corrected, resized to a 2,048-pixel maximum side, and compressed to a 4 MB JPEG ceiling before provider submission. Set LLM_SUPPORTS_VISION=false for a text-only model.
 
 Install the local computer-vision and PaddleOCR stack with `pip install -e '.[vision]'`. OCR model files are downloaded to the local RapidOCR cache on first use; no Tesseract installation is needed or used. See [the preprocessing guide](docs/preprocessing.md).
 
