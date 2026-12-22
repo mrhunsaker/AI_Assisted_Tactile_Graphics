@@ -51,8 +51,9 @@ def test_svg_has_physical_page_and_separate_editable_layers():
     assert 'id="part-1"' in svg
     assert 'xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"' in svg
     assert 'inkscape:label="07_UEB_Braille_Labels"' in svg
-    assert "⠉" in svg
-    assert "<text" in svg
+    assert '<circle id="braille-label-1-cell-' in svg
+    assert 'r="0.720"' in svg
+    assert "<text" not in svg
     assert "Cell wall</text>" not in svg
     from app.validator import validate_tactile_svg
     report = validate_tactile_svg(svg)
@@ -150,10 +151,38 @@ def test_generate_slimsam_svg_runs_full_conversion_pipeline_with_mocked_checkpoi
     assert 'id="part-1"' in svg
     assert 'id="leader-lines"' in svg
     assert 'id="braille-label-1"' in svg
-    assert "⠉" in svg
+    assert '<circle id="braille-label-1-cell-' in svg
+    assert "<text" not in svg
     from app.validator import validate_tactile_svg
     report = validate_tactile_svg(svg)
     assert not [issue for issue in report.issues if issue.severity == "error"]
     assert svg.count("M") >= 2
     from app.svg_safety import validate_svg_safety
     validate_svg_safety(svg)
+
+
+
+def test_braille_svg_uses_configured_physical_dot_geometry():
+    from app.slimsam import _braille_svg
+
+    svg = _braille_svg("a", 10.0, 20.0, 3, dot_pitch_mm=2.34, dot_radius_mm=0.72)
+    assert 'cx="10.720" cy="20.720" r="0.720"' in svg
+    assert 'id="braille-label-3-cell-0-dot-1"' in svg
+    assert svg.count("<circle ") == 1
+
+
+def test_braille_svg_advances_cells_and_preserves_blank_spaces():
+    from app.slimsam import _braille_svg
+
+    svg = _braille_svg("a b", 0.0, 0.0, 1, cell_pitch_mm=6.2)
+    assert 'cx="0.720"' in svg
+    assert 'cx="13.120"' in svg
+    assert 'cell-2-dot-1' in svg
+    assert svg.count("<circle ") == 2
+
+
+def test_braille_svg_rejects_inconsistent_physical_geometry():
+    from app.slimsam import _braille_svg
+
+    with pytest.raises(ValueError, match="physically consistent"):
+        _braille_svg("a", 0, 0, 1, dot_pitch_mm=2.5, dot_radius_mm=1.5, cell_pitch_mm=5.0)
