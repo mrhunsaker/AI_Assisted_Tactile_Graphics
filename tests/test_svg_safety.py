@@ -31,3 +31,10 @@ def test_external_css_url_is_rejected_even_with_local_reference():
     svg = '<svg xmlns="http://www.w3.org/2000/svg"><style>.a{fill:url(#local);filter:url(https://example.com/f.svg#f)}</style></svg>'
     with pytest.raises(ValueError, match="External CSS"):
         validate_svg_safety(svg)
+
+
+@pytest.mark.parametrize("tag", ["animate", "animateTransform", "animateMotion", "set"])
+def test_smil_animation_elements_are_rejected(tag):
+    svg = f'<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"><{tag} attributeName="href" to="https://example.com"/></rect></svg>'
+    with pytest.raises(ValueError, match="Active SVG"):
+        validate_svg_safety(svg)
