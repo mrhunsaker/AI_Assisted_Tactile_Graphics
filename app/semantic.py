@@ -27,8 +27,9 @@ def _load_model():
     if _MODEL is None or _PROCESSOR is None:
         with _MODEL_LOCK:
             if _MODEL is None or _PROCESSOR is None:
-                import torch
                 from unittest.mock import patch
+
+                import torch
                 from transformers import AutoModelForCausalLM, AutoProcessor
                 from transformers.dynamic_module_utils import get_imports
 
