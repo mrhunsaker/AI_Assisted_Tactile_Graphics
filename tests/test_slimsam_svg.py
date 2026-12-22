@@ -16,7 +16,7 @@ def test_empty_mask_produces_no_svg_path():
 
 def test_mask_to_path_preserves_outer_boundary_and_hole():
     cv2 = pytest.importorskip("cv2")
-    np = pytest.importorskip("numpy")
+    pytest.importorskip("numpy")
     mask = np.zeros((40, 40), dtype=np.uint8)
     mask[3:37, 3:37] = 1
     mask[12:28, 12:28] = 0
@@ -192,8 +192,9 @@ def test_braille_svg_rejects_inconsistent_physical_geometry():
 def test_structural_line_extraction_is_independent_and_excludes_ocr_and_leaders():
     cv2 = pytest.importorskip("cv2")
     np = pytest.importorskip("numpy")
-    from app.slimsam import _structural_line_mask
     from PIL import Image, ImageDraw
+
+    from app.slimsam import _structural_line_mask
 
     image = Image.new("RGB", (120, 100), "white")
     draw = ImageDraw.Draw(image)
