@@ -387,6 +387,17 @@ export function validateTactileSvg(
   }
 
   // VR-05: minimum label-to-obstacle clearance, including nested groups and transforms.
+  const clearancePageWidth = toMm(root['@_width'], defaultUnit);
+  const clearancePageHeight = toMm(root['@_height'], defaultUnit);
+  const clearanceViewBox = String(root['@_viewBox'] ?? '').trim();
+  const clearanceViewBoxValues = clearanceViewBox ? clearanceViewBox.split(/[\\s,]+/).map(Number) : null;
+  const clearanceScale = clearancePageWidth !== null && clearancePageHeight !== null
+    && clearanceViewBoxValues && clearanceViewBoxValues.length === 4
+    && clearanceViewBoxValues[2] > 0 && clearanceViewBoxValues[3] > 0
+    ? Math.min(clearancePageWidth / clearanceViewBoxValues[2], clearancePageHeight / clearanceViewBoxValues[3])
+    : 1;
+  const scaleClearanceBox = (box: [number, number, number, number]): [number, number, number, number] =>
+    [box[0] * clearanceScale, box[1] * clearanceScale, box[2] * clearanceScale, box[3] * clearanceScale];
   const labelEntries = labelLayer ? walkSvg(labelLayer, 'text') : [];
   const obstacles: Array<{ node: XmlNode; ancestors: XmlNode[]; box: [number, number, number, number] }> = [];
   for (const layerName of ['03_Primary_Lines_And_Axes', '04_Lead_Lines', '05_Point_Symbols']) {
@@ -397,15 +408,16 @@ export function validateTactileSvg(
         const box = simpleBounds(entry.node, tag, defaultUnit);
         if (!box) continue;
         const transformed = transformedBounds(box, [...entry.ancestors, entry.node], defaultUnit);
-        if (transformed) obstacles.push({ ...entry, box: transformed });
+        if (transformed) obstacles.push({ ...entry, box: scaleClearanceBox(transformed) });
       }
     }
   }
   for (const label of labelEntries) {
     const rawBox = simpleBounds(label.node, 'text', defaultUnit);
     if (!rawBox) continue;
-    const labelBox = transformedBounds(rawBox, [...label.ancestors, label.node], defaultUnit);
-    if (!labelBox) continue;
+    const rawLabelBox = transformedBounds(rawBox, [...label.ancestors, label.node], defaultUnit);
+    if (!rawLabelBox) continue;
+    const labelBox = scaleClearanceBox(rawLabelBox);
     for (const obstacle of obstacles) {
       const gap = boxGap(labelBox, obstacle.box);
       if (gap < 3.175) {
