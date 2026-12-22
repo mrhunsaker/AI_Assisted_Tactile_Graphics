@@ -405,7 +405,7 @@ def validate_tactile_svg(
     page_height_mm = to_mm(height_attr, default_unit)
     if page_width_mm is not None and page_height_mm is not None:
         viewbox_raw = root.get("viewBox") or root.get("viewbox")
-        vb = [float(v) for v in re.split(r"[\\s,]+", viewbox_raw.strip()) if v] if viewbox_raw else None
+        vb = [float(v) for v in re.split(r"[\s,]+", viewbox_raw.strip()) if v] if viewbox_raw else None
         if vb and (len(vb) != 4 or vb[2] <= 0 or vb[3] <= 0):
             issues.append(ValidationIssue("VR-09", "error", "SVG viewBox is malformed; physical page bounds cannot be verified."))
         elif vb:
