@@ -73,6 +73,8 @@ def test_manual_calibration_preserves_top_level_layer_structure():
     assert 'id="manual-output-calibration"' not in calibrated
     assert 'translate(1.5000 -0.5000) scale(0.980000 1.010000)' in calibrated
     assert calibrated.count('inkscape:groupmode="layer"') == 1
+    assert calibrated.index('transform="translate') < calibrated.index('<g id="layer-one"')
+    assert 'transform="translate' not in calibrated[calibrated.index('<g id="layer-one"'):]
     assert calibrated.endswith("</g></svg>")
 
 
@@ -119,7 +121,8 @@ def test_manual_calibration_does_not_create_non_layer_wrapper():
         build_output_config(calibration_scale_x_pct=99.0),
     )
     assert calibrated.count("<g ") == 1
-    assert 'transform="translate(0.0000 0.0000) scale(0.990000 1.000000) rotate(0)"' in calibrated
+    assert 'transform="translate(0.0000 0.0000) scale(0.990000 1.000000)"' in calibrated
+    assert 'transform="rotate(0)"' in calibrated
 
 
 def test_manual_calibration_uses_root_transform_when_svg_has_no_groups():
@@ -144,7 +147,9 @@ def test_manual_calibration_transforms_each_self_closing_top_level_layer():
         svg,
         build_output_config(calibration_scale_y_pct=101.0),
     )
-    assert calibrated.count('transform="translate(0.0000 0.0000) scale(1.000000 1.010000)"') == 3
+    assert calibrated.count('transform="translate(0.0000 0.0000) scale(1.000000 1.010000)"') == 1
+    assert calibrated.count('inkscape:groupmode="layer"') == 3
+    assert calibrated.count('<g ') == 3
 
 
 
@@ -160,3 +165,18 @@ def test_braille_cell_pitch_must_clear_dot_geometry():
             braille_dot_radius_mm=0.72,
             braille_cell_pitch_mm=3.9,
         )
+
+
+
+def test_calibration_applies_to_root_level_artwork_and_layers_once():
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" width="20mm" height="20mm">'
+        '<path id="direct-path" d="M0 0 L5 5"/>'
+        '<g id="layer" transform="translate(2 3)"><rect width="1" height="1"/></g>'
+        '<circle id="direct-circle" cx="8" cy="8" r="1"/>'
+        '</svg>'
+    )
+    calibrated = apply_output_calibration(svg, build_output_config(calibration_scale_x_pct=98.0))
+    assert calibrated.count('transform="translate(0.0000 0.0000) scale(0.980000 1.000000)"') == 1
+    assert 'id="direct-path"' in calibrated and 'id="direct-circle"' in calibrated
+    assert 'id="layer" transform="translate(2 3)"' in calibrated
