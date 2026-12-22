@@ -147,7 +147,7 @@ def build_output_config(
 
 
 def apply_output_calibration(svg: str, output_config: dict) -> str:
-    """Apply user-measured physical scale and translation to SVG artwork."""
+    """Apply measured calibration without introducing a non-layer top-level group."""
     sx = float(output_config.get("calibration_scale_x_pct", 100.0)) / 100.0
     sy = float(output_config.get("calibration_scale_y_pct", 100.0)) / 100.0
     dx = float(output_config.get("calibration_offset_x_mm", 0.0))
@@ -160,9 +160,35 @@ def apply_output_calibration(svg: str, output_config: dict) -> str:
         raise ValueError("Calibration offsets must be between -25 mm and +25 mm.")
     if (sx, sy, dx, dy) == (1.0, 1.0, 0.0, 0.0):
         return svg
-    root = re.search(r"<svg\b[^>]*>", svg, flags=re.IGNORECASE)
-    closing = re.search(r"</svg\s*>\s*$", svg, flags=re.IGNORECASE)
+    root = re.search(r"<svg\\b[^>]*>", svg, flags=re.IGNORECASE)
+    closing = re.search(r"</svg\\s*>\\s*$", svg, flags=re.IGNORECASE)
     if root is None or closing is None or closing.start() <= root.end():
         raise ValueError("Cannot apply calibration: malformed SVG root element.")
     transform = f"translate({dx:.4f} {dy:.4f}) scale({sx:.6f} {sy:.6f})"
-    return svg[:root.end()] + f'<g id="manual-output-calibration" transform="{transform}">' + svg[root.end():closing.start()] + "</g>" + svg[closing.start():]
+
+    depth = 0
+    top_level_groups = 0
+
+    def transform_group(match: re.Match[str]) -> str:
+        nonlocal depth, top_level_groups
+        token = match.group(0)
+        if token.startswith("</"):
+            depth -= 1
+            return token
+        if depth == 0:
+            top_level_groups += 1
+            existing = re.search(r'\\btransform="([^"]*)"', token)
+            if existing:
+                combined = f'{transform} {existing.group(1)}'
+                token = token[:existing.start(1)] + combined + token[existing.end(1):]
+            else:
+                token = token[:-1] + f' transform="{transform}">'
+        depth += 1
+        return token
+
+    calibrated = re.sub(r"</?g\\b[^>]*>", transform_group, svg)
+    if top_level_groups:
+        return calibrated
+    # For simple SVGs without top-level groups, SVG 2 permits a transform on
+    # the root <svg>; this avoids wrapping artwork in a validator-invalid <g>.
+    return svg[:root.start()] + root.group(0)[:-1] + f' transform="{transform}">' + svg[root.end():]
