@@ -343,6 +343,8 @@ export function validateTactileSvg(
     const label = typeof g['@_inkscape:label'] === 'string' ? g['@_inkscape:label'] : '';
     if (!label) {
       issues.push({ rule_id: 'VR-02', severity: 'error', message: 'Top-level layer missing inkscape:label.', element_id: gid });
+    } else if (layerMap.has(label)) {
+      issues.push({ rule_id: 'VR-02', severity: 'error', message: `Duplicate Inkscape layer label: ${label}.`, element_id: gid });
     } else {
       layerMap.set(label, g);
     }
