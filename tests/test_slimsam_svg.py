@@ -46,10 +46,18 @@ def test_svg_has_physical_page_and_separate_editable_layers():
     assert 'height="279.4mm"' in svg
     assert 'id="diagram-parts"' in svg
     assert 'id="leader-lines"' in svg
-    assert 'id="print-labels"' in svg
     assert 'id="braille-labels"' in svg
     assert 'id="braille-label-1"' in svg
     assert 'id="part-1"' in svg
+    assert 'xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"' in svg
+    assert 'inkscape:label="07_UEB_Braille_Labels"' in svg
+    assert '<circle id="braille-label-1-cell-' in svg
+    assert 'r="0.720"' in svg
+    assert "<text" not in svg
+    assert "Cell wall</text>" not in svg
+    from app.validator import validate_tactile_svg
+    report = validate_tactile_svg(svg)
+    assert not [issue for issue in report.issues if issue.severity == "error"]
     wide_svg = _svg_from_masks(
         image,
         labels,
@@ -142,8 +150,98 @@ def test_generate_slimsam_svg_runs_full_conversion_pipeline_with_mocked_checkpoi
     assert 'id="diagram-parts"' in svg
     assert 'id="part-1"' in svg
     assert 'id="leader-lines"' in svg
-    assert 'id="print-label-1"' in svg
     assert 'id="braille-label-1"' in svg
+    assert '<circle id="braille-label-1-cell-' in svg
+    assert "<text" not in svg
+    from app.validator import validate_tactile_svg
+    report = validate_tactile_svg(svg)
+    assert not [issue for issue in report.issues if issue.severity == "error"]
     assert svg.count("M") >= 2
     from app.svg_safety import validate_svg_safety
     validate_svg_safety(svg)
+
+
+
+def test_braille_svg_uses_configured_physical_dot_geometry():
+    from app.slimsam import _braille_svg
+
+    svg = _braille_svg("a", 10.0, 20.0, 3, dot_pitch_mm=2.34, dot_radius_mm=0.72)
+    assert 'cx="10.720" cy="20.720" r="0.720"' in svg
+    assert 'id="braille-label-3-cell-0-dot-1"' in svg
+    assert svg.count("<circle ") == 1
+
+
+def test_braille_svg_advances_cells_and_preserves_blank_spaces():
+    from app.slimsam import _braille_svg
+
+    svg = _braille_svg("a b", 0.0, 0.0, 1, cell_pitch_mm=6.2)
+    assert 'cx="0.720"' in svg
+    assert 'cx="13.120"' in svg
+    assert 'cell-2-dot-1' in svg
+    assert svg.count("<circle ") == 3
+
+
+def test_braille_svg_rejects_inconsistent_physical_geometry():
+    from app.slimsam import _braille_svg
+
+    with pytest.raises(ValueError, match="physically consistent"):
+        _braille_svg("a", 0, 0, 1, dot_pitch_mm=2.5, dot_radius_mm=1.5, cell_pitch_mm=5.0)
+
+
+
+def test_structural_line_extraction_is_independent_and_excludes_ocr_and_leaders():
+    cv2 = pytest.importorskip("cv2")
+    np = pytest.importorskip("numpy")
+    from PIL import Image, ImageDraw
+    from app.slimsam import _structural_line_mask
+
+    image = Image.new("RGB", (120, 100), "white")
+    draw = ImageDraw.Draw(image)
+    draw.line((8, 50, 112, 50), fill="black", width=2)
+    draw.line((60, 8, 60, 92), fill="black", width=2)
+    draw.line((12, 20, 105, 20), fill="black", width=2)
+    labels = [{
+        "text": "Axis",
+        "x": 50, "y": 40, "width": 20, "height": 12,
+        "leader": {"x1": 12, "y1": 20, "x2": 105, "y2": 20},
+    }]
+
+    structural = _structural_line_mask(image, labels, cv2)
+    assert structural.shape == (100, 120)
+    assert structural[50, 20]
+    assert structural[50, 100]
+    assert not structural[20, 60]
+    assert not structural[50, 60]
+
+
+def test_part_mask_excludes_ocr_box_and_leader_stroke():
+    cv2 = pytest.importorskip("cv2")
+    np = pytest.importorskip("numpy")
+    from app.slimsam import _exclude_label_and_leader_pixels
+
+    mask = np.ones((80, 120), dtype=bool)
+    label = {
+        "x": 40, "y": 30, "width": 20, "height": 12,
+        "leader": {"x1": 10, "y1": 10, "x2": 100, "y2": 10},
+    }
+    clean = _exclude_label_and_leader_pixels(mask, label, cv2)
+
+    assert not clean[35, 45]
+    assert not clean[10, 50]
+    assert clean[60, 60]
+
+
+def test_svg_exports_independent_structural_line_layer():
+    pytest.importorskip("cv2")
+    np = pytest.importorskip("numpy")
+    from PIL import Image, ImageDraw
+
+    image = Image.new("RGB", (100, 80), "white")
+    ImageDraw.Draw(image).line((8, 40, 92, 40), fill="black", width=2)
+    mask = np.zeros((80, 100), dtype=np.uint8)
+    mask[20:60, 20:80] = 1
+    svg = _svg_from_masks(image, [], [mask])
+
+    assert 'id="structural-lines"' in svg
+    assert 'id="structural-linework"' in svg
+    assert 'inkscape:label="03_Primary_Lines_And_Axes"' in svg

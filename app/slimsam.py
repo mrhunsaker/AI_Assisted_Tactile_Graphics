@@ -223,6 +223,68 @@ def _leader_anchors(labels: list[dict[str, Any]], image, cv2) -> list[dict[str, 
         label["prompt_points"] = points
     return labels
 
+
+def _structural_line_mask(image, labels: list[dict[str, Any]], cv2):
+    """Extract long horizontal/vertical drawing strokes, excluding OCR and leaders.
+
+    This deliberately does not treat every edge as a tactile line. Morphological
+    opening retains long axis/rule-like strokes; short text strokes and callout
+    leaders are removed before the result is exported as an independent layer.
+    """
+    import numpy as np
+
+    gray = cv2.cvtColor(np.asarray(image), cv2.COLOR_RGB2GRAY)
+    _, dark = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU)
+    min_dim = min(image.width, image.height)
+    length = max(12, round(min_dim * 0.04))
+    horizontal_kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (length, 1))
+    vertical_kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (1, length))
+    horizontal = cv2.morphologyEx(dark, cv2.MORPH_OPEN, horizontal_kernel)
+    vertical = cv2.morphologyEx(dark, cv2.MORPH_OPEN, vertical_kernel)
+    structural = cv2.bitwise_or(horizontal, vertical)
+
+    excluded = np.zeros_like(structural)
+    for label in labels:
+        x0 = max(0, int(label["x"]) - 3)
+        y0 = max(0, int(label["y"]) - 3)
+        x1 = min(image.width, int(label["x"] + label["width"]) + 3)
+        y1 = min(image.height, int(label["y"] + label["height"]) + 3)
+        cv2.rectangle(excluded, (x0, y0), (x1, y1), 255, -1)
+        leader = label.get("leader")
+        if leader:
+            p1 = (round(leader["x1"]), round(leader["y1"]))
+            p2 = (round(leader["x2"]), round(leader["y2"]))
+            cv2.line(excluded, p1, p2, 255, thickness=7)
+
+    structural = cv2.bitwise_and(structural, cv2.bitwise_not(excluded))
+    return structural > 0
+
+
+def _exclude_label_and_leader_pixels(mask, label: dict[str, Any], cv2, padding: int = 3):
+    """Remove OCR glyphs and callout leaders from one semantic part mask."""
+    import numpy as np
+
+    clean = np.asarray(mask, dtype=np.uint8).copy()
+    height, width = clean.shape[:2]
+    x0 = max(0, int(label["x"]) - padding)
+    y0 = max(0, int(label["y"]) - padding)
+    x1 = min(width, int(label["x"] + label["width"]) + padding)
+    y1 = min(height, int(label["y"] + label["height"]) + padding)
+    clean[y0:y1, x0:x1] = 0
+    leader = label.get("leader")
+    if leader:
+        exclusion = np.zeros_like(clean)
+        cv2.line(
+            exclusion,
+            (round(leader["x1"]), round(leader["y1"])),
+            (round(leader["x2"]), round(leader["y2"])),
+            1,
+            thickness=7,
+        )
+        clean[exclusion > 0] = 0
+    return clean.astype(bool)
+
+
 def _select_mask(torch, processor, model, device, image, embedding, points):
     """Return the tightest near-best SlimSAM candidate within the area limits."""
     prompt_inputs = processor(
@@ -292,22 +354,41 @@ def _braille_cells(text: str) -> list[tuple[int, ...] | None]:
     return cells
 
 
-def _braille_svg(text: str, x_mm: float, y_mm: float, label_id: int, dot_pitch_mm: float = 2.5, dot_radius_mm: float = 0.72) -> str:
-    cells = _braille_cells(text)
-    parts = [f'<g id="braille-label-{label_id}" aria-label="Uncontracted Grade 1 braille for {html.escape(text, quote=True)}">']
-    cursor = x_mm
-    for cell in cells:
+def _braille_svg(
+    text: str,
+    x_mm: float,
+    y_mm: float,
+    label_id: int,
+    dot_pitch_mm: float = 2.5,
+    dot_radius_mm: float = 0.72,
+    cell_pitch_mm: float = 6.2,
+) -> str:
+    """Render Braille cells as explicit, editable circles with physical dimensions.
+
+    Coordinates are millimetres in the page viewBox. A cell advances by the
+    configured cell pitch; dots use independent horizontal/vertical dot pitch.
+    """
+    if not all(math.isfinite(v) for v in (x_mm, y_mm, dot_pitch_mm, dot_radius_mm, cell_pitch_mm)):
+        raise ValueError("Braille geometry must use finite millimetre values.")
+    if dot_pitch_mm <= 0 or dot_radius_mm <= 0 or cell_pitch_mm <= dot_pitch_mm + 2 * dot_radius_mm:
+        raise ValueError("Braille dot and cell dimensions are not physically consistent.")
+    circles = [
+        f'<g id="braille-label-{label_id}" data-braille-text="{html.escape(text, quote=True)}">'
+    ]
+    for cell_index, cell in enumerate(_braille_cells(text)):
         if cell is None:
-            cursor += 3.2
             continue
+        cell_x = x_mm + cell_index * cell_pitch_mm
         for dot in cell:
-            col, row = _DOT_POSITIONS[dot]
-            cx = cursor + col * dot_pitch_mm
-            cy = y_mm + row * dot_pitch_mm
-            parts.append(f'<circle cx="{cx:.3f}" cy="{cy:.3f}" r="{dot_radius_mm:.2f}"/>')
-        cursor += max(6.0, dot_pitch_mm * 2 + 1.0)
-    parts.append("</g>")
-    return "".join(parts)
+            column, row = _DOT_POSITIONS[dot]
+            cx = cell_x + dot_radius_mm + column * dot_pitch_mm
+            cy = y_mm + dot_radius_mm + row * dot_pitch_mm
+            circles.append(
+                f'<circle id="braille-label-{label_id}-cell-{cell_index}-dot-{dot}" '
+                f'cx="{cx:.3f}" cy="{cy:.3f}" r="{dot_radius_mm:.3f}"/>'
+            )
+    circles.append("</g>")
+    return "".join(circles)
 
 
 def _mask_path(mask, cv2, scale_x: float, scale_y: float) -> str:
@@ -344,7 +425,7 @@ def _svg_from_masks(
     masks: list[Any],
     output_config: dict[str, Any] | None = None,
 ) -> str:
-    """Build a physically sized SVG using the selected sheet and device profile."""
+    """Build a physically sized SVG with the seven editable Inkscape layers."""
     output_config = output_config or {}
     page_width = float(output_config.get("page_width_mm", PAGE_WIDTH_MM))
     page_height = float(output_config.get("page_height_mm", PAGE_HEIGHT_MM))
@@ -356,6 +437,7 @@ def _svg_from_masks(
     viewplus_braille_standard = output_config.get("viewplus_braille_standard")
     braille_dot_pitch = float(output_config.get("braille_dot_pitch_mm", 2.5))
     braille_dot_radius = float(output_config.get("braille_dot_radius_mm", 0.72))
+    braille_cell_pitch = float(output_config.get("braille_cell_pitch_mm", 6.2))
     scale = min(
         (page_width - 2 * page_margin_x) / image.width,
         (page_height - 2 * page_margin_y) / image.height,
@@ -364,62 +446,73 @@ def _svg_from_masks(
     rendered_height = image.height * scale
     offset_x = (page_width - rendered_width) / 2
     offset_y = (page_height - rendered_height) / 2
-    scale_x = scale
-    scale_y = scale
 
     import cv2
+    structural_mask = _structural_line_mask(image, labels, cv2)
 
     parts = [
         '<?xml version="1.0" encoding="UTF-8"?>',
-        (f'<svg xmlns="http://www.w3.org/2000/svg" width="{page_width}mm" '
-         f'height="{page_height}mm" viewBox="0 0 {page_width} {page_height}">'),
+        (f'<svg xmlns="http://www.w3.org/2000/svg" '
+         f'xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" '
+         f'xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" '
+         f'width="{page_width}mm" height="{page_height}mm" '
+         f'viewBox="0 0 {page_width} {page_height}">'),
         '<title>SlimSAM tactile diagram conversion draft</title>',
         (f'<desc>Output device: {html.escape(device_label)}. {html.escape(device_description)} '
          f'Paper: {page_width} by {page_height} mm. Index braille font selection: '
          f'{html.escape(str(index_braille_size))} mm where applicable. '
          f'ViewPlus Braille standard: {html.escape(str(viewplus_braille_standard))}. '
-         'Point-prompted SlimSAM masks with independently editable print and preliminary uncontracted braille labels using a limited English character map. Verify UEB, placement, and tactile dimensions before production.</desc>'),
+         'Point-prompted SlimSAM masks and independently extracted structural strokes. '
+         'Braille is emitted as explicit vector dots; '
+         'expanded print labels and transcription notes belong in the companion document. '
+         'Verify UEB transcription, placement, and tactile dimensions before production.</desc>'),
+        '<sodipodi:namedview id="namedview1" inkscape:document-units="mm" showgrid="true"/>',
+        '<g id="layer-page-guides" inkscape:groupmode="layer" inkscape:label="01_Page_Guides_NonPrinting"/>',
+        '<g id="layer-area-textures" inkscape:groupmode="layer" inkscape:label="02_Area_Textures"/>',
+        '<g id="layer-primary-lines" inkscape:groupmode="layer" inkscape:label="03_Primary_Lines_And_Axes">',
+        f'<g id="structural-lines" fill="none" stroke="#000" stroke-width="0.5" transform="translate({offset_x:.4f} {offset_y:.4f})">',
+        f'<path id="structural-linework" d="{_mask_path(structural_mask, cv2, scale, scale)}"/>',
+        '</g>',
         f'<g id="diagram-parts" transform="translate({offset_x:.4f} {offset_y:.4f})">',
     ]
     for index, (label, mask) in enumerate(zip(labels, masks), start=1):
         if mask is None:
             continue
-        path = _mask_path(mask, cv2, scale_x, scale_y)
+        path = _mask_path(mask, cv2, scale, scale)
         if path:
             parts.append(
                 f'<g id="part-{index}" data-label="{html.escape(label["text"], quote=True)}">'
                 f'<path d="{path}" fill="none" stroke="#000" stroke-width="0.7" fill-rule="evenodd"/>'
                 "</g>"
             )
-    parts.append("</g>")
-    parts.append(f'<g id="leader-lines" fill="none" stroke="#000" stroke-width="0.3" transform="translate({offset_x:.4f} {offset_y:.4f}) scale({scale:.6f})">')
+    parts.extend([
+        "</g></g>",
+        '<g id="layer-lead-lines" inkscape:groupmode="layer" inkscape:label="04_Lead_Lines">',
+        f'<g id="leader-lines" fill="none" stroke="#000" stroke-width="0.3" transform="translate({offset_x:.4f} {offset_y:.4f}) scale({scale:.6f})">',
+    ])
     for index, label in enumerate(labels, start=1):
         leader = label.get("leader")
         if leader:
             parts.append(
                 f'<path id="leader-{index}" d="M{leader["x1"]:.2f},{leader["y1"]:.2f} L{leader["x2"]:.2f},{leader["y2"]:.2f}"/>'
             )
-    parts.append("</g>")
-    parts.append('<g id="print-labels" fill="#000" font-family="sans-serif" font-size="20">')
-    parts.append(f'<g id="print-labels-positioned" transform="translate({offset_x:.4f} {offset_y:.4f}) scale({scale:.6f})">')
-    for index, label in enumerate(labels, start=1):
-        if not label.get("text", "").strip():
-            continue
-        x = float(label["x"])
-        y = float(label["y"] + label["height"] + 8)
-        parts.append(
-            f'<text id="print-label-{index}" x="{x:.2f}" y="{y:.2f}">'
-            f'{html.escape(label["text"])}</text>'
-        )
-    parts.append("</g></g>")
-    parts.append(f'<g id="braille-labels" fill="#000" stroke="none" transform="translate({offset_x:.4f} {offset_y:.4f})">')
+    parts.extend([
+        "</g></g>",
+        '<g id="layer-point-symbols" inkscape:groupmode="layer" inkscape:label="05_Point_Symbols"/>',
+        '<g id="layer-key-legend" inkscape:groupmode="layer" inkscape:label="06_Key_Legend_Samples"/>',
+        '<g id="layer-ueb-braille-labels" inkscape:groupmode="layer" inkscape:label="07_UEB_Braille_Labels">',
+        f'<g id="braille-labels" fill="#000" stroke="none" transform="translate({offset_x:.4f} {offset_y:.4f})">',
+    ])
     for index, label in enumerate(labels, start=1):
         if not label.get("text", "").strip():
             continue
         x_mm = float(label["x"]) * scale
         y_mm = float(label["y"] + label["height"] + 18) * scale
-        parts.append(_braille_svg(label["text"], x_mm, y_mm, index, braille_dot_pitch, braille_dot_radius))
-    parts.extend(["</g>", "</svg>"])
+        parts.append(_braille_svg(
+            label["text"], x_mm, y_mm, index,
+            braille_dot_pitch, braille_dot_radius, braille_cell_pitch,
+        ))
+    parts.extend(["</g></g>", "</svg>"])
     return "".join(parts)
 
 
@@ -486,6 +579,7 @@ def generate_slimsam_svg(
         )
         if mask is not None:
             mask = np.logical_and(mask, foreground_mask.astype(bool))
+            mask = _exclude_label_and_leader_pixels(mask, label, cv2)
             if not mask.any():
                 mask = None
         masks.append(mask)

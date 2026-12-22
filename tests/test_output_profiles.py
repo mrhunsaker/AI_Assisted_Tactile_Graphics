@@ -61,8 +61,8 @@ def test_manual_calibration_settings_are_validated_and_returned():
     assert config["braille_dot_pitch_mm"] == pytest.approx(2.7)
 
 
-def test_manual_calibration_wraps_svg_artwork_with_physical_transform():
-    svg = '<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="50mm"><title>Test</title><rect width="10" height="10"/></svg>'
+def test_manual_calibration_preserves_top_level_layer_structure():
+    svg = '<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" width="100mm" height="50mm"><g id="layer-one" inkscape:groupmode="layer" inkscape:label="01_Test"><rect width="10" height="10"/></g></svg>'
     config = build_output_config(
         calibration_scale_x_pct=98.0,
         calibration_scale_y_pct=101.0,
@@ -70,8 +70,9 @@ def test_manual_calibration_wraps_svg_artwork_with_physical_transform():
         calibration_offset_y_mm=-0.5,
     )
     calibrated = apply_output_calibration(svg, config)
-    assert 'id="manual-output-calibration"' in calibrated
+    assert 'id="manual-output-calibration"' not in calibrated
     assert 'translate(1.5000 -0.5000) scale(0.980000 1.010000)' in calibrated
+    assert calibrated.count('inkscape:groupmode="layer"') == 1
     assert calibrated.endswith("</g></svg>")
 
 
@@ -109,3 +110,53 @@ def test_apply_calibration_rejects_invalid_direct_transform_values(key, value):
     svg = '<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>'
     with pytest.raises(ValueError, match="Calibration"):
         apply_output_calibration(svg, {key: value})
+
+
+def test_manual_calibration_does_not_create_non_layer_wrapper():
+    svg = '<svg xmlns="http://www.w3.org/2000/svg" width="10mm" height="10mm"><g id="layer" transform="rotate(0)"><rect width="1" height="1"/></g></svg>'
+    calibrated = apply_output_calibration(
+        svg,
+        build_output_config(calibration_scale_x_pct=99.0),
+    )
+    assert calibrated.count("<g ") == 1
+    assert 'transform="translate(0.0000 0.0000) scale(0.990000 1.000000) rotate(0)"' in calibrated
+
+
+def test_manual_calibration_uses_root_transform_when_svg_has_no_groups():
+    svg = '<svg xmlns="http://www.w3.org/2000/svg"><rect width="1" height="1"/></svg>'
+    calibrated = apply_output_calibration(
+        svg,
+        build_output_config(calibration_scale_x_pct=99.0),
+    )
+    assert '<svg xmlns="http://www.w3.org/2000/svg" transform="translate(0.0000 0.0000) scale(0.990000 1.000000)">' in calibrated
+    assert "<g " not in calibrated
+
+
+def test_manual_calibration_transforms_each_self_closing_top_level_layer():
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg">'
+        '<g id="empty" inkscape:groupmode="layer"/>'
+        '<g id="art" inkscape:groupmode="layer"><path d="M0 0"/></g>'
+        '<g id="last" inkscape:groupmode="layer"/>'
+        '</svg>'
+    )
+    calibrated = apply_output_calibration(
+        svg,
+        build_output_config(calibration_scale_y_pct=101.0),
+    )
+    assert calibrated.count('transform="translate(0.0000 0.0000) scale(1.000000 1.010000)"') == 3
+
+
+
+def test_braille_cell_pitch_is_exposed_in_output_configuration():
+    config = build_output_config(braille_cell_pitch_mm=6.2)
+    assert config["braille_cell_pitch_mm"] == pytest.approx(6.2)
+
+
+def test_braille_cell_pitch_must_clear_dot_geometry():
+    with pytest.raises(ValueError, match="Braille cell pitch"):
+        build_output_config(
+            braille_dot_pitch_mm=2.5,
+            braille_dot_radius_mm=0.72,
+            braille_cell_pitch_mm=3.9,
+        )
