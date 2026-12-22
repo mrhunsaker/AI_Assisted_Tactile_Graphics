@@ -92,11 +92,17 @@ sequenceDiagram
     actor Reviewer
     participant UI as Studio
     participant Build as Prompt / image preparation
+    participant Sem as Optional local Florence-2
     participant Provider as LLM provider
     participant Gate as SVG safety and validator
 
+    opt Semantic analysis requested before generation
+        Reviewer->>UI: Run local semantic analysis
+        UI->>Sem: Normalized image and reviewed OCR boxes
+        Sem-->>UI: Unverified region captions, boxes and overlap hints
+    end
     Reviewer->>UI: Generate with instructions
-    UI->>Build: Source + report + reviewed labels + guidance
+    UI->>Build: Source + report (including optional semantic data) + reviewed labels + guidance
     Build->>Build: Prepare JPEG derivative if raster
     Build->>Provider: Send request and image attachment(s)
     Provider-->>UI: Streamed response and progress
