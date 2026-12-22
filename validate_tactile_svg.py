@@ -107,7 +107,7 @@ def _sample_path_points(data: str) -> list[tuple[float, float]]:
     returns an empty list rather than claiming a trustworthy bounding box.
     """
     tokens = re.findall(
-        r"[AaCcHhLlMmQqSsTtVvZz]|[-+]?(?:\\d*\\.\\d+|\\d+\\.?\\d*)(?:[eE][-+]?\\d+)?",
+        r"[AaCcHhLlMmQqSsTtVvZz]|[-+]?(?:\d*\.\d+|\d+\.?\d*)(?:[eE][-+]?\d+)?",
         data,
     )
     points: list[tuple[float, float]] = []
@@ -249,7 +249,7 @@ def approx_bbox(elem: ET.Element, default_unit: str) -> tuple[float, float, floa
         y2 = to_mm(elem.get("y2", "0"), default_unit) or 0.0
         bbox = (min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2))
     elif tag in {"polyline", "polygon"}:
-        nums = [float(v) for v in re.findall(r"[-+]?(?:\\d*\\.\\d+|\\d+\\.?\\d*)(?:[eE][-+]?\\d+)?", elem.get("points", ""))]
+        nums = [float(v) for v in re.findall(r"[-+]?(?:\d*\.\d+|\d+\.?\d*)(?:[eE][-+]?\d+)?", elem.get("points", ""))]
         if len(nums) >= 4 and len(nums) % 2 == 0 and all(math.isfinite(v) for v in nums):
             xs, ys = nums[0::2], nums[1::2]
             unit = to_mm("1", default_unit) or 1.0
