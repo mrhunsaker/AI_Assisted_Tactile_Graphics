@@ -457,6 +457,23 @@ def _mask_path(mask, cv2, scale_x: float, scale_y: float) -> str:
     return " ".join(commands)
 
 
+def _mask_bbox_mm(mask, scale: float, offset_x: float, offset_y: float, padding_mm: float = 2.0):
+    """Return a padded mask bounding box in physical page coordinates."""
+    import numpy as np
+
+    if mask is None:
+        return None
+    ys, xs = np.nonzero(np.asarray(mask, dtype=bool))
+    if not len(xs):
+        return None
+    return (
+        offset_x + float(xs.min()) * scale - padding_mm,
+        offset_y + float(ys.min()) * scale - padding_mm,
+        offset_x + (float(xs.max()) + 1) * scale + padding_mm,
+        offset_y + (float(ys.max()) + 1) * scale + padding_mm,
+    )
+
+
 def _svg_from_masks(
     image,
     labels: list[dict[str, Any]],
@@ -487,6 +504,28 @@ def _svg_from_masks(
 
     import cv2
     structural_mask = _structural_line_mask(image, labels, cv2)
+    obstacle_boxes = [
+        box for box in (
+            _mask_bbox_mm(structural_mask, scale, offset_x, offset_y),
+            *(_mask_bbox_mm(mask, scale, offset_x, offset_y) for mask in masks),
+        )
+        if box is not None
+    ]
+    for label in labels:
+        obstacle_boxes.append((
+            offset_x + float(label["x"]) * scale - 2,
+            offset_y + float(label["y"]) * scale - 2,
+            offset_x + float(label["x"] + label["width"]) * scale + 2,
+            offset_y + float(label["y"] + label["height"]) * scale + 2,
+        ))
+        leader = label.get("leader")
+        if leader:
+            obstacle_boxes.append((
+                offset_x + min(float(leader["x1"]), float(leader["x2"])) * scale - 2,
+                offset_y + min(float(leader["y1"]), float(leader["y2"])) * scale - 2,
+                offset_x + max(float(leader["x1"]), float(leader["x2"])) * scale + 2,
+                offset_y + max(float(leader["y1"]), float(leader["y2"])) * scale + 2,
+            ))
 
     parts = [
         '<?xml version="1.0" encoding="UTF-8"?>',
@@ -547,7 +586,10 @@ def _svg_from_masks(
         if not text:
             continue
         x_mm = max(page_margin_x, float(label["x"]) * scale + offset_x)
-        y_mm = (float(label["y"] + label["height"] + 18) * scale) + offset_y
+        y_mm = max(
+            page_margin_y,
+            (float(label["y"] + label["height"] + 18) * scale) + offset_y,
+        )
         cell_right_extent = braille_dot_pitch + 2 * braille_dot_radius
         max_cells = math.floor(
             (page_width - page_margin_x - x_mm - cell_right_extent) / braille_cell_pitch
@@ -563,7 +605,7 @@ def _svg_from_masks(
             while any(
                 not (line_right + 2 <= left or x_mm >= right + 2 or
                      line_bottom + 2 <= top or y_mm >= bottom + 2)
-                for left, top, right, bottom in occupied_braille
+                for left, top, right, bottom in (*obstacle_boxes, *occupied_braille)
             ):
                 y_mm += line_height
                 line_bottom = y_mm + 2 * braille_dot_pitch + 2 * braille_dot_radius
