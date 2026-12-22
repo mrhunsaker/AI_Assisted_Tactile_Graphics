@@ -104,3 +104,14 @@ test('applies nested transforms to Node label-clearance geometry', () => {
   const report = validateTactileSvg(source);
   assert.ok(report.issues.some((issue) => issue.rule_id === 'VR-05' && issue.element_id === 'transformed-label'));
 });
+
+test('requires physical page dimensions', () => {
+  const report = validateTactileSvg(svg('⠁'));
+  assert.ok(report.issues.some((issue) => issue.rule_id === 'VR-09' && issue.message.includes('positive physical width and height')));
+});
+
+test('reports malformed viewBox without throwing', () => {
+  const source = svg('⠁').replace('<svg ', '<svg width="100mm" height="100mm" viewBox="0 nope 100 100" ');
+  const report = validateTactileSvg(source);
+  assert.ok(report.issues.some((issue) => issue.rule_id === 'VR-09' && issue.message.includes('viewBox is malformed')));
+});
