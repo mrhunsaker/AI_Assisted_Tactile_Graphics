@@ -408,10 +408,13 @@ def validate_tactile_svg(
         vb = [float(v) for v in re.split(r"[\s,]+", viewbox_raw.strip()) if v] if viewbox_raw else None
         if vb and (len(vb) != 4 or vb[2] <= 0 or vb[3] <= 0):
             issues.append(ValidationIssue("VR-09", "error", "SVG viewBox is malformed; physical page bounds cannot be verified."))
-        elif vb:
-            scale = min(page_width_mm / vb[2], page_height_mm / vb[3])
-            offset_x = (page_width_mm - vb[2] * scale) / 2 - vb[0] * scale
-            offset_y = (page_height_mm - vb[3] * scale) / 2 - vb[1] * scale
+        else:
+            if vb:
+                scale = min(page_width_mm / vb[2], page_height_mm / vb[3])
+                offset_x = (page_width_mm - vb[2] * scale) / 2 - vb[0] * scale
+                offset_y = (page_height_mm - vb[3] * scale) / 2 - vb[1] * scale
+            else:
+                scale, offset_x, offset_y = 1.0, 0.0, 0.0
             parent_map = {child: parent for parent in root.iter() for child in parent}
             excluded = {"defs", "clipPath", "mask", "marker", "pattern", "symbol"}
             drawable = {"path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "text", "image", "use"}
