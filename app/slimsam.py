@@ -223,6 +223,68 @@ def _leader_anchors(labels: list[dict[str, Any]], image, cv2) -> list[dict[str, 
         label["prompt_points"] = points
     return labels
 
+
+def _structural_line_mask(image, labels: list[dict[str, Any]], cv2):
+    """Extract long horizontal/vertical drawing strokes, excluding OCR and leaders.
+
+    This deliberately does not treat every edge as a tactile line. Morphological
+    opening retains long axis/rule-like strokes; short text strokes and callout
+    leaders are removed before the result is exported as an independent layer.
+    """
+    import numpy as np
+
+    gray = cv2.cvtColor(np.asarray(image), cv2.COLOR_RGB2GRAY)
+    _, dark = cv2.threshold(gray, 0, 255, cv2.THRESH_BINARY_INV | cv2.THRESH_OTSU)
+    min_dim = min(image.width, image.height)
+    length = max(12, round(min_dim * 0.04))
+    horizontal_kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (length, 1))
+    vertical_kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (1, length))
+    horizontal = cv2.morphologyEx(dark, cv2.MORPH_OPEN, horizontal_kernel)
+    vertical = cv2.morphologyEx(dark, cv2.MORPH_OPEN, vertical_kernel)
+    structural = cv2.bitwise_or(horizontal, vertical)
+
+    excluded = np.zeros_like(structural)
+    for label in labels:
+        x0 = max(0, int(label["x"]) - 3)
+        y0 = max(0, int(label["y"]) - 3)
+        x1 = min(image.width, int(label["x"] + label["width"]) + 3)
+        y1 = min(image.height, int(label["y"] + label["height"]) + 3)
+        cv2.rectangle(excluded, (x0, y0), (x1, y1), 255, -1)
+        leader = label.get("leader")
+        if leader:
+            p1 = (round(leader["x1"]), round(leader["y1"]))
+            p2 = (round(leader["x2"]), round(leader["y2"]))
+            cv2.line(excluded, p1, p2, 255, thickness=7)
+
+    structural = cv2.bitwise_and(structural, cv2.bitwise_not(excluded))
+    return structural > 0
+
+
+def _exclude_label_and_leader_pixels(mask, label: dict[str, Any], cv2, padding: int = 3):
+    """Remove OCR glyphs and callout leaders from one semantic part mask."""
+    import numpy as np
+
+    clean = np.asarray(mask, dtype=np.uint8).copy()
+    height, width = clean.shape[:2]
+    x0 = max(0, int(label["x"]) - padding)
+    y0 = max(0, int(label["y"]) - padding)
+    x1 = min(width, int(label["x"] + label["width"]) + padding)
+    y1 = min(height, int(label["y"] + label["height"]) + padding)
+    clean[y0:y1, x0:x1] = 0
+    leader = label.get("leader")
+    if leader:
+        exclusion = np.zeros_like(clean)
+        cv2.line(
+            exclusion,
+            (round(leader["x1"]), round(leader["y1"])),
+            (round(leader["x2"]), round(leader["y2"])),
+            1,
+            thickness=7,
+        )
+        clean[exclusion > 0] = 0
+    return clean.astype(bool)
+
+
 def _select_mask(torch, processor, model, device, image, embedding, points):
     """Return the tightest near-best SlimSAM candidate within the area limits."""
     prompt_inputs = processor(
@@ -386,6 +448,7 @@ def _svg_from_masks(
     offset_y = (page_height - rendered_height) / 2
 
     import cv2
+    structural_mask = _structural_line_mask(image, labels, cv2)
 
     parts = [
         '<?xml version="1.0" encoding="UTF-8"?>',
@@ -399,13 +462,17 @@ def _svg_from_masks(
          f'Paper: {page_width} by {page_height} mm. Index braille font selection: '
          f'{html.escape(str(index_braille_size))} mm where applicable. '
          f'ViewPlus Braille standard: {html.escape(str(viewplus_braille_standard))}. '
-         'Point-prompted SlimSAM masks. The SVG contains Unicode Braille Patterns only; '
+         'Point-prompted SlimSAM masks and independently extracted structural strokes. '
+         'Braille is emitted as explicit vector dots; '
          'expanded print labels and transcription notes belong in the companion document. '
          'Verify UEB transcription, placement, and tactile dimensions before production.</desc>'),
         '<sodipodi:namedview id="namedview1" inkscape:document-units="mm" showgrid="true"/>',
         '<g id="layer-page-guides" inkscape:groupmode="layer" inkscape:label="01_Page_Guides_NonPrinting"/>',
         '<g id="layer-area-textures" inkscape:groupmode="layer" inkscape:label="02_Area_Textures"/>',
         '<g id="layer-primary-lines" inkscape:groupmode="layer" inkscape:label="03_Primary_Lines_And_Axes">',
+        f'<g id="structural-lines" fill="none" stroke="#000" stroke-width="0.5" transform="translate({offset_x:.4f} {offset_y:.4f})">',
+        f'<path id="structural-linework" d="{_mask_path(structural_mask, cv2, scale, scale)}"/>',
+        '</g>',
         f'<g id="diagram-parts" transform="translate({offset_x:.4f} {offset_y:.4f})">',
     ]
     for index, (label, mask) in enumerate(zip(labels, masks), start=1):
@@ -512,6 +579,7 @@ def generate_slimsam_svg(
         )
         if mask is not None:
             mask = np.logical_and(mask, foreground_mask.astype(bool))
+            mask = _exclude_label_and_leader_pixels(mask, label, cv2)
             if not mask.any():
                 mask = None
         masks.append(mask)
