@@ -328,10 +328,10 @@ def _select_mask(torch, processor, model, device, image, embedding, points):
 
 
 def _braille_cells(text: str) -> list[tuple[int, ...] | None]:
-    """Basic uncontracted English Grade 1 cells; unsupported symbols are omitted."""
+    """Convert supported uncontracted English Grade 1 text or reject it explicitly."""
     cells: list[tuple[int, ...] | None] = []
     numeric = False
-    for char in text:
+    for index, char in enumerate(text):
         if char.isspace():
             cells.append(None)
             numeric = False
@@ -350,8 +350,31 @@ def _braille_cells(text: str) -> list[tuple[int, ...] | None]:
             numeric = False
             cells.append(_PUNCT_DOTS[char])
         else:
-            numeric = False
+            raise ValueError(
+                f"Unsupported Braille character {char!r} at position {index + 1}; "
+                "edit the OCR label or provide an approved transcription."
+            )
     return cells
+
+
+def _wrap_braille_text(text: str, max_cells: int) -> list[str]:
+    """Wrap supported text into lines that fit the available physical cell count."""
+    if max_cells < 1:
+        raise ValueError("Braille label has no usable horizontal space on the page.")
+    lines: list[str] = []
+    current = ""
+    for char in text.strip():
+        candidate = current + char
+        if current and len(_braille_cells(candidate)) > max_cells:
+            lines.append(current.rstrip())
+            current = char.lstrip()
+        else:
+            current = candidate
+        if len(_braille_cells(current)) > max_cells:
+            raise ValueError("A Braille character sequence cannot fit within the page width.")
+    if current.strip():
+        lines.append(current.rstrip())
+    return lines
 
 
 def _braille_svg(
@@ -362,6 +385,7 @@ def _braille_svg(
     dot_pitch_mm: float = 2.5,
     dot_radius_mm: float = 0.72,
     cell_pitch_mm: float = 6.2,
+    line_index: int = 0,
 ) -> str:
     """Render Braille cells as explicit, editable circles with physical dimensions.
 
@@ -372,8 +396,10 @@ def _braille_svg(
         raise ValueError("Braille geometry must use finite millimetre values.")
     if dot_pitch_mm <= 0 or dot_radius_mm <= 0 or cell_pitch_mm <= dot_pitch_mm + 2 * dot_radius_mm:
         raise ValueError("Braille dot and cell dimensions are not physically consistent.")
+    group_id = f"braille-label-{label_id}" if line_index == 0 else f"braille-label-{label_id}-line-{line_index + 1}"
+    line_suffix = "" if line_index == 0 else f"-line-{line_index + 1}"
     circles = [
-        f'<g id="braille-label-{label_id}" data-braille-text="{html.escape(text, quote=True)}">'
+        f'<g id="{group_id}" data-braille-text="{html.escape(text, quote=True)}">'
     ]
     for cell_index, cell in enumerate(_braille_cells(text)):
         if cell is None:
@@ -384,7 +410,7 @@ def _braille_svg(
             cx = cell_x + dot_radius_mm + column * dot_pitch_mm
             cy = y_mm + dot_radius_mm + row * dot_pitch_mm
             circles.append(
-                f'<circle id="braille-label-{label_id}-cell-{cell_index}-dot-{dot}" '
+                f'<circle id="braille-label-{label_id}-cell-{cell_index}{line_suffix}-dot-{dot}" '
                 f'cx="{cx:.3f}" cy="{cy:.3f}" r="{dot_radius_mm:.3f}"/>'
             )
     circles.append("</g>")
@@ -503,15 +529,43 @@ def _svg_from_masks(
         '<g id="layer-ueb-braille-labels" inkscape:groupmode="layer" inkscape:label="07_UEB_Braille_Labels">',
         f'<g id="braille-labels" fill="#000" stroke="none" transform="translate({offset_x:.4f} {offset_y:.4f})">',
     ])
+    occupied_braille: list[tuple[float, float, float, float]] = []
     for index, label in enumerate(labels, start=1):
-        if not label.get("text", "").strip():
+        text = str(label.get("text", "")).strip()
+        if not text:
             continue
-        x_mm = float(label["x"]) * scale
-        y_mm = float(label["y"] + label["height"] + 18) * scale
-        parts.append(_braille_svg(
-            label["text"], x_mm, y_mm, index,
-            braille_dot_pitch, braille_dot_radius, braille_cell_pitch,
-        ))
+        x_mm = max(page_margin_x, float(label["x"]) * scale + offset_x)
+        y_mm = (float(label["y"] + label["height"] + 18) * scale) + offset_y
+        cell_right_extent = braille_dot_pitch + 2 * braille_dot_radius
+        max_cells = math.floor(
+            (page_width - page_margin_x - x_mm - cell_right_extent) / braille_cell_pitch
+        ) + 1
+        lines = _wrap_braille_text(text, max_cells)
+        line_height = 2 * braille_dot_pitch + 2 * braille_dot_radius + 2.0
+        for line_index, line in enumerate(lines):
+            line_cells = len(_braille_cells(line))
+            line_right = x_mm + max(0, line_cells - 1) * braille_cell_pitch + cell_right_extent
+            line_bottom = y_mm + 2 * braille_dot_pitch + 2 * braille_dot_radius
+            if line_right > page_width - page_margin_x + 1e-6:
+                raise ValueError(f"Braille label {index} exceeds the right page margin after wrapping.")
+            while any(
+                not (line_right + 2 <= left or x_mm >= right + 2 or
+                     line_bottom + 2 <= top or y_mm >= bottom + 2)
+                for left, top, right, bottom in occupied_braille
+            ):
+                y_mm += line_height
+                line_bottom = y_mm + 2 * braille_dot_pitch + 2 * braille_dot_radius
+            if y_mm < page_margin_y or line_bottom > page_height - page_margin_y:
+                raise ValueError(
+                    f"Braille label {index} cannot fit within the page without overlap; "
+                    "shorten the label or adjust the page/layout."
+                )
+            occupied_braille.append((x_mm, y_mm, line_right, line_bottom))
+            parts.append(_braille_svg(
+                line, x_mm, y_mm, index,
+                braille_dot_pitch, braille_dot_radius, braille_cell_pitch, line_index,
+            ))
+            y_mm += line_height
     parts.extend(["</g></g>", "</svg>"])
     return "".join(parts)
 
