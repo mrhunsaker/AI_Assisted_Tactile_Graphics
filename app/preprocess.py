@@ -212,9 +212,17 @@ def analyze_figure(source_path: Path, output_dir: Path) -> dict[str, Any]:
         }
         edge_image = Image.fromarray(edges)
     except ImportError:
+        report["computer_vision"]["status"] = "not_installed"
         report["computer_vision"]["message"] = (
             "Install the optional vision extra to enable OpenCV line and contour analysis."
         )
+    except Exception as exc:
+        # OpenCV is an optional enhancement. A runtime failure must not prevent
+        # the independent OCR stage or discard the Pillow baseline preview.
+        report["computer_vision"] = {
+            "status": "unavailable",
+            "message": f"OpenCV analysis failed: {type(exc).__name__}: {exc}",
+        }
 
     # Default OCR uses the same PP-OCRv6 detector + English PP-OCRv5
     # recognizer model pairing as TactiDiagram.
