@@ -186,3 +186,62 @@ def test_braille_svg_rejects_inconsistent_physical_geometry():
 
     with pytest.raises(ValueError, match="physically consistent"):
         _braille_svg("a", 0, 0, 1, dot_pitch_mm=2.5, dot_radius_mm=1.5, cell_pitch_mm=5.0)
+
+
+
+def test_structural_line_extraction_is_independent_and_excludes_ocr_and_leaders():
+    cv2 = pytest.importorskip("cv2")
+    np = pytest.importorskip("numpy")
+    from PIL import Image, ImageDraw
+    from app.slimsam import _structural_line_mask
+
+    image = Image.new("RGB", (120, 100), "white")
+    draw = ImageDraw.Draw(image)
+    draw.line((8, 50, 112, 50), fill="black", width=2)
+    draw.line((60, 8, 60, 92), fill="black", width=2)
+    draw.line((12, 20, 105, 20), fill="black", width=2)
+    labels = [{
+        "text": "Axis",
+        "x": 50, "y": 40, "width": 20, "height": 12,
+        "leader": {"x1": 12, "y1": 20, "x2": 105, "y2": 20},
+    }]
+
+    structural = _structural_line_mask(image, labels, cv2)
+    assert structural.shape == (100, 120)
+    assert structural[50, 20]
+    assert structural[50, 100]
+    assert not structural[20, 60]
+    assert not structural[50, 60]
+
+
+def test_part_mask_excludes_ocr_box_and_leader_stroke():
+    cv2 = pytest.importorskip("cv2")
+    np = pytest.importorskip("numpy")
+    from app.slimsam import _exclude_label_and_leader_pixels
+
+    mask = np.ones((80, 120), dtype=bool)
+    label = {
+        "x": 40, "y": 30, "width": 20, "height": 12,
+        "leader": {"x1": 10, "y1": 10, "x2": 100, "y2": 10},
+    }
+    clean = _exclude_label_and_leader_pixels(mask, label, cv2)
+
+    assert not clean[35, 45]
+    assert not clean[10, 50]
+    assert clean[60, 60]
+
+
+def test_svg_exports_independent_structural_line_layer():
+    pytest.importorskip("cv2")
+    np = pytest.importorskip("numpy")
+    from PIL import Image, ImageDraw
+
+    image = Image.new("RGB", (100, 80), "white")
+    ImageDraw.Draw(image).line((8, 40, 92, 40), fill="black", width=2)
+    mask = np.zeros((80, 100), dtype=np.uint8)
+    mask[20:60, 20:80] = 1
+    svg = _svg_from_masks(image, [], [mask])
+
+    assert 'id="structural-lines"' in svg
+    assert 'id="structural-linework"' in svg
+    assert 'inkscape:label="03_Primary_Lines_And_Axes"' in svg
