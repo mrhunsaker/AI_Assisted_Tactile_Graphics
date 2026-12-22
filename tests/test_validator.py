@@ -84,3 +84,25 @@ def test_path_geometry_participates_in_label_clearance_validation():
 def test_invalid_path_data_is_not_assigned_a_false_bounding_box():
     path = ET.fromstring('<path d="M 0 nope"/>')
     assert approx_bbox(path, "mm") is None
+
+
+def test_print_text_in_tspan_tail_is_rejected():
+    svg = f'''<svg xmlns="http://www.w3.org/2000/svg"
+      xmlns:inkscape="{INKSCAPE}" xmlns:sodipodi="{SODIPODI}">
+      <g inkscape:groupmode="layer" inkscape:label="07_UEB_Braille_Labels">
+        <text><tspan>⠁</tspan>PRINT TEXT</text>
+      </g>
+    </svg>'''
+    report = validate_tactile_svg(svg)
+    assert any(i.rule_id == "VR-03" and i.severity == "error" for i in report.issues)
+
+
+def test_print_text_in_nested_anchor_is_rejected():
+    svg = f'''<svg xmlns="http://www.w3.org/2000/svg"
+      xmlns:inkscape="{INKSCAPE}" xmlns:sodipodi="{SODIPODI}">
+      <g inkscape:groupmode="layer" inkscape:label="07_UEB_Braille_Labels">
+        <text><a href="#target">PRINT TEXT</a></text>
+      </g>
+    </svg>'''
+    report = validate_tactile_svg(svg)
+    assert any(i.rule_id == "VR-03" and i.severity == "error" for i in report.issues)
