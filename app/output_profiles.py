@@ -175,6 +175,7 @@ def apply_output_calibration(svg: str, output_config: dict) -> str:
         if token.startswith("</"):
             depth -= 1
             return token
+        self_closing = token.rstrip().endswith("/>")
         if depth == 0:
             top_level_groups += 1
             existing = re.search(r'\btransform="([^"]*)"', token)
@@ -182,8 +183,10 @@ def apply_output_calibration(svg: str, output_config: dict) -> str:
                 combined = f'{transform} {existing.group(1)}'
                 token = token[:existing.start(1)] + combined + token[existing.end(1):]
             else:
-                token = token[:-1] + f' transform="{transform}">'
-        depth += 1
+                suffix = "/>" if self_closing else ">"
+                token = token[:-2] + f' transform="{transform}"' + suffix if self_closing else token[:-1] + f' transform="{transform}">'
+        if not self_closing:
+            depth += 1
         return token
 
     calibrated = re.sub(r"</?g\b[^>]*>", transform_group, svg)
