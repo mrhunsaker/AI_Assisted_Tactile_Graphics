@@ -578,7 +578,7 @@ def _svg_from_masks(
         '<g id="layer-point-symbols" inkscape:groupmode="layer" inkscape:label="05_Point_Symbols"/>',
         '<g id="layer-key-legend" inkscape:groupmode="layer" inkscape:label="06_Key_Legend_Samples"/>',
         '<g id="layer-ueb-braille-labels" inkscape:groupmode="layer" inkscape:label="07_UEB_Braille_Labels">',
-        f'<g id="braille-labels" fill="#000" stroke="none" transform="translate({offset_x:.4f} {offset_y:.4f})">',
+        '<g id="braille-labels" fill="#000" stroke="none">',
     ])
     occupied_braille: list[tuple[float, float, float, float]] = []
     for index, label in enumerate(labels, start=1):
