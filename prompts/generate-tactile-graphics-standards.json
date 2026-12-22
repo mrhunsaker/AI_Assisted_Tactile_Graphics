@@ -437,5 +437,17 @@
       "severity": "error",
       "rule": "Every Unicode UEB abbreviation token placed on the SVG must have an exact corresponding row (Unicode UEB, Braille ASCII, and full print expansion) in the companion embossing document."
     }
-  ]
+  ],
+  "semantic_analysis_guidance": {
+    "status": "advisory_only",
+    "directives": [
+      "If optional semantic region descriptions are supplied, treat them as unverified model suggestions, not authoritative component names or scientific facts.",
+      "Florence-2 bounding boxes are approximate region hints, not segmentation masks or proof of object boundaries.",
+      "OCR overlap hints are geometric only and do not establish that a printed label identifies a semantic region.",
+      "Verify all suggested descriptions and spatial interpretations against the original source and user instructions.",
+      "Do not automatically create, translate, or approve tactile labels, Braille, keys, or component relationships from semantic suggestions."
+    ],
+    "source_of_truth": "The original uploaded figure and independently verified human-reviewed source content.",
+    "human_review_required": true
+  }
 }
