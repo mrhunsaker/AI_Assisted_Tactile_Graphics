@@ -1,6 +1,7 @@
+from defusedxml import ElementTree as ET
+
 from app.validator import validate_tactile_svg
 from validate_tactile_svg import approx_bbox, extract_root_namespaces
-from defusedxml import ElementTree as ET
 
 INKSCAPE = "http://www.inkscape.org/namespaces/inkscape"
 SODIPODI = "http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
