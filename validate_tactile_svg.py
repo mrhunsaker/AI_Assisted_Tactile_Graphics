@@ -398,8 +398,64 @@ def validate_tactile_svg(
         issues.append(ValidationIssue("VR-01", "error", f"Missing or invalid xmlns:sodipodi declaration (expected {SODIPODI_NS})."))
 
     width_attr = root.get("width", "")
+    height_attr = root.get("height", "")
     w_match = LENGTH_RE.match(width_attr)
     default_unit = (w_match.group(2) if w_match and w_match.group(2) else "mm").lower()
+    page_width_mm = to_mm(width_attr, default_unit)
+    page_height_mm = to_mm(height_attr, default_unit)
+    if page_width_mm is not None and page_height_mm is not None:
+        viewbox_raw = root.get("viewBox") or root.get("viewbox")
+        vb = [float(v) for v in re.split(r"[\\s,]+", viewbox_raw.strip()) if v] if viewbox_raw else None
+        if vb and (len(vb) != 4 or vb[2] <= 0 or vb[3] <= 0):
+            issues.append(ValidationIssue("VR-09", "error", "SVG viewBox is malformed; physical page bounds cannot be verified."))
+        elif vb:
+            scale = min(page_width_mm / vb[2], page_height_mm / vb[3])
+            offset_x = (page_width_mm - vb[2] * scale) / 2 - vb[0] * scale
+            offset_y = (page_height_mm - vb[3] * scale) / 2 - vb[1] * scale
+            parent_map = {child: parent for parent in root.iter() for child in parent}
+            excluded = {"defs", "clipPath", "mask", "marker", "pattern", "symbol"}
+            drawable = {"path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "text", "image", "use"}
+            for element in root.iter():
+                if local_tag(element.tag) not in drawable:
+                    continue
+                ancestors = [element]
+                parent = parent_map.get(element)
+                excluded_parent = False
+                while parent is not None:
+                    if local_tag(parent.tag) in excluded:
+                        excluded_parent = True
+                        break
+                    ancestors.append(parent)
+                    parent = parent_map.get(parent)
+                if excluded_parent:
+                    continue
+                bbox = approx_bbox(element, default_unit)
+                if bbox is None:
+                    continue
+                transformed = _apply_svg_transforms(bbox, ancestors, default_unit)
+                if transformed is None:
+                    issues.append(ValidationIssue(
+                        "VR-09", "error",
+                        "Unsupported or malformed SVG transform prevents reliable page-bound validation.",
+                        element_id=element.get("id"),
+                    ))
+                    continue
+                transformed = tuple(
+                    value * scale + (offset_x if i % 2 == 0 else offset_y)
+                    for i, value in enumerate(transformed)
+                )
+                if (
+                    transformed[0] < -0.01 or transformed[1] < -0.01
+                    or transformed[2] > page_width_mm + 0.01
+                    or transformed[3] > page_height_mm + 0.01
+                ):
+                    issues.append(ValidationIssue(
+                        "VR-09", "error",
+                        "Rendered element extends beyond the physical SVG page bounds.",
+                        element_id=element.get("id"),
+                        details={"bbox_mm": [round(v, 3) for v in transformed],
+                                 "page_mm": [page_width_mm, page_height_mm]},
+                    ))
 
     # VR-02: All layers editable in Inkscape
     top_groups = [el for el in root if local_tag(el.tag) == "g"]
