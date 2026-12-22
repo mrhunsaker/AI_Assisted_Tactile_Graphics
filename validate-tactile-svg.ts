@@ -148,6 +148,17 @@ function walkSvg(node: unknown, tag: string, ancestors: XmlNode[] = [], out: Arr
   return out;
 }
 
+function nodeTextContent(node: unknown): string {
+  if (node === null || typeof node !== 'object') return '';
+  const obj = node as XmlNode;
+  let text = typeof obj['#text'] === 'string' ? obj['#text'] : '';
+  for (const [key, value] of Object.entries(obj)) {
+    if (key.startsWith('@_') || key === '#text') continue;
+    for (const child of asArray(value)) text += nodeTextContent(child);
+  }
+  return text;
+}
+
 function numberAttr(node: XmlNode, name: string, unit: string): number {
   return toMm(node[`@_${name}`] ?? '0', unit) ?? 0;
 }
@@ -213,7 +224,7 @@ function simpleBounds(node: XmlNode, tag: string, unit: string): [number, number
     box = [Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)];
   } else if (tag === 'text') {
     const x = numberAttr(node, 'x', unit), y = numberAttr(node, 'y', unit);
-    const text = String(node['#text'] ?? '');
+    const text = nodeTextContent(node);
     box = [x, y - 7.112, x + Math.max(text.length, 1) * 6.223, y + 3.048];
   } else if (tag === 'path') {
     box = pathBounds(String(node['@_d'] ?? ''), unit);
