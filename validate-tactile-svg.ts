@@ -439,7 +439,9 @@ export function validateTactileSvg(
   const pageHeight = toMm(root['@_height'], defaultUnit);
   const viewBoxRaw = String(root['@_viewBox'] ?? '');
   const viewBox = viewBoxRaw.trim() ? viewBoxRaw.trim().split(/[\s,]+/).map(Number) : null;
-  if (pageWidth !== null && pageHeight !== null) {
+  if (pageWidth === null || pageHeight === null || pageWidth <= 0 || pageHeight <= 0) {
+    issues.push({ rule_id: 'VR-09', severity: 'error', message: 'SVG must declare positive physical width and height to validate page bounds.' });
+  } else {
     if (viewBox && (viewBox.length !== 4 || !viewBox.every(Number.isFinite) || viewBox[2] <= 0 || viewBox[3] <= 0)) {
       issues.push({ rule_id: 'VR-09', severity: 'error', message: 'SVG viewBox is malformed; physical page bounds cannot be verified.' });
     } else {
