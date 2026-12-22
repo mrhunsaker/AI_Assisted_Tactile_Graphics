@@ -21,14 +21,18 @@ flowchart TD
     B -->|Raster| C[Local normalization, CV and OCR]
     B -->|SVG| D[Parse and safety-check vector source]
     C --> E[Human review of OCR]
-    D --> F[Assemble source and prompt]
-    E --> F
-    F --> G[LLM generates SVG]
-    G --> H[Safety gate]
-    H --> I[Structural report]
-    I --> J[Human review and export]
-    J --> K[Optional refinement]
-    K --> F
+    E --> F{Run optional semantic analysis?}
+    F -->|Yes| G[Local Florence-2 region descriptions and approximate boxes]
+    G --> H[Unverified review hints]
+    H --> I[Assemble source and prompt]
+    F -->|No| I
+    D --> I
+    I --> J[LLM generates SVG]
+    J --> K[Safety gate]
+    K --> L[Structural report]
+    L --> M[Human review and export]
+    M --> N[Optional refinement]
+    N --> I
 ~~~
 
 ## Standards and accessibility disclaimer
