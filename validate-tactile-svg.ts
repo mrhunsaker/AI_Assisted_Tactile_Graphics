@@ -175,7 +175,7 @@ function simpleBounds(node: XmlNode, tag: string, unit: string): [number, number
     box = [x, y - 7.112, x + Math.max(text.length, 1) * 6.223, y + 3.048];
   } else if (tag === 'polyline' || tag === 'polygon') {
     const raw = String(node['@_points'] ?? '');
-    const nums = raw.match(/[-+]?(?:\\d*\\.\\d+|\\d+\\.?\\d*)(?:[eE][-+]?\\d+)?/g)?.map(Number) ?? [];
+    const nums = raw.match(/[-+]?(?:\d*\.\d+|\d+\.?\d*)(?:[eE][-+]?\d+)?/g)?.map(Number) ?? [];
     if (nums.length >= 4 && nums.length % 2 === 0 && nums.every(Number.isFinite)) {
       const xs = nums.filter((_, i) => i % 2 === 0).map(v => v * (toMm('1', unit) ?? 1));
       const ys = nums.filter((_, i) => i % 2 === 1).map(v => v * (toMm('1', unit) ?? 1));
@@ -199,12 +199,12 @@ function transformedBounds(
   for (const ancestor of [...ancestors].reverse()) {
     const raw = ancestor['@_transform'];
     if (typeof raw !== 'string' || !raw.trim()) continue;
-    const matches = [...raw.matchAll(/([A-Za-z]+)\\s*\\(([^)]*)\\)/g)];
-    const remainder = raw.replace(/[A-Za-z]+\\s*\\([^)]*\\)/g, '').trim().replace(/^[,\\s]+|[,\\s]+$/g, '');
+    const matches = [...raw.matchAll(/([A-Za-z]+)\s*\\(([^)]*)\\)/g)];
+    const remainder = raw.replace(/[A-Za-z]+\s*\\([^)]*\\)/g, '').trim().replace(/^[,\s]+|[,\s]+$/g, '');
     if (remainder) return null;
     for (const match of matches.reverse()) {
       const name = match[1].toLowerCase();
-      const args = match[2].trim().split(/[\\s,]+/).filter(Boolean).map(Number);
+      const args = match[2].trim().split(/[\s,]+/).filter(Boolean).map(Number);
       if (!args.every(Number.isFinite)) return null;
       if (name === 'translate' && (args.length === 1 || args.length === 2)) {
         const dx = args[0] * factor, dy = (args[1] ?? 0) * factor;
@@ -380,7 +380,7 @@ export function validateTactileSvg(
   const pageWidth = toMm(root['@_width'], defaultUnit);
   const pageHeight = toMm(root['@_height'], defaultUnit);
   const viewBoxRaw = String(root['@_viewBox'] ?? '');
-  const viewBox = viewBoxRaw.trim() ? viewBoxRaw.trim().split(/[\\s,]+/).map(Number) : null;
+  const viewBox = viewBoxRaw.trim() ? viewBoxRaw.trim().split(/[\s,]+/).map(Number) : null;
   if (pageWidth !== null && pageHeight !== null) {
     if (viewBox && (viewBox.length !== 4 || !viewBox.every(Number.isFinite) || viewBox[2] <= 0 || viewBox[3] <= 0)) {
       issues.push({ rule_id: 'VR-09', severity: 'error', message: 'SVG viewBox is malformed; physical page bounds cannot be verified.' });
