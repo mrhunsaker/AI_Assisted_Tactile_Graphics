@@ -314,6 +314,7 @@ def studio() -> None:
         error_status.update()
         generate_button.disable()
         slimsam_button.disable()
+        semantic_button.disable()
         refine_button.disable()
         progress.text = ""
         progress.update()
