@@ -184,3 +184,14 @@ def test_label_clearance_uses_nested_transformed_obstacle_geometry():
         and issue.details["against_element_id"] == "moved-obstacle"
         for issue in report.issues
     )
+
+def test_physical_page_dimensions_are_required_for_bounds_validation():
+    svg = f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="{INKSCAPE}" xmlns:sodipodi="{SODIPODI}"/>'
+    report = validate_tactile_svg(svg)
+    assert any(issue.rule_id == "VR-09" and "positive physical width and height" in issue.message for issue in report.issues)
+
+
+def test_malformed_viewbox_is_reported_without_crashing():
+    svg = f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="{INKSCAPE}" xmlns:sodipodi="{SODIPODI}" width="100mm" height="100mm" viewBox="0 nope 100 100"/>'
+    report = validate_tactile_svg(svg)
+    assert any(issue.rule_id == "VR-09" and "viewBox is malformed" in issue.message for issue in report.issues)
