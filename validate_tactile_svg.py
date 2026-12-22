@@ -541,9 +541,11 @@ def validate_tactile_svg(
     obstacle_boxes: list[tuple[str | None, tuple[float, float, float, float]]] = []
     parent_map = {child: parent for parent in root.iter() for child in parent}
     viewbox_scale = 1.0
-    if page_width_mm is not None and page_height_mm is not None and viewbox_raw:
-        if vb and len(vb) == 4 and vb[2] > 0 and vb[3] > 0:
-            viewbox_scale = min(page_width_mm / vb[2], page_height_mm / vb[3])
+    if (
+        page_width_mm is not None and page_height_mm is not None and viewbox_raw
+        and vb and len(vb) == 4 and vb[2] > 0 and vb[3] > 0
+    ):
+        viewbox_scale = min(page_width_mm / vb[2], page_height_mm / vb[3])
 
     def transformed_bbox(element: ET.Element) -> tuple[float, float, float, float] | None:
         bbox = approx_bbox(element, default_unit)
