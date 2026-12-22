@@ -37,4 +37,4 @@ Prompt guidance and machine checks are aids, not certification. They do not cert
 
 ## Scope
 
-The application supports JPG/JPEG, PNG, BMP, and SVG uploads. Raster preprocessing and OCR are local; SVG generation is performed by the configured LLM provider. The default OCR engine uses the TactiDiagram PaddleOCR model pairing through RapidOCR and ONNX Runtime. See the detailed guides for model, data-flow, and failure-mode descriptions.
+The application supports JPG/JPEG, PNG, BMP, and SVG uploads. Raster preprocessing and OCR are local; SVG generation is performed by the configured LLM provider. The default OCR engine uses the TactiDiagram PaddleOCR model pairing through RapidOCR and ONNX Runtime. An explicit optional Florence-2 action can add unverified region descriptions and approximate boxes for review. See the detailed guides for model, data-flow, and failure-mode descriptions.
