@@ -473,7 +473,12 @@ def validate_tactile_svg(
         if not label:
             issues.append(ValidationIssue("VR-02", "error", "Top-level layer <g> missing inkscape:label.", element_id=gid))
         else:
-            layer_labels[label] = g
+            if label in layer_labels:
+                issues.append(ValidationIssue(
+                    "VR-02", "error", f"Duplicate Inkscape layer label: {label}.", element_id=gid
+                ))
+            else:
+                layer_labels[label] = g
         if locked == "true":
             issues.append(ValidationIssue("VR-02", "error", "Layer is locked (sodipodi:insensitive='true').", element_id=gid))
 
