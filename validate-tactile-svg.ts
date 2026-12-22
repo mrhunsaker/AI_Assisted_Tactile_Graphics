@@ -340,6 +340,84 @@ export function validateTactileSvg(
     issues.push({ rule_id: 'VR-04', severity: 'error', message: 'UEB Braille label layer must not be rotated or skewed.' });
   }
 
+  // VR-05: minimum label-to-obstacle clearance, including nested groups and transforms.
+  const labelEntries = labelLayer ? walkSvg(labelLayer, 'text') : [];
+  const obstacles: Array<{ node: XmlNode; ancestors: XmlNode[]; box: [number, number, number, number] }> = [];
+  for (const layerName of ['03_Primary_Lines_And_Axes', '04_Lead_Lines', '05_Point_Symbols']) {
+    const layer = layerMap.get(layerName);
+    if (!layer) continue;
+    for (const tag of ['line', 'rect', 'circle', 'ellipse', 'polyline', 'polygon']) {
+      for (const entry of walkSvg(layer, tag)) {
+        const box = simpleBounds(entry.node, tag, defaultUnit);
+        if (!box) continue;
+        const transformed = transformedBounds(box, [...entry.ancestors, entry.node], defaultUnit);
+        if (transformed) obstacles.push({ ...entry, box: transformed });
+      }
+    }
+  }
+  for (const label of labelEntries) {
+    const rawBox = simpleBounds(label.node, 'text', defaultUnit);
+    if (!rawBox) continue;
+    const labelBox = transformedBounds(rawBox, [...label.ancestors, label.node], defaultUnit);
+    if (!labelBox) continue;
+    for (const obstacle of obstacles) {
+      const gap = boxGap(labelBox, obstacle.box);
+      if (gap < 3.175) {
+        issues.push({
+          rule_id: 'VR-05', severity: 'error',
+          message: `Clearance ${gap.toFixed(2)} mm is below minimum 3.175 mm (1/8 in).`,
+          element_id: typeof label.node['@_id'] === 'string' ? label.node['@_id'] : undefined,
+          details: {
+            against_element_id: typeof obstacle.node['@_id'] === 'string' ? obstacle.node['@_id'] : undefined,
+            gap_mm: Number(gap.toFixed(3)),
+          },
+        });
+      }
+    }
+  }
+
+  // VR-09: physical page bounds after nested affine transforms and viewBox mapping.
+  const pageWidth = toMm(root['@_width'], defaultUnit);
+  const pageHeight = toMm(root['@_height'], defaultUnit);
+  const viewBoxRaw = String(root['@_viewBox'] ?? '');
+  const viewBox = viewBoxRaw.trim() ? viewBoxRaw.trim().split(/[\\s,]+/).map(Number) : null;
+  if (pageWidth !== null && pageHeight !== null) {
+    if (viewBox && (viewBox.length !== 4 || !viewBox.every(Number.isFinite) || viewBox[2] <= 0 || viewBox[3] <= 0)) {
+      issues.push({ rule_id: 'VR-09', severity: 'error', message: 'SVG viewBox is malformed; physical page bounds cannot be verified.' });
+    } else {
+      const vbScale = viewBox ? Math.min(pageWidth / viewBox[2], pageHeight / viewBox[3]) : 1;
+      const offsetX = viewBox ? (pageWidth - viewBox[2] * vbScale) / 2 - viewBox[0] * vbScale : 0;
+      const offsetY = viewBox ? (pageHeight - viewBox[3] * vbScale) / 2 - viewBox[1] * vbScale : 0;
+      for (const tag of ['path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'image', 'use']) {
+        for (const entry of walkSvg(root, tag)) {
+          const rawBox = simpleBounds(entry.node, tag, defaultUnit);
+          if (!rawBox) continue;
+          const transformed = transformedBounds(rawBox, [...entry.ancestors, entry.node], defaultUnit);
+          if (!transformed) {
+            issues.push({
+              rule_id: 'VR-09', severity: 'error',
+              message: 'Unsupported or malformed SVG transform prevents reliable page-bound validation.',
+              element_id: typeof entry.node['@_id'] === 'string' ? entry.node['@_id'] : undefined,
+            });
+            continue;
+          }
+          const box = [
+            transformed[0] * vbScale + offsetX, transformed[1] * vbScale + offsetY,
+            transformed[2] * vbScale + offsetX, transformed[3] * vbScale + offsetY,
+          ];
+          if (box[0] < -0.01 || box[1] < -0.01 || box[2] > pageWidth + 0.01 || box[3] > pageHeight + 0.01) {
+            issues.push({
+              rule_id: 'VR-09', severity: 'error',
+              message: 'Rendered element extends beyond the physical SVG page bounds.',
+              element_id: typeof entry.node['@_id'] === 'string' ? entry.node['@_id'] : undefined,
+              details: { bbox_mm: box.map(v => Number(v.toFixed(3))), page_mm: [pageWidth, pageHeight] },
+            });
+          }
+        }
+      }
+    }
+  }
+
   // VR-06: Component variety caps (<= 5)
   const textures = new Set<string>();
   const lineStyles = new Set<string>();
