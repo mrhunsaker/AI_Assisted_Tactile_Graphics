@@ -27,16 +27,28 @@ def _load_model():
         with _MODEL_LOCK:
             if _MODEL is None or _PROCESSOR is None:
                 import torch
+                from unittest.mock import patch
                 from transformers import AutoModelForCausalLM, AutoProcessor
+                from transformers.dynamic_module_utils import get_imports
 
-                processor = AutoProcessor.from_pretrained(
-                    MODEL_ID, trust_remote_code=True
-                )
-                model = AutoModelForCausalLM.from_pretrained(
-                    MODEL_ID,
-                    trust_remote_code=True,
-                    torch_dtype=torch.float32,
-                )
+                def without_optional_flash_attention(filename):
+                    imports = get_imports(filename)
+                    if str(filename).endswith("modeling_florence2.py") and "flash_attn" in imports:
+                        imports.remove("flash_attn")
+                    return imports
+
+                # Florence-2 model metadata has historically declared flash-attn as
+                # mandatory even for CPU inference. Use PyTorch SDPA instead.
+                with patch("transformers.dynamic_module_utils.get_imports", without_optional_flash_attention):
+                    model = AutoModelForCausalLM.from_pretrained(
+                        MODEL_ID,
+                        trust_remote_code=True,
+                        torch_dtype=torch.float32,
+                        attn_implementation="sdpa",
+                    )
+                    processor = AutoProcessor.from_pretrained(
+                        MODEL_ID, trust_remote_code=True
+                    )
                 model.eval()
                 _PROCESSOR, _MODEL = processor, model
     return _PROCESSOR, _MODEL
