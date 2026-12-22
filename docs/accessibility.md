@@ -28,3 +28,8 @@ Raster uploads are checked against their file extension and actual image format,
 GitHub Actions runs an axe-core WCAG scan against the rendered interface and keyboard smoke tests. Python tests verify key accessibility contracts and upload validation. These automated checks do not replace manual keyboard and screen-reader testing with combinations such as NVDA + Firefox/Chrome, JAWS + Chrome/Edge, and VoiceOver + Safari. NiceGUI and browser/Quasar updates can change rendered accessibility semantics, so verify the live interface after dependency upgrades.
 
 The image content itself is not made accessible by these UI changes. Add a human-authored text description workflow separately if image-content access becomes a requirement.
+
+
+## Semantic review content
+
+Optional Florence-2 region descriptions are exposed as text in the local-analysis findings area. They are unverified suggestions, not accessible names for the source image or generated SVG. Reviewers must compare them with the original and must not treat geometric OCR overlaps as confirmed relationships. The semantic action and its completion/failure status are presented through the same UI status and progress mechanisms as the other local operations.

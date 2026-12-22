@@ -1002,3 +1002,9 @@ Both validators cover XML/namespace integrity (VR-01), Inkscape layer editabilit
 > 20. ui.upload \- NiceGUI, [https\://nicegui.io/documentation/upload](https://nicegui.io/documentation/upload)  
 > 21. User Fixture \- NiceGUI, [https\://nicegui.io/documentation/user](https://nicegui.io/documentation/user)  
 > 22. nicegui.testing with User fixture for upload file ui.upload, [https\://stackoverflow.com/questions/79833442/nicegui-testing-with-user-fixture-for-upload-file-ui-upload](https://stackoverflow.com/questions/79833442/nicegui-testing-with-user-fixture-for-upload-file-ui-upload)
+
+## Current application integration: optional semantic diagram analysis
+
+The NiceGUI application now has an explicit, optional local semantic-review action implemented in `app/semantic.py`. It uses Florence-2 Base FT (`microsoft/Florence-2-base-ft`) with the dense-region-captioning task to produce approximate region descriptions and pixel bounding boxes. The model is loaded lazily through Transformers and PyTorch only after the user invokes the action. Results are added to the local analysis report and may be included as advisory context in a later LLM SVG request.
+
+This implementation does not constitute automated diagram understanding or verified relationship extraction. OCR remains the source of candidate printed text; geometric overlap between OCR and semantic boxes is only a review hint. Captions and boxes are unverified, do not become SVG/Braille labels automatically, and do not drive SlimSAM. The first run may download model weights and custom model code from Hugging Face; the latter is loaded with `trust_remote_code=True`, which is a local code-execution trust boundary. See [the semantic diagram understanding guide](docs/semantic-understanding.md) for the current implementation and evaluation requirements.

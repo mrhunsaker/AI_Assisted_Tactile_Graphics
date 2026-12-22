@@ -507,3 +507,7 @@ Several operational tensions govern how this JSON skill behaves in real tactile-
 > 20. How to Optimize & Minify SVG Files Online: Reduce Size up to 60, [https\://zerofytools.com/blog/how-to-optimize-svg-files-reduce-file-size](https://zerofytools.com/blog/how-to-optimize-svg-files-reduce-file-size)  
 > 21. Structured Outputs & JSON Mode in LLMs Explained \- AI Agents Kit, [https\://aiagentskit.com/blog/structured-outputs-and-json-mode-explained/](https://aiagentskit.com/blog/structured-outputs-and-json-mode-explained/)  
 > 22. Testing LLM JSON Schema Enum Compliance \- QASkills.sh, [https\://qaskills.sh/blog/testing-llm-json-schema-enum-compliance](https://qaskills.sh/blog/testing-llm-json-schema-enum-compliance)
+
+## Optional semantic-analysis boundary
+
+The application may supply local Florence-2 region captions and approximate boxes as advisory context during SVG generation. These descriptions are not authoritative component names, scientific facts, or verified label-to-part relationships. OCR overlap is geometric only. The generation agent must verify suggestions against the original source and must never automatically create or approve tactile labels, Braille, keys, or relationships from them. The original source and independently verified human-reviewed content remain authoritative. See [Semantic diagram understanding](docs/semantic-understanding.md).

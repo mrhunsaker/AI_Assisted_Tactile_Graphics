@@ -8,6 +8,7 @@ A local-first, human-reviewed NiceGUI workflow for turning source figures into e
 - First-time use: [User guide](user-guide.md)
 - Understand the system: [Architecture](architecture.md) and [end-to-end workflow](workflow.md)
 - OCR and image analysis: [Preprocessing and OCR](preprocessing.md)
+- Optional semantic analysis: [Semantic diagram understanding](semantic-understanding.md)
 - Output review: [SVG safety and validation](validation.md)
 - Provider setup: [Provider configuration](providers.md)
 - Interface accessibility: [Accessibility guide](accessibility.md)
@@ -21,14 +22,18 @@ flowchart TD
     B -->|Raster| C[Local normalization, CV and OCR]
     B -->|SVG| D[Parse and safety-check vector source]
     C --> E[Human review of OCR]
-    D --> F[Assemble source and prompt]
-    E --> F
-    F --> G[LLM generates SVG]
-    G --> H[Safety gate]
-    H --> I[Structural report]
-    I --> J[Human review and export]
-    J --> K[Optional refinement]
-    K --> F
+    E --> F{Run optional semantic analysis?}
+    F -->|Yes| G[Local Florence-2 region descriptions and approximate boxes]
+    G --> H[Unverified review hints]
+    H --> I[Assemble source and prompt]
+    F -->|No| I
+    D --> I
+    I --> J[LLM generates SVG]
+    J --> K[Safety gate]
+    K --> L[Structural report]
+    L --> M[Human review and export]
+    M --> N[Optional refinement]
+    N --> I
 ~~~
 
 ## Standards and accessibility disclaimer
@@ -37,4 +42,4 @@ Prompt guidance and machine checks are aids, not certification. They do not cert
 
 ## Scope
 
-The application supports JPG/JPEG, PNG, BMP, and SVG uploads. Raster preprocessing and OCR are local; SVG generation is performed by the configured LLM provider. The default OCR engine uses the TactiDiagram PaddleOCR model pairing through RapidOCR and ONNX Runtime. See the detailed guides for model, data-flow, and failure-mode descriptions.
+The application supports JPG/JPEG, PNG, BMP, and SVG uploads. Raster preprocessing and OCR are local; SVG generation is performed by the configured LLM provider. The default OCR engine uses the TactiDiagram PaddleOCR model pairing through RapidOCR and ONNX Runtime. An explicit optional Florence-2 action can add unverified region descriptions and approximate boxes for review. See the detailed guides for model, data-flow, and failure-mode descriptions.

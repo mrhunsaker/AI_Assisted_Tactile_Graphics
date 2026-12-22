@@ -13,6 +13,9 @@ flowchart LR
     Browser[Browser / NiceGUI UI] <--> Main[app/main.py]
     Main --> Config[app/config.py]
     Main --> Pre[app/preprocess.py]
+    Main --> Sem[app/semantic.py]
+    Sem --> Florence[Florence-2 Base FT]
+    Florence --> Torch[Transformers and PyTorch]
     Pre --> Pillow[Pillow]
     Pre -. optional .-> CV[OpenCV and NumPy]
     Pre --> Rapid[RapidOCR]
@@ -37,6 +40,7 @@ flowchart LR
 | app/main.py | UI, per-page state, upload handling, orchestration, progress and downloads | Does not perform OCR or provider API implementation itself |
 | app/config.py | Reads provider, model, host and port settings | Does not manage secrets beyond environment loading |
 | app/preprocess.py | Pillow normalization, optional OpenCV geometry, PaddleOCR execution and report creation | Best-effort analysis; source upload is not modified |
+| app/semantic.py | Lazy Florence-2 dense-region captioning, bounding-box normalization and tentative OCR overlap hints | Explicit opt-in only; results are unverified and do not create labels |
 | app/llm.py | Provider image derivative, prompt assembly, LiteLLM streaming and SVG extraction | Does not certify the generated SVG |
 | app/svg_safety.py | Rejects selected active SVG content and external references | Conservative gate, not a sanitizer |
 | app/validator.py | Re-exports the Python validator API | Thin adapter |
@@ -53,6 +57,7 @@ sequenceDiagram
     participant UI as NiceGUI / main.py
     participant Prep as preprocess.py
     participant OCR as RapidOCR / ONNX
+    participant Sem as semantic.py / Florence-2
     participant LLM as llm.py / LiteLLM
     participant Model as Configured provider
     participant Safe as SVG safety
@@ -70,6 +75,11 @@ sequenceDiagram
         OCR-->>Prep: Text, confidence, quadrilaterals
         Prep-->>UI: Report, preview and candidate labels
         User->>UI: Correct / include / exclude labels
+        opt Explicit semantic-analysis action
+            UI->>Sem: Normalized raster and OCR boxes
+            Sem->>Sem: Lazy-load Florence-2; dense-region captioning
+            Sem-->>UI: Unverified descriptions, boxes and geometric OCR hints
+        end
     else SVG source
         UI->>UI: Parse XML and apply SVG safety gate
         UI->>UI: Retain SVG as vector text; skip raster OCR
@@ -98,9 +108,9 @@ A page creates a temporary workspace and a state dictionary containing:
 | svg | Latest generated SVG string, or null before generation |
 | iteration | Successful generation iteration counter |
 | busy | Whether a generation/refinement request is active |
-| analysis_report | Structured local analysis findings |
+| analysis_report | Structured local analysis findings, including optional semantic suggestions |
 | analysis_preview | Path to the edge-analysis preview |
-| preprocessing | Whether upload analysis is active |
+| preprocessing | Whether upload or explicit semantic analysis is active |
 | reviewed_labels | OCR candidate text, confidence, geometry and accepted flag |
 | companion | Latest companion worksheet text |
 
@@ -112,6 +122,10 @@ stateDiagram-v2
     Empty --> Preprocessing: Valid upload
     Preprocessing --> Ready: Analysis complete
     Preprocessing --> Ready: Analysis unavailable / SVG skipped
+    Ready --> SemanticAnalysis: Run local semantic analysis
+    ReadyWithOutput --> SemanticAnalysis: Run local semantic analysis
+    SemanticAnalysis --> Ready: Suggestions or reported error
+    SemanticAnalysis --> ReadyWithOutput: Suggestions or error; prior output retained
     Ready --> Generating: Generate
     Generating --> ReadyWithOutput: Safe SVG returned
     Generating --> Ready: Provider / safety error
@@ -130,6 +144,7 @@ The application uses a temporary directory per browser page. It does not provide
 | Original raster upload | Stored in the page workspace; locally analyzed | Yes, as a provider-ready image attachment |
 | Normalized raster image | Local Pillow output | No, unless represented indirectly by the separate edge preview |
 | OCR candidates | Local inference and browser review | Accepted, non-empty labels are included in the prompt |
+| Semantic descriptions and boxes | Optional local Florence-2 inference and review | Included as advisory analysis JSON if later generating SVG; not sent separately to provider |
 | Analysis report | Local JSON structure | Yes, as advisory prompt context |
 | Edge-analysis preview | Local PNG | Yes, as a secondary image attachment |
 | Original SVG upload | Parsed and safety-checked locally | Yes, as SVG text |
@@ -155,6 +170,7 @@ The provider derivative is EXIF-corrected, converted to RGB, transparent pixels 
 
 - OpenCV missing: Pillow baseline and OCR can still run; line and contour analysis is omitted.
 - RapidOCR / ONNX / model unavailable: OCR status is recorded as unavailable or not installed; the user can continue with other analysis and original source.
+- Florence-2 dependency/model/inference unavailable: semantic status and message are recorded; OCR, LLM generation, and SlimSAM remain available.
 - SVG input: raster analysis and OCR are skipped.
 - Provider text-only model with raster input: generation fails explicitly when LLM_SUPPORTS_VISION is false.
 - Provider error or malformed response: error is logged; no new SVG is committed to session state.

@@ -7,7 +7,7 @@ Use Python 3.14 or newer. For the Python app and tests:
 ~~~bash
 python -m venv .venv
 source .venv/bin/activate
-pip install -e '.[dev,vision]'
+pip install -e '.[dev,vision,semantic]'
 ~~~
 
 Node.js 24 or newer is required for the Node validator tests. Documentation dependencies are in the docs extra.
@@ -19,6 +19,7 @@ Node.js 24 or newer is required for the Node validator tests. Documentation depe
 | app/main.py | NiceGUI page, session state, upload/generation orchestration and downloads |
 | app/config.py | Environment-backed provider/model/host/port settings |
 | app/preprocess.py | Pillow, optional OpenCV and PaddleOCR local analysis |
+| app/semantic.py | Lazy optional Florence-2 local region captioning and OCR overlap hints |
 | app/llm.py | Image preparation, LiteLLM prompt and streaming generation |
 | app/svg_safety.py | SVG active-content and external-reference rejection |
 | app/validator.py | Adapter to Python validator |
@@ -44,7 +45,7 @@ npm test
 
 The GitHub Actions workflow runs Python 3.14, compilation, pytest, Ruff, and Node 24 XML validator tests. The documentation workflow builds the documentation configurations and deploys the Zensical site from main.
 
-The unit tests mock PaddleOCR where appropriate. They verify configuration and data conversion without downloading or executing the full OCR models. CI does not establish real-world OCR accuracy or localization performance.
+The unit tests mock PaddleOCR where appropriate. Semantic unit tests cover region normalization and geometric OCR overlap hints without loading model weights; CI does not run Florence-2 inference. They verify configuration and data conversion without downloading or executing the full OCR models. CI does not establish real-world OCR accuracy or localization performance.
 
 ## 4. Build documentation
 

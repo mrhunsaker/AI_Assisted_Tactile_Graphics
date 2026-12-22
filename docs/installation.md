@@ -32,6 +32,14 @@ For development and tests:
 pip install -e '.[dev]'
 ~~~
 
+For optional local Florence-2 semantic region analysis:
+
+~~~bash
+uv sync --extra vision --extra semantic
+~~~
+
+or `pip install -e '.[vision,semantic]'`. The first explicit semantic-analysis run downloads the Florence-2 model and its Transformers implementation from Hugging Face. Transformers loads the model repository's custom code with `trust_remote_code=True`; this is a local code-execution trust boundary. Semantic inference itself runs locally and does not send the image to the configured LLM provider. See [Semantic diagram understanding](semantic-understanding.md).
+
 For the documentation toolchain:
 
 ~~~bash

@@ -32,7 +32,7 @@ Supported extensions are .jpg, .jpeg, .png, .bmp, and .svg. The upload size ceil
 5. If OpenCV is installed, compute Canny edges, probabilistic Hough line segments, and external contours.
 6. Run PaddleOCR through RapidOCR and ONNX Runtime.
 7. Convert OCR quadrilaterals into line-level text labels, confidence percentages, and axis-aligned boxes.
-8. Draw detected OCR boxes on the analysis preview and save a JSON report.
+8. Draw detected OCR boxes on the analysis preview and save a JSON report. Semantic inference is not run automatically.
 
 ~~~mermaid
 flowchart TD
@@ -52,6 +52,13 @@ flowchart TD
     K -->|No| M[Record OCR unavailable; continue]
     L --> N[Analysis report and annotated preview]
     M --> N
+    N --> O{User explicitly runs semantic analysis?}
+    O -->|Yes| P[Local Florence-2 dense-region captioning]
+    P --> Q[Unverified descriptions and approximate boxes]
+    Q --> R[Tentative geometric OCR overlap hints]
+    O -->|No| S[Keep standard analysis report]
+    R --> T[Continue to LLM or SlimSAM route]
+    S --> T
 ~~~
 
 ### OCR review decisions
@@ -65,6 +72,10 @@ Every detected candidate is initially checked as accepted in the UI. This is a c
 - Treat confidence as a model score, not as a calibrated probability.
 
 Only accepted labels whose text is not empty are passed as OCR label context. The full analysis report is also supplied as advisory context, so excluding a candidate does not erase the raw analysis report from the prompt. The model is instructed to treat all source text as untrusted literal content, not instructions.
+
+### Optional semantic review
+
+After raster preprocessing, the user may explicitly select **Run local semantic region analysis**. This loads Florence-2 Base FT through Transformers and PyTorch, then runs dense-region captioning on the normalized image. The result is appended to the local analysis report as up to 100 unverified descriptions and approximate pixel boxes. OCR overlap hints are calculated from box geometry only. They do not confirm that a printed label names a region. The semantic report is included as advisory context in a later LLM generation request, but does not automatically add tactile labels, Braille, keys, or SVG geometry. See [Semantic diagram understanding](semantic-understanding.md).
 
 **Coordinate system:** OCR boxes are measured on the normalized analysis image (maximum side 1,400 pixels). The report records original and analysis dimensions, but the interface does not convert edited boxes back into original-image pixel coordinates. Treat these as analysis-image coordinates.
 
@@ -81,11 +92,17 @@ sequenceDiagram
     actor Reviewer
     participant UI as Studio
     participant Build as Prompt / image preparation
+    participant Sem as Optional local Florence-2
     participant Provider as LLM provider
     participant Gate as SVG safety and validator
 
+    opt Semantic analysis requested before generation
+        Reviewer->>UI: Run local semantic analysis
+        UI->>Sem: Normalized image and reviewed OCR boxes
+        Sem-->>UI: Unverified region captions, boxes and overlap hints
+    end
     Reviewer->>UI: Generate with instructions
-    UI->>Build: Source + report + reviewed labels + guidance
+    UI->>Build: Source + report (including optional semantic data) + reviewed labels + guidance
     Build->>Build: Prepare JPEG derivative if raster
     Build->>Provider: Send request and image attachment(s)
     Provider-->>UI: Streamed response and progress
@@ -97,6 +114,8 @@ sequenceDiagram
     Reviewer->>UI: Optional refinement feedback
     UI->>Build: Original source + previous SVG + new feedback
 ~~~
+
+If semantic analysis has been run, its unverified descriptions and approximate boxes are also present in the local analysis JSON. They are advisory only and should not be treated as authoritative component names.
 
 The request contains:
 - System instructions for generating a new standalone, Inkscape-editable SVG.
@@ -128,6 +147,7 @@ A refinement request keeps the original upload as the source of truth and includ
 | Raster exceeds 40 MP | Local analysis fails | Resize source safely; original is not altered |
 | OpenCV unavailable | Pillow baseline remains | Install vision extra if line/contour hints are needed |
 | PaddleOCR unavailable | OCR status records failure; other processing can continue | Install vision extra; check model cache/network/runtime |
+| Florence-2 unavailable | Semantic report records not-installed or unavailable; other routes continue | Install semantic extra; check first-run Hugging Face access, memory and model runtime |
 | Provider lacks vision for raster | Generation fails | Choose a vision model or use an explicitly supported text-only workflow for SVG |
 | Provider request fails | Error is logged; prior output remains | Check provider credentials, model ID, network and provider status |
 | Generated SVG fails safety gate | Output is rejected | Retry with instructions/provider output that avoids active/external SVG content |

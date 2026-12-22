@@ -1,6 +1,13 @@
 name: Documentation
 
 on:
+  pull_request:
+    paths:
+      - "docs/**"
+      - "zensical.toml"
+      - "mkdocs.yml"
+      - "pyproject.toml"
+      - ".github/workflows/docs.yml"
   push:
     branches: [main, feat/nicegui-tactile-graphics-studio, feat/local-figure-analysis-and-generation-telemetry]
     paths:
