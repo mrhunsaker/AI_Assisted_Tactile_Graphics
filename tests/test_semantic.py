@@ -44,3 +44,14 @@ def test_ocr_nonoverlap_does_not_create_hint():
     )
 
     assert regions[0]["ocr_overlap_hints"] == []
+
+
+def test_region_limit_counts_only_valid_normalized_regions():
+    from app.semantic import _MAX_REGIONS
+
+    labels = [""] + [f"region {i}" for i in range(_MAX_REGIONS + 2)]
+    boxes = [[0, 0, 0, 0]] + [[i, 1, i + 1, 2] for i in range(_MAX_REGIONS + 2)]
+    regions = _normalize_regions({"labels": labels, "bboxes": boxes}, 1000, 100)
+
+    assert len(regions) == _MAX_REGIONS
+    assert regions[-1]["description"] == f"region {_MAX_REGIONS - 1}"

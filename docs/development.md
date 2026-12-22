@@ -47,6 +47,16 @@ The GitHub Actions workflow runs Python 3.14, compilation, pytest, Ruff, and Nod
 
 The unit tests mock PaddleOCR where appropriate. Semantic unit tests cover region normalization and geometric OCR overlap hints without loading model weights; CI does not run Florence-2 inference. They verify configuration and data conversion without downloading or executing the full OCR models. CI does not establish real-world OCR accuracy or localization performance.
 
+### Optional real-model smoke tests
+
+The model checkpoints are intentionally not downloaded or executed in ordinary CI. To verify the actual SlimSAM and Florence-2 checkpoints on a machine with sufficient memory and network access:
+
+~~~bash
+pip install -e '.[slimsam,semantic]'
+TACTILE_RUN_MODEL_SMOKE=1 pytest -q tests/test_model_smoke.py
+~~~
+
+This command downloads the model code and weights from Hugging Face on first use and runs local inference. Florence-2 currently uses Transformers `trust_remote_code=True`; review the model repository and pin a reviewed revision before using it in a controlled production environment. The smoke tests verify that inference executes, not segmentation quality or tactile correctness.
 ## 4. Build documentation
 
 ~~~bash

@@ -245,6 +245,12 @@ def approx_bbox(elem: ET.Element, default_unit: str) -> tuple[float, float, floa
         cy = to_mm(elem.get("cy", "0"), default_unit) or 0.0
         r = to_mm(elem.get("r", "0"), default_unit) or 0.0
         bbox = (cx - r, cy - r, cx + r, cy + r)
+    elif tag == "ellipse":
+        cx = to_mm(elem.get("cx", "0"), default_unit) or 0.0
+        cy = to_mm(elem.get("cy", "0"), default_unit) or 0.0
+        rx = to_mm(elem.get("rx", "0"), default_unit) or 0.0
+        ry = to_mm(elem.get("ry", "0"), default_unit) or 0.0
+        bbox = (cx - rx, cy - ry, cx + rx, cy + ry)
     elif tag == "line":
         x1 = to_mm(elem.get("x1", "0"), default_unit) or 0.0
         y1 = to_mm(elem.get("y1", "0"), default_unit) or 0.0
@@ -281,6 +287,64 @@ def approx_bbox(elem: ET.Element, default_unit: str) -> tuple[float, float, floa
         stroke = 0.0
     pad = max(stroke, 0.0) / 2.0
     return (bbox[0] - pad, bbox[1] - pad, bbox[2] + pad, bbox[3] + pad)
+
+def _parse_svg_transform(value: str) -> list[tuple[str, list[float]]] | None:
+    """Parse supported affine SVG transforms; return None for unknown syntax."""
+    operations: list[tuple[str, list[float]]] = []
+    matches = list(re.finditer(r"([A-Za-z]+)\s*\(([^)]*)\)", value))
+    remainder = re.sub(r"[A-Za-z]+\s*\([^)]*\)", "", value).strip(" ,\t\r\n")
+    if remainder:
+        return None
+    for match in matches:
+        name = match.group(1).lower()
+        try:
+            args = [float(v) for v in re.split(r"[\s,]+", match.group(2).strip()) if v]
+        except ValueError:
+            return None
+        expected = {"matrix": (6,), "translate": (1, 2), "scale": (1, 2), "rotate": (1, 3)}.get(name)
+        if expected is None or len(args) not in expected or not all(math.isfinite(v) for v in args):
+            return None
+        operations.append((name, args))
+    return operations if operations or not value.strip() else None
+
+
+def _apply_svg_transforms(
+    bbox: tuple[float, float, float, float],
+    ancestors: list[ET.Element],
+    default_unit: str,
+) -> tuple[float, float, float, float] | None:
+    """Apply element-to-root affine transforms to an axis-aligned box in mm."""
+    points = [(bbox[0], bbox[1]), (bbox[0], bbox[3]), (bbox[2], bbox[1]), (bbox[2], bbox[3])]
+    unit_mm = to_mm("1", default_unit) or 1.0
+    for ancestor in ancestors:
+        raw = ancestor.get("transform")
+        if not raw:
+            continue
+        operations = _parse_svg_transform(raw)
+        if operations is None:
+            return None
+        for name, args in reversed(operations):
+            if name == "matrix":
+                a, b, c, d, e, f = args
+                points = [(a*x+c*y+e*unit_mm, b*x+d*y+f*unit_mm) for x, y in points]
+            elif name == "translate":
+                dx, dy = args[0], args[1] if len(args) == 2 else 0.0
+                points = [(x+dx*unit_mm, y+dy*unit_mm) for x, y in points]
+            elif name == "scale":
+                sx, sy = args[0], args[1] if len(args) == 2 else args[0]
+                points = [(x*sx, y*sy) for x, y in points]
+            elif name == "rotate":
+                angle = math.radians(args[0])
+                cx, cy = (args[1], args[2]) if len(args) == 3 else (0.0, 0.0)
+                cx *= unit_mm
+                cy *= unit_mm
+                co, si = math.cos(angle), math.sin(angle)
+                points = [
+                    (cx+co*(x-cx)-si*(y-cy), cy+si*(x-cx)+co*(y-cy))
+                    for x, y in points
+                ]
+    xs, ys = zip(*points)
+    return (min(xs), min(ys), max(xs), max(ys))
 
 def bbox_gap(a: tuple[float, float, float, float], b: tuple[float, float, float, float]) -> float:
     dx = max(a[0] - b[2], b[0] - a[2], 0.0)
@@ -340,8 +404,74 @@ def validate_tactile_svg(
         issues.append(ValidationIssue("VR-01", "error", f"Missing or invalid xmlns:sodipodi declaration (expected {SODIPODI_NS})."))
 
     width_attr = root.get("width", "")
+    height_attr = root.get("height", "")
     w_match = LENGTH_RE.match(width_attr)
     default_unit = (w_match.group(2) if w_match and w_match.group(2) else "mm").lower()
+    page_width_mm = to_mm(width_attr, default_unit)
+    page_height_mm = to_mm(height_attr, default_unit)
+    viewbox_raw = root.get("viewBox") or root.get("viewbox")
+    if page_width_mm is None or page_height_mm is None or page_width_mm <= 0 or page_height_mm <= 0:
+        issues.append(ValidationIssue(
+            "VR-09", "error", "SVG must declare positive physical width and height to validate page bounds."
+        ))
+    else:
+        try:
+            vb = [float(v) for v in re.split(r"[\s,]+", viewbox_raw.strip()) if v] if viewbox_raw else None
+        except ValueError:
+            vb = [float("nan")]
+        if vb and (len(vb) != 4 or vb[2] <= 0 or vb[3] <= 0):
+            issues.append(ValidationIssue("VR-09", "error", "SVG viewBox is malformed; physical page bounds cannot be verified."))
+        else:
+            if vb:
+                scale = min(page_width_mm / vb[2], page_height_mm / vb[3])
+                offset_x = (page_width_mm - vb[2] * scale) / 2 - vb[0] * scale
+                offset_y = (page_height_mm - vb[3] * scale) / 2 - vb[1] * scale
+            else:
+                scale, offset_x, offset_y = 1.0, 0.0, 0.0
+            parent_map = {child: parent for parent in root.iter() for child in parent}
+            excluded = {"defs", "clipPath", "mask", "marker", "pattern", "symbol"}
+            drawable = {"path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "text", "image", "use"}
+            for element in root.iter():
+                if local_tag(element.tag) not in drawable:
+                    continue
+                ancestors = [element]
+                parent = parent_map.get(element)
+                excluded_parent = False
+                while parent is not None:
+                    if local_tag(parent.tag) in excluded:
+                        excluded_parent = True
+                        break
+                    ancestors.append(parent)
+                    parent = parent_map.get(parent)
+                if excluded_parent:
+                    continue
+                bbox = approx_bbox(element, default_unit)
+                if bbox is None:
+                    continue
+                transformed = _apply_svg_transforms(bbox, ancestors, default_unit)
+                if transformed is None:
+                    issues.append(ValidationIssue(
+                        "VR-09", "error",
+                        "Unsupported or malformed SVG transform prevents reliable page-bound validation.",
+                        element_id=element.get("id"),
+                    ))
+                    continue
+                transformed = tuple(
+                    value * scale + (offset_x if i % 2 == 0 else offset_y)
+                    for i, value in enumerate(transformed)
+                )
+                if (
+                    transformed[0] < -0.01 or transformed[1] < -0.01
+                    or transformed[2] > page_width_mm + 0.01
+                    or transformed[3] > page_height_mm + 0.01
+                ):
+                    issues.append(ValidationIssue(
+                        "VR-09", "error",
+                        "Rendered element extends beyond the physical SVG page bounds.",
+                        element_id=element.get("id"),
+                        details={"bbox_mm": [round(v, 3) for v in transformed],
+                                 "page_mm": [page_width_mm, page_height_mm]},
+                    ))
 
     # VR-02: All layers editable in Inkscape
     top_groups = [el for el in root if local_tag(el.tag) == "g"]
@@ -356,11 +486,37 @@ def validate_tactile_svg(
         if not label:
             issues.append(ValidationIssue("VR-02", "error", "Top-level layer <g> missing inkscape:label.", element_id=gid))
         else:
-            layer_labels[label] = g
+            if label in layer_labels:
+                issues.append(ValidationIssue(
+                    "VR-02", "error", f"Duplicate Inkscape layer label: {label}.", element_id=gid
+                ))
+            else:
+                layer_labels[label] = g
         if locked == "true":
             issues.append(ValidationIssue("VR-02", "error", "Layer is locked (sodipodi:insensitive='true').", element_id=gid))
 
-    # VR-03 & VR-04: Zero print text, UEB Unicode only, horizontal labels only
+    # Required editable layers and globally unique element identifiers.
+    required_layers = ["01_Page_Guides_NonPrinting","02_Area_Textures","03_Primary_Lines_And_Axes","04_Lead_Lines","05_Point_Symbols","06_Key_Legend_Samples","07_UEB_Braille_Labels"]
+    for required_label in required_layers:
+        if required_label not in layer_labels:
+            issues.append(ValidationIssue(
+                "VR-02", "error", f"Required editable layer is missing: {required_label}."
+            ))
+    seen_ids: set[str] = set()
+    for element in root.iter():
+        element_id = element.get("id")
+        if not element_id:
+            continue
+        if element_id in seen_ids:
+            issues.append(ValidationIssue(
+                "VR-02", "error", f"Duplicate SVG element id: {element_id}.", element_id=element_id
+            ))
+        else:
+            seen_ids.add(element_id)
+
+    # VR-03 & VR-04: Zero print text, UEB Unicode only, horizontal labels only.
+    # Validate the complete rendered text subtree once per <text>, so nested
+    # <tspan>, <a>, and mixed-content tail text cannot bypass the print-text rule.
     braille_tokens_found: set[str] = set()
     for elem in root.iter():
         tag = local_tag(elem.tag)
@@ -368,10 +524,9 @@ def validate_tactile_svg(
         if tag == "textPath":
             issues.append(ValidationIssue("VR-04", "error", "<textPath> is forbidden; UEB labels must be horizontal.", element_id=eid))
         if tag in {"text", "tspan"}:
-            # Check direct text node and tail only on <text> / <tspan>
-            txt = elem.text or ""
+            txt = "".join(elem.itertext()) if tag == "text" else (elem.text or "")
             if txt.strip():
-                if not BRAILLE_ALLOWED_RE.match(txt):
+                if not BRAILLE_ALLOWED_RE.fullmatch(txt):
                     bad_chars = sorted({c for c in txt if not re.match(r"[\u2800-\u283f\s]", c)})
                     issues.append(
                         ValidationIssue(
@@ -397,10 +552,32 @@ def validate_tactile_svg(
     # VR-05: Minimum 3.175 mm (1/8 in) clearance between labels/points and unrelated strokes
     label_boxes: list[tuple[str | None, tuple[float, float, float, float]]] = []
     obstacle_boxes: list[tuple[str | None, tuple[float, float, float, float]]] = []
+    parent_map = {child: parent for parent in root.iter() for child in parent}
+    viewbox_scale = 1.0
+    if (
+        page_width_mm is not None and page_height_mm is not None and viewbox_raw
+        and vb and len(vb) == 4 and vb[2] > 0 and vb[3] > 0
+    ):
+        viewbox_scale = min(page_width_mm / vb[2], page_height_mm / vb[3])
+
+    def transformed_bbox(element: ET.Element) -> tuple[float, float, float, float] | None:
+        bbox = approx_bbox(element, default_unit)
+        if bbox is None:
+            return None
+        ancestors = [element]
+        parent = parent_map.get(element)
+        while parent is not None:
+            ancestors.append(parent)
+            parent = parent_map.get(parent)
+        transformed = _apply_svg_transforms(bbox, ancestors, default_unit)
+        if transformed is None:
+            return None
+        return tuple(value * viewbox_scale for value in transformed)
+
     if label_layer is not None:
         for el in label_layer.iter():
             if local_tag(el.tag) == "text":
-                bb = approx_bbox(el, default_unit)
+                bb = transformed_bbox(el)
                 if bb:
                     label_boxes.append((el.get("id"), bb))
 
@@ -409,7 +586,7 @@ def validate_tactile_svg(
         if layer is None:
             continue
         for el in layer.iter():
-            bb = approx_bbox(el, default_unit)
+            bb = transformed_bbox(el)
             if bb:
                 obstacle_boxes.append((el.get("id"), bb))
 

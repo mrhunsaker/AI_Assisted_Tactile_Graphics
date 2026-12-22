@@ -96,3 +96,24 @@ def test_default_paddle_engine_matches_tactidiagram_model_pairing(monkeypatch):
     assert captured["Rec.lang_type"] == "en"
     assert captured["Rec.model_type"] == "mobile"
     assert captured["Global.use_cls"] is False
+
+
+def test_opencv_runtime_failure_does_not_skip_ocr(tmp_path: Path, monkeypatch):
+    import sys
+    from types import SimpleNamespace
+
+    source = tmp_path / "opencv-failure.png"
+    Image.new("RGB", (80, 40), "white").save(source)
+    ocr_called = []
+    monkeypatch.setitem(sys.modules, "cv2", SimpleNamespace(Canny=lambda *_: (_ for _ in ()).throw(RuntimeError("cv failure"))))
+    monkeypatch.setattr(
+        "app.preprocess.run_paddle_ocr",
+        lambda _: (ocr_called.append(True) or {"status": "no_text_detected", "labels": []}),
+    )
+
+    result = analyze_figure(source, tmp_path / "work-opencv-failure")
+
+    assert ocr_called == [True]
+    assert result["report"]["computer_vision"]["status"] == "unavailable"
+    assert "cv failure" in result["report"]["computer_vision"]["message"]
+    assert result["preview_path"].is_file()

@@ -84,3 +84,147 @@ def test_path_geometry_participates_in_label_clearance_validation():
 def test_invalid_path_data_is_not_assigned_a_false_bounding_box():
     path = ET.fromstring('<path d="M 0 nope"/>')
     assert approx_bbox(path, "mm") is None
+
+
+def test_print_text_in_tspan_tail_is_rejected():
+    svg = f'''<svg xmlns="http://www.w3.org/2000/svg"
+      xmlns:inkscape="{INKSCAPE}" xmlns:sodipodi="{SODIPODI}">
+      <g inkscape:groupmode="layer" inkscape:label="07_UEB_Braille_Labels">
+        <text><tspan>⠁</tspan>PRINT TEXT</text>
+      </g>
+    </svg>'''
+    report = validate_tactile_svg(svg)
+    assert any(i.rule_id == "VR-03" and i.severity == "error" for i in report.issues)
+
+
+def test_print_text_in_nested_anchor_is_rejected():
+    svg = f'''<svg xmlns="http://www.w3.org/2000/svg"
+      xmlns:inkscape="{INKSCAPE}" xmlns:sodipodi="{SODIPODI}">
+      <g inkscape:groupmode="layer" inkscape:label="07_UEB_Braille_Labels">
+        <text><a href="#target">PRINT TEXT</a></text>
+      </g>
+    </svg>'''
+    report = validate_tactile_svg(svg)
+    assert any(i.rule_id == "VR-03" and i.severity == "error" for i in report.issues)
+
+
+def test_required_layers_and_duplicate_ids_are_reported():
+    layers = "".join(
+        f'<g id="layer-{index}" inkscape:groupmode="layer" inkscape:label="{label}"/>'
+        for index, label in enumerate([
+            "01_Page_Guides_NonPrinting", "02_Area_Textures",
+            "03_Primary_Lines_And_Axes", "04_Lead_Lines",
+            "05_Point_Symbols", "06_Key_Legend_Samples", "07_UEB_Braille_Labels",
+        ])
+    )
+    svg = f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="{INKSCAPE}" xmlns:sodipodi="{SODIPODI}">{layers}<rect id="duplicate"/><circle id="duplicate"/></svg>'
+    report = validate_tactile_svg(svg)
+    assert any("Duplicate SVG element id" in issue.message for issue in report.issues)
+    assert not any("Required editable layer is missing" in issue.message for issue in report.issues)
+
+
+def test_missing_required_layer_is_reported():
+    svg = f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="{INKSCAPE}" xmlns:sodipodi="{SODIPODI}"/>'
+    report = validate_tactile_svg(svg)
+    assert any("Required editable layer is missing" in issue.message for issue in report.issues)
+
+
+def test_transformed_geometry_outside_physical_page_is_rejected():
+    labels = "".join(
+        f'<g id="layer-{index}" inkscape:groupmode="layer" inkscape:label="{label}"/>'
+        for index, label in enumerate([
+            "01_Page_Guides_NonPrinting", "02_Area_Textures",
+            "03_Primary_Lines_And_Axes", "04_Lead_Lines",
+            "05_Point_Symbols", "06_Key_Legend_Samples",
+        ])
+    )
+    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="{INKSCAPE}" xmlns:sodipodi="{SODIPODI}" width="100mm" height="100mm" viewBox="0 0 100 100">
+      {labels}
+      <g id="layer-labels" inkscape:groupmode="layer" inkscape:label="07_UEB_Braille_Labels">
+        <g transform="translate(95 0)"><rect id="off-page" x="0" y="5" width="10" height="10"/></g>
+      </g>
+    </svg>'''
+    report = validate_tactile_svg(svg)
+    assert any(issue.rule_id == "VR-09" and issue.element_id == "off-page" for issue in report.issues)
+
+def test_transformed_geometry_bounds_are_checked_without_viewbox():
+    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="{INKSCAPE}" xmlns:sodipodi="{SODIPODI}" width="100mm" height="100mm">
+      <g inkscape:groupmode="layer" inkscape:label="01_Page_Guides_NonPrinting"/>
+      <g inkscape:groupmode="layer" inkscape:label="02_Area_Textures"/>
+      <g inkscape:groupmode="layer" inkscape:label="03_Primary_Lines_And_Axes"/>
+      <g inkscape:groupmode="layer" inkscape:label="04_Lead_Lines"/>
+      <g inkscape:groupmode="layer" inkscape:label="05_Point_Symbols"/>
+      <g inkscape:groupmode="layer" inkscape:label="06_Key_Legend_Samples"/>
+      <g inkscape:groupmode="layer" inkscape:label="07_UEB_Braille_Labels"><g transform="translate(95 0)"><rect id="off-page-no-viewbox" width="10" height="10"/></g></g>
+    </svg>'''
+    report = validate_tactile_svg(svg)
+    assert any(issue.rule_id == "VR-09" and issue.element_id == "off-page-no-viewbox" for issue in report.issues)
+
+def test_duplicate_layer_labels_are_rejected():
+    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="{INKSCAPE}" xmlns:sodipodi="{SODIPODI}">
+      <g id="first" inkscape:groupmode="layer" inkscape:label="01_Page_Guides_NonPrinting"/>
+      <g id="second" inkscape:groupmode="layer" inkscape:label="01_Page_Guides_NonPrinting"/>
+    </svg>'''
+    report = validate_tactile_svg(svg)
+    assert any("Duplicate Inkscape layer label" in issue.message for issue in report.issues)
+
+def test_label_clearance_uses_nested_transformed_obstacle_geometry():
+    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="{INKSCAPE}" xmlns:sodipodi="{SODIPODI}" width="100mm" height="100mm" viewBox="0 0 100 100">
+      <g inkscape:groupmode="layer" inkscape:label="01_Page_Guides_NonPrinting"/>
+      <g inkscape:groupmode="layer" inkscape:label="02_Area_Textures"/>
+      <g inkscape:groupmode="layer" inkscape:label="03_Primary_Lines_And_Axes"><g transform="translate(-10 0)"><rect id="moved-obstacle" x="15" y="5" width="10" height="10"/></g></g>
+      <g inkscape:groupmode="layer" inkscape:label="04_Lead_Lines"/>
+      <g inkscape:groupmode="layer" inkscape:label="05_Point_Symbols"/>
+      <g inkscape:groupmode="layer" inkscape:label="06_Key_Legend_Samples"/>
+      <g inkscape:groupmode="layer" inkscape:label="07_UEB_Braille_Labels"><text id="transformed-label" x="0" y="10">⠁</text></g>
+    </svg>'''
+    report = validate_tactile_svg(svg)
+    assert any(
+        issue.rule_id == "VR-05" and issue.element_id == "transformed-label"
+        and issue.details["against_element_id"] == "moved-obstacle"
+        for issue in report.issues
+    )
+
+def test_physical_page_dimensions_are_required_for_bounds_validation():
+    svg = f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="{INKSCAPE}" xmlns:sodipodi="{SODIPODI}"/>'
+    report = validate_tactile_svg(svg)
+    assert any(issue.rule_id == "VR-09" and "positive physical width and height" in issue.message for issue in report.issues)
+
+
+def test_malformed_viewbox_is_reported_without_crashing():
+    svg = f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="{INKSCAPE}" xmlns:sodipodi="{SODIPODI}" width="100mm" height="100mm" viewBox="0 nope 100 100"/>'
+    report = validate_tactile_svg(svg)
+    assert any(issue.rule_id == "VR-09" and "viewBox is malformed" in issue.message for issue in report.issues)
+
+def test_nested_texture_styles_count_toward_component_variety_cap():
+    fills = "".join(f'<rect id="nested-{i}" width="20" height="20" fill="{fill}"/>' for i, fill in enumerate(
+        ["#111111", "#222222", "#333333", "#444444", "#555555", "#666666"]
+    ))
+    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="{INKSCAPE}" xmlns:sodipodi="{SODIPODI}" width="100mm" height="100mm" viewBox="0 0 100 100">
+      <g inkscape:groupmode="layer" inkscape:label="01_Page_Guides_NonPrinting"/>
+      <g inkscape:groupmode="layer" inkscape:label="02_Area_Textures"><g>{fills}</g></g>
+      <g inkscape:groupmode="layer" inkscape:label="03_Primary_Lines_And_Axes"/>
+      <g inkscape:groupmode="layer" inkscape:label="04_Lead_Lines"/>
+      <g inkscape:groupmode="layer" inkscape:label="05_Point_Symbols"/>
+      <g inkscape:groupmode="layer" inkscape:label="06_Key_Legend_Samples"/>
+      <g inkscape:groupmode="layer" inkscape:label="07_UEB_Braille_Labels"/>
+    </svg>'''
+    report = validate_tactile_svg(svg)
+    assert any(issue.rule_id == "VR-06" and "Too many area textures" in issue.message for issue in report.issues)
+
+def test_arc_path_geometry_participates_in_page_bounds():
+    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="{INKSCAPE}" xmlns:sodipodi="{SODIPODI}" width="100mm" height="100mm" viewBox="0 0 100 100">
+      <g inkscape:groupmode="layer" inkscape:label="01_Page_Guides_NonPrinting"/>
+      <g inkscape:groupmode="layer" inkscape:label="02_Area_Textures"/>
+      <g inkscape:groupmode="layer" inkscape:label="03_Primary_Lines_And_Axes"><path id="arc-off-page" d="M 10 10 A 20 20 0 0 1 80 80"/></g>
+      <g inkscape:groupmode="layer" inkscape:label="04_Lead_Lines"/>
+      <g inkscape:groupmode="layer" inkscape:label="05_Point_Symbols"/>
+      <g inkscape:groupmode="layer" inkscape:label="06_Key_Legend_Samples"/>
+      <g inkscape:groupmode="layer" inkscape:label="07_UEB_Braille_Labels"/>
+    </svg>'''
+    report = validate_tactile_svg(svg)
+    assert any(issue.rule_id == "VR-09" and issue.element_id == "arc-off-page" for issue in report.issues)
+
+def test_ellipse_geometry_has_a_physical_bounding_box():
+    ellipse = ET.fromstring('<ellipse cx="10" cy="12" rx="4" ry="6"/>')
+    assert approx_bbox(ellipse, "mm") == (6, 6, 14, 18)

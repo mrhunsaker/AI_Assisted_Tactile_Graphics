@@ -4,7 +4,7 @@ from __future__ import annotations
 from defusedxml import ElementTree
 from defusedxml.common import DefusedXmlException
 
-ACTIVE_ELEMENTS = {"script", "foreignobject", "iframe", "object", "embed", "audio", "video"}
+ACTIVE_ELEMENTS = {"script", "foreignobject", "iframe", "object", "embed", "audio", "video", "animate", "animatemotion", "animatetransform", "set"}
 
 
 def _external_css_urls(value: str) -> bool:
