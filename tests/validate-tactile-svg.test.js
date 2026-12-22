@@ -20,3 +20,14 @@ test('accepts Unicode Braille patterns', () => {
   const report = validateTactileSvg(svg('⠁⠃⠉'));
   assert.ok(!report.issues.some((issue) => issue.rule_id === 'VR-03'));
 });
+
+
+test('requires all seven editable tactile layers', () => {
+  const report = validateTactileSvg(svg('⠁'));
+  assert.ok(report.issues.some((issue) => issue.rule_id === 'VR-02' && issue.message.includes('Required editable layer is missing')));
+});
+
+test('rejects duplicate element identifiers', () => {
+  const report = validateTactileSvg(svg('⠁').replace('</g>', '<rect id="same"/><circle id="same"/></g>'));
+  assert.ok(report.issues.some((issue) => issue.rule_id === 'VR-02' && issue.message.includes('Duplicate SVG element id')));
+});
