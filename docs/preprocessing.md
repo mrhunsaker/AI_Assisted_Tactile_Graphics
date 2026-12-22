@@ -2,7 +2,7 @@
 
 ## Overview
 
-Raster uploads are analyzed locally before the generation controls become available. The analysis is intended to provide additional geometric and textual context to the model and reviewer. It is not a semantic interpretation of the figure and does not replace visual inspection.
+Raster uploads are analyzed locally before the generation controls become available. The analysis is intended to provide additional geometric and textual context to the model and reviewer. The baseline Pillow/OpenCV/OCR path is not a semantic interpretation. An optional, separately triggered Florence-2 stage can add unverified region descriptions for review.
 
 SVG uploads remain vector source and skip raster preprocessing.
 
@@ -63,6 +63,20 @@ The structured report is serialized into the prompt as advisory JSON. The accept
 
 Excluded labels are omitted from the explicit reviewed-label list, but raw OCR remains in the analysis report for transparency. The edge preview is a separate PNG image attachment. The prompt-inspection UI shows text, not image bytes.
 
+## Optional semantic region analysis
+
+Semantic inference is deliberately not part of upload preprocessing. After the raster analysis has completed, select **Run local semantic region analysis** to load Florence-2 Base FT through Transformers and PyTorch. The model runs the dense-region-captioning task against the normalized analysis image and returns descriptions with approximate pixel bounding boxes. The model and processor are loaded lazily and cached for the application process.
+
+The UI shows each region description and its approximate box. The app may also show an OCR overlap hint when an OCR box geometrically overlaps a region box. This is not a verified relationship and must not be treated as evidence that the printed label names the region. The semantic report is added to the existing analysis JSON and can be included as advisory context in later LLM generation. It does not create labels or Braille, does not control SlimSAM prompts, and does not replace the original source image.
+
+The semantic extra is installed with:
+
+~~~bash
+uv sync --extra vision --extra semantic
+~~~
+
+Model weights and custom model implementation files may be downloaded from Hugging Face on first use. Transformers loads the repository implementation with `trust_remote_code=True`, which is an explicit code-execution trust boundary. The source image is processed locally and is not sent to the configured LLM provider by this stage. See [Semantic diagram understanding](semantic-understanding.md) for model details, limitations, privacy and evaluation guidance.
+
 ## OCR benchmark
 
 A local manifest can be used to evaluate text recognition on a manually labelled sample set. Example manifest:
@@ -88,6 +102,7 @@ The output contains per-image and aggregate token counts, precision, recall, and
 - Small, low-contrast, rotated, curved, stylized, or overlapping text may be missed or misread.
 - OCR boxes are approximate, and editing them does not alter the original image.
 - OpenCV lines and contours are geometric hints, not object labels or semantic segmentation.
+- Florence-2 captions and boxes can be incomplete, inaccurate, or hallucinated; they are not verified object identities or relationships.
 - Large images are bounded by the 40-million-source-pixel guard and 1,400-pixel analysis size.
 - Model downloads may require network access on first run.
 - No real-world OCR accuracy threshold or localization benchmark is currently enforced in CI.
