@@ -130,3 +130,18 @@ def test_manual_calibration_uses_root_transform_when_svg_has_no_groups():
     )
     assert '<svg xmlns="http://www.w3.org/2000/svg" transform="translate(0.0000 0.0000) scale(0.990000 1.000000)">' in calibrated
     assert "<g " not in calibrated
+
+
+def test_manual_calibration_transforms_each_self_closing_top_level_layer():
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg">'
+        '<g id="empty" inkscape:groupmode="layer"/>'
+        '<g id="art" inkscape:groupmode="layer"><path d="M0 0"/></g>'
+        '<g id="last" inkscape:groupmode="layer"/>'
+        '</svg>'
+    )
+    calibrated = apply_output_calibration(
+        svg,
+        build_output_config(calibration_scale_y_pct=101.0),
+    )
+    assert calibrated.count('transform="translate(0.0000 0.0000) scale(1.000000 1.010000)"') == 3
