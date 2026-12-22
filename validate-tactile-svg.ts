@@ -478,7 +478,7 @@ export function validateTactileSvg(
     }
   }
 
-  // VR-06: Component variety caps (<= 5)
+  // VR-06: Component variety caps (<= 5), traversing nested groups.
   const textures = new Set<string>();
   const lineStyles = new Set<string>();
   const pointSymbols = new Set<string>();
@@ -486,7 +486,7 @@ export function validateTactileSvg(
   const texLayer = layerMap.get('02_Area_Textures');
   if (texLayer) {
     for (const tag of ['rect', 'path', 'polygon', 'circle']) {
-      for (const el of asArray(texLayer[tag] as XmlNode[])) {
+      for (const { node: el } of walkSvg(texLayer, tag)) {
         const fill = el['@_fill'];
         if (typeof fill === 'string' && fill !== 'none') textures.add(fill);
         if (tag === 'rect') {
@@ -503,7 +503,7 @@ export function validateTactileSvg(
   const lineLayer = layerMap.get('03_Primary_Lines_And_Axes');
   if (lineLayer) {
     for (const tag of ['line', 'path', 'polyline', 'polygon', 'rect']) {
-      for (const el of asArray(lineLayer[tag] as XmlNode[])) {
+      for (const { node: el } of walkSvg(lineLayer, tag)) {
         lineStyles.add(`${el['@_stroke-dasharray'] ?? 'solid'}|${el['@_stroke-width'] ?? 'default'}`);
         if (tag === 'line') {
           const x1 = toMm(el['@_x1'], defaultUnit) ?? 0;
@@ -521,7 +521,7 @@ export function validateTactileSvg(
 
   const leadLayer = layerMap.get('04_Lead_Lines');
   if (leadLayer) {
-    for (const el of asArray(leadLayer.line as XmlNode[])) {
+    for (const { node: el } of walkSvg(leadLayer, 'line')) {
       const x1 = toMm(el['@_x1'], defaultUnit) ?? 0;
       const y1 = toMm(el['@_y1'], defaultUnit) ?? 0;
       const x2 = toMm(el['@_x2'], defaultUnit) ?? 0;
@@ -536,7 +536,7 @@ export function validateTactileSvg(
   const ptLayer = layerMap.get('05_Point_Symbols');
   if (ptLayer) {
     for (const tag of ['circle', 'rect', 'polygon', 'path']) {
-      for (const el of asArray(ptLayer[tag] as XmlNode[])) {
+      for (const { node: el } of walkSvg(ptLayer, tag)) {
         pointSymbols.add(`${tag}|${el['@_fill'] ?? 'none'}`);
         if (tag === 'circle') {
           const diam = 2 * (toMm(el['@_r'], defaultUnit) ?? 0);
