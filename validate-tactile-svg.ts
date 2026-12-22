@@ -153,7 +153,7 @@ function numberAttr(node: XmlNode, name: string, unit: string): number {
 }
 
 function pathBounds(data: string, unit: string): [number, number, number, number] | null {
-  const tokens = data.match(/[AaCcHhLlMmQqSsTtVvZz]|[-+]?(?:\\d*\\.\\d+|\\d+\\.?\\d*)(?:[eE][-+]?\\d+)?/g) ?? [];
+  const tokens = data.match(/[AaCcHhLlMmQqSsTtVvZz]|[-+]?(?:\d*\.\d+|\d+\.?\d*)(?:[eE][-+]?\d+)?/g) ?? [];
   const factor = toMm('1', unit) ?? 1;
   const points: Array<[number, number]> = [];
   const arity: Record<string, number> = { M: 2, L: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, T: 2 };
