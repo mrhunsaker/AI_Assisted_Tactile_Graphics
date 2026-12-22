@@ -80,6 +80,7 @@ def build_output_config(
     minimum_feature_spacing_mm: float | None = None,
     braille_dot_pitch_mm: float = 2.5,
     braille_dot_radius_mm: float = 0.72,
+    braille_cell_pitch_mm: float = 6.2,
 ) -> dict:
     """Return a validated, JSON-friendly output configuration for generators."""
     if paper_size not in PAPER_SIZES:
@@ -96,7 +97,8 @@ def build_output_config(
     offset_x, offset_y = float(calibration_offset_x_mm), float(calibration_offset_y_mm)
     spacing = None if minimum_feature_spacing_mm is None else float(minimum_feature_spacing_mm)
     pitch, radius = float(braille_dot_pitch_mm), float(braille_dot_radius_mm)
-    values = [margin_x, margin_y, scale_x, scale_y, offset_x, offset_y, pitch, radius]
+    cell_pitch = float(braille_cell_pitch_mm)
+    values = [margin_x, margin_y, scale_x, scale_y, offset_x, offset_y, pitch, radius, cell_pitch]
     if spacing is not None:
         values.append(spacing)
     if not all(math.isfinite(value) for value in values):
@@ -111,6 +113,8 @@ def build_output_config(
         raise ValueError("Minimum feature spacing must be between 0.5 and 20 mm.")
     if not (1.5 <= pitch <= 4.0 and 0.3 <= radius <= 1.5 and radius * 2 < pitch):
         raise ValueError("Braille dot pitch/radius is outside the supported physical range.")
+    if not (pitch + 2 * radius < cell_pitch <= 12.0):
+        raise ValueError("Braille cell pitch must exceed the dot pitch plus dot diameter and be at most 12 mm.")
     braille_sizes = device["braille_font_sizes_mm"]
     if braille_sizes and float(index_braille_size_mm) not in braille_sizes:
         raise ValueError(
@@ -131,6 +135,7 @@ def build_output_config(
         "minimum_feature_spacing_mm": spacing,
         "braille_dot_pitch_mm": pitch,
         "braille_dot_radius_mm": radius,
+        "braille_cell_pitch_mm": cell_pitch,
         "device_profile": device_profile,
         "device_label": device["label"],
         "device_description": device["description"],
