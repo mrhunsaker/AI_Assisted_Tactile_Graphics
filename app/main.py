@@ -200,6 +200,7 @@ def studio() -> None:
         error_status.update()
         generate_button.disable()
         slimsam_button.disable()
+        semantic_button.disable()
         refine_button.disable()
         progress.text = ""
         progress.update()
@@ -289,8 +290,10 @@ def studio() -> None:
                 generate_button.disable()
             if state["analysis_image"] is not None and not state["preprocessing"]:
                 slimsam_button.enable()
+                semantic_button.enable()
             else:
                 slimsam_button.disable()
+                semantic_button.disable()
             if state["svg"] is not None:
                 refine_button.enable()
             else:
@@ -380,6 +383,7 @@ def studio() -> None:
                 generate_button.enable()
             if state["analysis_image"] is not None and not state["preprocessing"]:
                 slimsam_button.enable()
+                semantic_button.enable()
             if state["svg"] is not None:
                 refine_button.enable()
 
@@ -400,7 +404,7 @@ def studio() -> None:
             result = await asyncio.to_thread(
                 analyze_semantics,
                 state["analysis_image"],
-                state["analysis_report"].get("ocr", {}).get("labels", []),
+                [label for label in state["reviewed_labels"] if label.get("accepted", True)],
             )
             state["analysis_report"]["semantic"] = result
             show_analysis()
