@@ -285,6 +285,19 @@ def _exclude_label_and_leader_pixels(mask, label: dict[str, Any], cv2, padding: 
     return clean.astype(bool)
 
 
+def _mask_prompt_hits(mask, points, radius: int = 4) -> int:
+    """Count positive prompt points contained by a mask, allowing small raster error."""
+    height, width = mask.shape[:2]
+    hits = 0
+    for x, y in points:
+        cx, cy = round(float(x)), round(float(y))
+        x0, x1 = max(0, cx - radius), min(width, cx + radius + 1)
+        y0, y1 = max(0, cy - radius), min(height, cy + radius + 1)
+        if x0 < x1 and y0 < y1 and bool(mask[y0:y1, x0:x1].any()):
+            hits += 1
+    return hits
+
+
 def _select_mask(torch, processor, model, device, image, embedding, points):
     """Return the tightest near-best SlimSAM candidate within the area limits."""
     prompt_inputs = processor(
@@ -315,16 +328,15 @@ def _select_mask(torch, processor, model, device, image, embedding, points):
         area = int(binary.sum())
         fraction = area / max(plane, 1)
         score = float(scores[index].detach().cpu())
-        if 0.0008 <= fraction <= 0.45:
-            candidates.append((score, area, binary))
+        prompt_hits = _mask_prompt_hits(binary, points)
+        if 0.0008 <= fraction <= 0.45 and prompt_hits:
+            candidates.append((score, prompt_hits, area, binary))
     if not candidates:
         return None, 0.0
-    best_score = max(candidate[0] for candidate in candidates)
-    best = min(
-        (candidate for candidate in candidates if candidate[0] >= best_score - 0.06),
-        key=lambda candidate: candidate[1],
-    )
-    return best[2], best[0]
+    # Prefer model confidence first, then prompt consistency; use smaller area
+    # only as a final tie-breaker rather than overriding a better-scored mask.
+    best = max(candidates, key=lambda candidate: (candidate[0], candidate[1], -candidate[2]))
+    return best[3], best[0]
 
 
 def _braille_cells(text: str) -> list[tuple[int, ...] | None]:
