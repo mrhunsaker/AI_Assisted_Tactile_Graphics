@@ -246,3 +246,38 @@ def test_svg_exports_independent_structural_line_layer():
     assert 'id="structural-lines"' in svg
     assert 'id="structural-linework"' in svg
     assert 'inkscape:label="03_Primary_Lines_And_Axes"' in svg
+
+
+def test_unsupported_braille_characters_are_reported_instead_of_silently_dropped():
+    with pytest.raises(ValueError, match="Unsupported Braille character"):
+        _braille_cells("Cell ☃")
+
+
+def test_long_braille_labels_wrap_within_physical_page():
+    pytest.importorskip("cv2")
+    np = pytest.importorskip("numpy")
+    from PIL import Image
+
+    image = Image.new("RGB", (100, 50), "white")
+    labels = [{"text": "a" * 40, "x": 4, "y": 4, "width": 30, "height": 8}]
+    svg = _svg_from_masks(
+        image, labels, [None],
+        {"page_width_mm": 70, "page_height_mm": 100, "page_margin_mm": 5},
+    )
+
+    assert 'id="braille-label-1-line-2"' in svg
+    assert svg.count('data-braille-text=') > 1
+
+
+def test_braille_layout_fails_instead_of_exporting_off_page():
+    pytest.importorskip("cv2")
+    np = pytest.importorskip("numpy")
+    from PIL import Image
+
+    image = Image.new("RGB", (100, 50), "white")
+    labels = [{"text": "a" * 1000, "x": 4, "y": 4, "width": 30, "height": 8}]
+    with pytest.raises(ValueError, match="cannot fit within the page"):
+        _svg_from_masks(
+            image, labels, [None],
+            {"page_width_mm": 70, "page_height_mm": 100, "page_margin_mm": 5},
+        )
