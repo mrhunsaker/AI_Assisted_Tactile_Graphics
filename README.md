@@ -17,11 +17,12 @@ A local-first NiceGUI studio for creating, inspecting, refining, and exporting I
 3. Analyzes raster images locally using Pillow, optional OpenCV geometry extraction, and PaddleOCR through RapidOCR/ONNX Runtime.
 4. Presents OCR text and geometry candidates for correction and inclusion/exclusion by the user.
 5. Uses the configured vision-capable LLM provider for the default SVG-generation and refinement workflow.
-6. Offers a separate, explicit **Run SlimSAM Conversion** action. It is never part of upload preprocessing or the default LLM run; Torch, Transformers, and the SlimSAM checkpoint are loaded only after the user presses that button.
-7. Builds point prompts from detected leader tips or foreground points around in-figure labels, computes one image embedding, filters candidate masks, and exports independently editable part paths, leader lines, print labels, and preliminary uncontracted braille dots.
-8. Applies an SVG active-content safety gate and runs a separate structural tactile-SVG validator.
-9. Supports a global physical output profile shared by both generation routes: US Letter swell paper by default, optional 11.5 × 11 inch embosser stock, and device guidance for ViewPlus Delta or Index Basic-D V5.
-10. Exports the generated SVG and a companion transcription-review worksheet.
+6. Offers a separate, explicit **Run local semantic region analysis** action using Florence-2 for unverified region descriptions and approximate boxes. It is independent of OCR and does not create tactile labels.
+7. Offers a separate, explicit **Run SlimSAM Conversion** action. It is never part of upload preprocessing or the default LLM run; Torch, Transformers, and the SlimSAM checkpoint are loaded only after the user presses that button.
+8. Builds point prompts from detected leader tips or foreground points around in-figure labels, computes one image embedding, filters candidate masks, and exports independently editable part paths, leader lines, print labels, and preliminary uncontracted braille dots.
+9. Applies an SVG active-content safety gate and runs a separate structural tactile-SVG validator.
+10. Supports a global physical output profile shared by both generation routes: US Letter swell paper by default, optional 11.5 × 11 inch embosser stock, and device guidance for ViewPlus Delta or Index Basic-D V5.
+11. Exports the generated SVG and a companion transcription-review worksheet.
 
 ## Quick start
 
@@ -43,6 +44,14 @@ uv run tactile-diagram-generator
 ~~~
 
 The console command is declared in the project metadata. The first uv run synchronizes the project environment and invokes the installed entry point. The NiceGUI server starts at http://127.0.0.1:7572 unless HOST/PORT are changed in .env.
+
+To enable optional local semantic analysis, install its separate inference dependencies:
+
+~~~bash
+uv sync --extra vision --extra semantic
+~~~
+
+The first semantic run downloads the Florence-2 Base FT model and its Transformers implementation from Hugging Face. Model code is loaded with Transformers' trust_remote_code option, so this feature should only be enabled when that code-execution trust boundary is acceptable. Inference runs on the local host; the semantic stage does not send the source image to the configured LLM provider. See [Semantic diagram understanding](docs/semantic-understanding.md).
 
 To enable the optional SlimSAM route, install its separate inference dependencies as well:
 
@@ -104,6 +113,7 @@ The diagram is an overview, not a claim that the local analysis is authoritative
 | [User guide](docs/user-guide.md) | Step-by-step use of the studio and review controls |
 | [Providers](docs/providers.md) | Ollama, OpenAI, Anthropic, Gemini, OpenRouter and vision requirements |
 | [Preprocessing and OCR](docs/preprocessing.md) | Pillow, OpenCV, PaddleOCR model pairing, coordinates and benchmark |
+| [Semantic diagram understanding](docs/semantic-understanding.md) | Optional local Florence-2 region descriptions, trust boundary, review and evaluation |
 | [SVG safety and validation](docs/validation.md) | Safety gate, Python/Node validators, rule coverage and limitations |
 | [Development](docs/development.md) | Repository layout, tests, CI, documentation builds and contribution workflow |
 
@@ -113,7 +123,7 @@ The documentation site is configured for both MkDocs and Zensical. Install docs 
 
 - PaddleOCR confidence is not a correctness probability. Verify every label and its location against the original.
 - OCR coordinates refer to the normalized analysis image, not necessarily the original upload's pixel grid.
-- OpenCV results are geometric hints, not semantic object recognition.
+- OpenCV results are geometric hints, not semantic object recognition. Optional Florence-2 descriptions are unverified semantic suggestions; approximate boxes and OCR overlap hints do not establish object identity or label relationships.
 - Raster image generation requires a vision-capable provider model. Set LLM_SUPPORTS_VISION=false to fail explicitly when the selected model is text-only.
 - Hosted providers receive the original raster image and the local edge-analysis preview. Review the provider's data-retention and privacy terms before uploading sensitive material. SVG input is sent as SVG text.
 - The SVG safety gate rejects selected active elements, event handlers, executable URLs, and external resource references. It is not a complete sanitizer.
