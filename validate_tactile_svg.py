@@ -180,8 +180,6 @@ def _sample_path_points(data: str) -> list[tuple[float, float]]:
                 add(*c1)
                 add(*c2)
                 add(*end)
-                add(*control)
-                add(*end)
                 for step in range(1, 17):
                     t = step / 16
                     u = 1 - t
@@ -196,6 +194,8 @@ def _sample_path_points(data: str) -> list[tuple[float, float]]:
                 else:
                     control = (2 * px - last_quad[0], 2 * py - last_quad[1]) if last_quad else (px, py)
                     end = coord(values[0], values[1])
+                add(*control)
+                add(*end)
                 for step in range(1, 17):
                     t = step / 16
                     u = 1 - t
