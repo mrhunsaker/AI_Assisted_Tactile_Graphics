@@ -145,3 +145,18 @@ def test_manual_calibration_transforms_each_self_closing_top_level_layer():
         build_output_config(calibration_scale_y_pct=101.0),
     )
     assert calibrated.count('transform="translate(0.0000 0.0000) scale(1.000000 1.010000)"') == 3
+
+
+
+def test_braille_cell_pitch_is_exposed_in_output_configuration():
+    config = build_output_config(braille_cell_pitch_mm=6.2)
+    assert config["braille_cell_pitch_mm"] == pytest.approx(6.2)
+
+
+def test_braille_cell_pitch_must_clear_dot_geometry():
+    with pytest.raises(ValueError, match="Braille cell pitch"):
+        build_output_config(
+            braille_dot_pitch_mm=2.5,
+            braille_dot_radius_mm=0.72,
+            braille_cell_pitch_mm=3.9,
+        )
