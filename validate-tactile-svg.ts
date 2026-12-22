@@ -152,6 +152,48 @@ function numberAttr(node: XmlNode, name: string, unit: string): number {
   return toMm(node[`@_${name}`] ?? '0', unit) ?? 0;
 }
 
+function pathBounds(data: string, unit: string): [number, number, number, number] | null {
+  const tokens = data.match(/[AaCcHhLlMmQqSsTtVvZz]|[-+]?(?:\\d*\\.\\d+|\\d+\\.?\\d*)(?:[eE][-+]?\\d+)?/g) ?? [];
+  const factor = toMm('1', unit) ?? 1;
+  const points: Array<[number, number]> = [];
+  const arity: Record<string, number> = { M: 2, L: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, T: 2 };
+  let index = 0, command = '', x = 0, y = 0, sx = 0, sy = 0;
+  const add = (px: number, py: number) => points.push([px * factor, py * factor]);
+  try {
+    while (index < tokens.length) {
+      if (/^[A-Za-z]$/.test(tokens[index])) command = tokens[index++];
+      if (!command) return null;
+      const upper = command.toUpperCase(), relative = command !== upper;
+      if (upper === 'Z') { x = sx; y = sy; add(x, y); command = ''; continue; }
+      if (upper === 'A') return null;
+      const count = arity[upper];
+      if (!count || index + count > tokens.length) return null;
+      const values = tokens.slice(index, index + count).map(Number);
+      if (!values.every(Number.isFinite) || tokens.slice(index, index + count).some(v => /^[A-Za-z]$/.test(v))) return null;
+      index += count;
+      if (upper === 'M' || upper === 'L' || upper === 'T') {
+        x = relative ? x + values[0] : values[0];
+        y = relative ? y + values[1] : values[1];
+        add(x, y);
+        if (upper === 'M') { sx = x; sy = y; command = relative ? 'l' : 'L'; }
+      } else if (upper === 'H') {
+        x = relative ? x + values[0] : values[0]; add(x, y);
+      } else if (upper === 'V') {
+        y = relative ? y + values[0] : values[0]; add(x, y);
+      } else if (upper === 'C') {
+        for (let j = 0; j < 6; j += 2) add(relative ? x + values[j] : values[j], relative ? y + values[j + 1] : values[j + 1]);
+        x = relative ? x + values[4] : values[4]; y = relative ? y + values[5] : values[5];
+      } else if (upper === 'S' || upper === 'Q') {
+        for (let j = 0; j < 4; j += 2) add(relative ? x + values[j] : values[j], relative ? y + values[j + 1] : values[j + 1]);
+        x = relative ? x + values[2] : values[2]; y = relative ? y + values[3] : values[3];
+      }
+    }
+  } catch { return null; }
+  if (!points.length) return null;
+  const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+}
+
 function simpleBounds(node: XmlNode, tag: string, unit: string): [number, number, number, number] | null {
   let box: [number, number, number, number] | null = null;
   if (tag === 'rect') {
@@ -173,6 +215,8 @@ function simpleBounds(node: XmlNode, tag: string, unit: string): [number, number
     const x = numberAttr(node, 'x', unit), y = numberAttr(node, 'y', unit);
     const text = String(node['#text'] ?? '');
     box = [x, y - 7.112, x + Math.max(text.length, 1) * 6.223, y + 3.048];
+  } else if (tag === 'path') {
+    box = pathBounds(String(node['@_d'] ?? ''), unit);
   } else if (tag === 'polyline' || tag === 'polygon') {
     const raw = String(node['@_points'] ?? '');
     const nums = raw.match(/[-+]?(?:\d*\.\d+|\d+\.?\d*)(?:[eE][-+]?\d+)?/g)?.map(Number) ?? [];
@@ -346,7 +390,7 @@ export function validateTactileSvg(
   for (const layerName of ['03_Primary_Lines_And_Axes', '04_Lead_Lines', '05_Point_Symbols']) {
     const layer = layerMap.get(layerName);
     if (!layer) continue;
-    for (const tag of ['line', 'rect', 'circle', 'ellipse', 'polyline', 'polygon']) {
+    for (const tag of ['line', 'rect', 'circle', 'ellipse', 'polyline', 'polygon', 'path']) {
       for (const entry of walkSvg(layer, tag)) {
         const box = simpleBounds(entry.node, tag, defaultUnit);
         if (!box) continue;
