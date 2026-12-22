@@ -173,12 +173,12 @@ def _sample_path_points(data: str) -> list[tuple[float, float]]:
                 last_cubic = last_quad = None
             elif upper in {"C", "S"}:
                 if upper == "C":
-                    c1 = coord(values[0], values[1])
+                    c1 = _path_coord(px, py, relative, values[0], values[1])
                     c2 = _path_coord(px, py, relative, values[2], values[3])
                     end = _path_coord(px, py, relative, values[4], values[5])
                 else:
                     c1 = (2 * px - last_cubic[0], 2 * py - last_cubic[1]) if last_cubic else (px, py)
-                    c2 = coord(values[0], values[1])
+                    c2 = _path_coord(px, py, relative, values[0], values[1])
                     end = _path_coord(px, py, relative, values[2], values[3])
                 add(*c1)
                 add(*c2)
@@ -192,11 +192,11 @@ def _sample_path_points(data: str) -> list[tuple[float, float]]:
                 last_cubic, last_quad = c2, None
             elif upper in {"Q", "T"}:
                 if upper == "Q":
-                    control = coord(values[0], values[1])
-                    end = coord(values[2], values[3])
+                    control = _path_coord(px, py, relative, values[0], values[1])
+                    end = _path_coord(px, py, relative, values[2], values[3])
                 else:
                     control = (2 * px - last_quad[0], 2 * py - last_quad[1]) if last_quad else (px, py)
-                    end = coord(values[0], values[1])
+                    end = _path_coord(px, py, relative, values[0], values[1])
                 add(*control)
                 add(*end)
                 for step in range(1, 17):
