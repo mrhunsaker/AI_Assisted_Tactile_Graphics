@@ -177,6 +177,11 @@ def _sample_path_points(data: str) -> list[tuple[float, float]]:
                     c1 = (2 * px - last_cubic[0], 2 * py - last_cubic[1]) if last_cubic else (px, py)
                     c2 = coord(values[0], values[1])
                     end = coord(values[2], values[3])
+                add(*c1)
+                add(*c2)
+                add(*end)
+                add(*control)
+                add(*end)
                 for step in range(1, 17):
                     t = step / 16
                     u = 1 - t
@@ -202,7 +207,7 @@ def _sample_path_points(data: str) -> list[tuple[float, float]]:
                 rx, ry = abs(values[0]), abs(values[1])
                 end = coord(values[5], values[6])
                 # The rotated ellipse is contained by this endpoint envelope.
-                radius = max(rx, ry)
+                radius = 2.0 * max(rx, ry)
                 add(px-radius, py-radius)
                 add(px+radius, py+radius)
                 add(end[0]-radius, end[1]-radius)
