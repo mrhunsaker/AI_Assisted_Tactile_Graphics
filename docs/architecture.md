@@ -123,7 +123,9 @@ stateDiagram-v2
     Preprocessing --> Ready: Analysis complete
     Preprocessing --> Ready: Analysis unavailable / SVG skipped
     Ready --> SemanticAnalysis: Run local semantic analysis
+    ReadyWithOutput --> SemanticAnalysis: Run local semantic analysis
     SemanticAnalysis --> Ready: Suggestions or reported error
+    SemanticAnalysis --> ReadyWithOutput: Suggestions or error; prior output retained
     Ready --> Generating: Generate
     Generating --> ReadyWithOutput: Safe SVG returned
     Generating --> Ready: Provider / safety error
