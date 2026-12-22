@@ -390,7 +390,7 @@ export function validateTactileSvg(
   const clearancePageWidth = toMm(root['@_width'], defaultUnit);
   const clearancePageHeight = toMm(root['@_height'], defaultUnit);
   const clearanceViewBox = String(root['@_viewBox'] ?? '').trim();
-  const clearanceViewBoxValues = clearanceViewBox ? clearanceViewBox.split(/[\\s,]+/).map(Number) : null;
+  const clearanceViewBoxValues = clearanceViewBox ? clearanceViewBox.split(/[\s,]+/).map(Number) : null;
   const clearanceScale = clearancePageWidth !== null && clearancePageHeight !== null
     && clearanceViewBoxValues && clearanceViewBoxValues.length === 4
     && clearanceViewBoxValues[2] > 0 && clearanceViewBoxValues[3] > 0
