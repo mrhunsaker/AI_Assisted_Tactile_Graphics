@@ -18,6 +18,7 @@ _MAX_REGIONS = 100
 _MODEL = None
 _PROCESSOR = None
 _MODEL_LOCK = threading.Lock()
+_INFERENCE_LOCK = threading.Lock()
 
 
 def _load_model():
@@ -124,7 +125,7 @@ def analyze_semantics(image_path: Path, ocr_labels: list[dict[str, Any]] | None 
         with Image.open(image_path) as opened:
             image = opened.convert("RGB")
         inputs = processor(text=TASK, images=image, return_tensors="pt")
-        with torch.inference_mode():
+        with _INFERENCE_LOCK, torch.inference_mode():
             generated = model.generate(
                 input_ids=inputs["input_ids"],
                 pixel_values=inputs["pixel_values"],
