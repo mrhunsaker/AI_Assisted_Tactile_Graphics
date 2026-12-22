@@ -31,6 +31,7 @@ nav:
   - Installation and Operations: installation.md
   - User Guide: user-guide.md
   - Local Figure Preprocessing: preprocessing.md
+  - Semantic Diagram Understanding: semantic-understanding.md
   - Providers: providers.md
   - SVG Safety and Validation: validation.md
   - Accessibility: accessibility.md
