@@ -292,26 +292,41 @@ def _braille_cells(text: str) -> list[tuple[int, ...] | None]:
     return cells
 
 
-def _braille_unicode(text: str) -> str:
-    """Encode the supported basic Grade 1 cell map as Unicode Braille Patterns."""
-    output = []
-    for cell in _braille_cells(text):
+def _braille_svg(
+    text: str,
+    x_mm: float,
+    y_mm: float,
+    label_id: int,
+    dot_pitch_mm: float = 2.5,
+    dot_radius_mm: float = 0.72,
+    cell_pitch_mm: float = 6.2,
+) -> str:
+    """Render Braille cells as explicit, editable circles with physical dimensions.
+
+    Coordinates are millimetres in the page viewBox. A cell advances by the
+    configured cell pitch; dots use independent horizontal/vertical dot pitch.
+    """
+    if not all(math.isfinite(v) for v in (x_mm, y_mm, dot_pitch_mm, dot_radius_mm, cell_pitch_mm)):
+        raise ValueError("Braille geometry must use finite millimetre values.")
+    if dot_pitch_mm <= 0 or dot_radius_mm <= 0 or cell_pitch_mm <= dot_pitch_mm + 2 * dot_radius_mm:
+        raise ValueError("Braille dot and cell dimensions are not physically consistent.")
+    circles = [
+        f'<g id="braille-label-{label_id}" data-braille-text="{html.escape(text, quote=True)}">'
+    ]
+    for cell_index, cell in enumerate(_braille_cells(text)):
         if cell is None:
-            output.append("\u2800")
             continue
-        pattern = sum(1 << (dot - 1) for dot in cell)
-        output.append(chr(0x2800 + pattern))
-    return "".join(output)
-
-
-def _braille_svg(text: str, x_mm: float, y_mm: float, label_id: int) -> str:
-    """Emit editable UEB Unicode text; print expansions remain in the companion."""
-    braille = html.escape(_braille_unicode(text))
-    return (
-        f'<text id="braille-label-{label_id}" x="{x_mm:.3f}" y="{y_mm:.3f}" '
-        f'font-family="DejaVu Sans, Segoe UI Symbol, sans-serif" font-size="24pt">'
-        f'{braille}</text>'
-    )
+        cell_x = x_mm + cell_index * cell_pitch_mm
+        for dot in cell:
+            column, row = _DOT_POSITIONS[dot]
+            cx = cell_x + dot_radius_mm + column * dot_pitch_mm
+            cy = y_mm + dot_radius_mm + row * dot_pitch_mm
+            circles.append(
+                f'<circle id="braille-label-{label_id}-cell-{cell_index}-dot-{dot}" '
+                f'cx="{cx:.3f}" cy="{cy:.3f}" r="{dot_radius_mm:.3f}"/>'
+            )
+    circles.append("</g>")
+    return "".join(circles)
 
 
 def _mask_path(mask, cv2, scale_x: float, scale_y: float) -> str:
@@ -358,6 +373,9 @@ def _svg_from_masks(
     device_description = str(output_config.get("device_description", "Generic swell-paper workflow."))
     index_braille_size = output_config.get("index_braille_size_mm")
     viewplus_braille_standard = output_config.get("viewplus_braille_standard")
+    braille_dot_pitch = float(output_config.get("braille_dot_pitch_mm", 2.5))
+    braille_dot_radius = float(output_config.get("braille_dot_radius_mm", 0.72))
+    braille_cell_pitch = float(output_config.get("braille_cell_pitch_mm", 6.2))
     scale = min(
         (page_width - 2 * page_margin_x) / image.width,
         (page_height - 2 * page_margin_y) / image.height,
@@ -423,7 +441,10 @@ def _svg_from_masks(
             continue
         x_mm = float(label["x"]) * scale
         y_mm = float(label["y"] + label["height"] + 18) * scale
-        parts.append(_braille_svg(label["text"], x_mm, y_mm, index))
+        parts.append(_braille_svg(
+            label["text"], x_mm, y_mm, index,
+            braille_dot_pitch, braille_dot_radius, braille_cell_pitch,
+        ))
     parts.extend(["</g></g>", "</svg>"])
     return "".join(parts)
 
