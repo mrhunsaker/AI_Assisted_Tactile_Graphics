@@ -32,6 +32,12 @@ Coordinates are in pixels of the normalized analysis image, not necessarily the 
 
 The analysis report remains advisory. Raw report findings may still be present in prompt context even when a candidate is excluded; only accepted, non-empty labels are included in the explicit reviewed-label list.
 
+### Optional semantic region analysis
+
+For raster uploads, select **Run local semantic region analysis** to run Florence-2 on the normalized image. This is an explicit action and is not run automatically during upload. The first run may download the model and its custom Transformers implementation from Hugging Face and can use substantial memory and CPU time. The image is processed locally by this stage.
+
+Review every description and approximate box against the original. Any displayed OCR overlap is only a geometric hint, not a confirmed label-to-component association. Model descriptions are not authoritative transcription, and they are not automatically converted into SVG labels, Braille, keys, or tactile features. The analysis report may be supplied as advisory context to the LLM generation route. See [Semantic diagram understanding](semantic-understanding.md).
+
 ## 4. Generate a new SVG
 
 Enter initial instructions. Useful instructions can specify:
