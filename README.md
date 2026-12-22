@@ -88,8 +88,12 @@ flowchart TD
     P --> C[Optional OpenCV analysis]
     C --> O[PaddleOCR via RapidOCR]
     O --> R[Human OCR review]
+    R --> Q{Explicitly run semantic analysis?}
+    Q -->|Yes| F[Local Florence-2 region captions and approximate boxes]
+    F --> H[Unverified suggestions and geometric OCR overlap hints]
+    Q -->|No| G[Prompt and image assembly]
+    H --> G
     T -->|SVG| S[SVG XML and active-content checks]
-    R --> G[Prompt and image assembly]
     S --> G
     G --> L[Configured LLM provider]
     L --> X[Generated SVG]
@@ -98,7 +102,7 @@ flowchart TD
     V --> D[Preview, report, SVG and worksheet]
     D --> I{Refine?}
     I -->|Yes| G
-    I -->|No| F[Human review and test emboss]
+    I -->|No| J[Human review and test emboss]
 ~~~
 
 The diagram is an overview, not a claim that the local analysis is authoritative. The original figure remains the visual source of truth.
