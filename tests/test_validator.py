@@ -224,3 +224,7 @@ def test_arc_path_geometry_participates_in_page_bounds():
     </svg>'''
     report = validate_tactile_svg(svg)
     assert any(issue.rule_id == "VR-09" and issue.element_id == "arc-off-page" for issue in report.issues)
+
+def test_ellipse_geometry_has_a_physical_bounding_box():
+    ellipse = ET.fromstring('<ellipse cx="10" cy="12" rx="4" ry="6"/>')
+    assert approx_bbox(ellipse, "mm") == (6, 6, 14, 18)
