@@ -8,6 +8,7 @@ A local-first, human-reviewed NiceGUI workflow for turning source figures into e
 - First-time use: [User guide](user-guide.md)
 - Understand the system: [Architecture](architecture.md) and [end-to-end workflow](workflow.md)
 - OCR and image analysis: [Preprocessing and OCR](preprocessing.md)
+- Optional semantic analysis: [Semantic diagram understanding](semantic-understanding.md)
 - Output review: [SVG safety and validation](validation.md)
 - Provider setup: [Provider configuration](providers.md)
 - Interface accessibility: [Accessibility guide](accessibility.md)
