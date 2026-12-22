@@ -252,12 +252,14 @@ def approx_bbox(elem: ET.Element, default_unit: str) -> tuple[float, float, floa
         nums = [float(v) for v in re.findall(r"[-+]?(?:\\d*\\.\\d+|\\d+\\.?\\d*)(?:[eE][-+]?\\d+)?", elem.get("points", ""))]
         if len(nums) >= 4 and len(nums) % 2 == 0 and all(math.isfinite(v) for v in nums):
             xs, ys = nums[0::2], nums[1::2]
-            bbox = (min(xs), min(ys), max(xs), max(ys))
+            unit = to_mm("1", default_unit) or 1.0
+            bbox = (min(xs) * unit, min(ys) * unit, max(xs) * unit, max(ys) * unit)
     elif tag == "path":
         points = _sample_path_points(elem.get("d", ""))
         if points:
             xs, ys = zip(*points)
-            bbox = (min(xs), min(ys), max(xs), max(ys))
+            unit = to_mm("1", default_unit) or 1.0
+            bbox = (min(xs) * unit, min(ys) * unit, max(xs) * unit, max(ys) * unit)
     elif tag == "text":
         x = to_mm(elem.get("x", "0"), default_unit) or 0.0
         y = to_mm(elem.get("y", "0"), default_unit) or 0.0
