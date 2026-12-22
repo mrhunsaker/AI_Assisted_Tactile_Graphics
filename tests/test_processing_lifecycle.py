@@ -1,0 +1,45 @@
+from pathlib import Path
+
+from app.lifecycle import operation_status_message
+
+
+def test_failed_refinement_does_not_report_old_svg_as_success():
+    assert operation_status_message("Generation", False, True) == (
+        "Generation failed. The previous SVG is unchanged."
+    )
+
+
+def test_failed_initial_generation_reports_no_output():
+    assert operation_status_message("Generation", False, False) == (
+        "Generation failed; no SVG was produced."
+    )
+
+
+def test_successful_operation_reports_success():
+    assert operation_status_message("SlimSAM conversion", True, True) == (
+        "SlimSAM conversion finished successfully."
+    )
+
+
+def test_upload_claims_workspace_before_first_async_read_and_releases_in_finally():
+    source = (Path(__file__).resolve().parents[1] / "app" / "main.py").read_text(
+        encoding="utf-8"
+    )
+    upload = source.split("    async def on_upload(event) -> None:", 1)[1]
+    upload = upload.split("    prompt_preview = None", 1)[0]
+    assert upload.index('state["preprocessing"] = True') < upload.index(
+        "raw = await event.file.read()"
+    )
+    assert "finally:" in upload
+    assert 'state["preprocessing"] = False' in upload
+    assert 'if state["cleanup_pending"]:' in upload
+
+
+def test_standard_generation_finalizer_honors_deferred_workspace_cleanup():
+    source = (Path(__file__).resolve().parents[1] / "app" / "main.py").read_text(
+        encoding="utf-8"
+    )
+    generation = source.split("    async def generate(", 1)[1]
+    generation = generation.split("    async def generate_slimsam", 1)[0]
+    assert 'if state["cleanup_pending"]:' in generation
+    assert "shutil.rmtree(work_dir, ignore_errors=True)" in generation

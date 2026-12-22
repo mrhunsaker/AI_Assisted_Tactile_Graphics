@@ -4,6 +4,7 @@ from types import SimpleNamespace
 from PIL import Image
 
 from app import llm
+from app.output_profiles import build_output_config
 
 
 def test_generation_includes_analysis_and_streams_observable_events(tmp_path, monkeypatch):
@@ -39,6 +40,10 @@ def test_generation_includes_analysis_and_streams_observable_events(tmp_path, mo
         progress=record_progress,
         analysis_report={"ocr": {"status": "available", "labels": [{"text": "Cell wall"}]}},
         analysis_preview_path=preview,
+        output_config=build_output_config(
+            calibration_scale_x_pct=98.0,
+            calibration_offset_x_mm=1.5,
+        ),
         on_prompt=prompts.append,
     ))
 
@@ -46,6 +51,9 @@ def test_generation_includes_analysis_and_streams_observable_events(tmp_path, mo
     assert "LOCAL FIGURE ANALYSIS" in user_content[0]["text"]
     assert "Cell wall" in user_content[0]["text"]
     assert "untrusted literal content" in captured["messages"][0]["content"]
+    assert "Do not apply physical calibration transforms" in user_content[0]["text"]
+    assert "applies the user's measured calibration exactly once" in user_content[0]["text"]
+    assert "Manual physical calibration:" not in user_content[0]["text"]
     assert sum(part.get("type") == "image_url" for part in user_content) == 2
     assert prompts and "LOCAL FIGURE ANALYSIS" in prompts[0]
     assert result.startswith("<svg")

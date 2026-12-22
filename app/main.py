@@ -11,6 +11,7 @@ from nicegui import ui
 
 from app.companion import build_companion_worksheet
 from app.config import settings
+from app.lifecycle import operation_status_message
 from app.llm import generate_svg
 from app.output_profiles import apply_output_calibration, build_output_config
 from app.preprocess import analyze_figure
@@ -185,6 +186,7 @@ def studio() -> None:
         refine_button.disable()
         progress.text = ""
         progress.update()
+        succeeded = False
         try:
             await log("Loading extracted JSON standards guidance…")
             guidance = GUIDANCE.read_text(encoding="utf-8")
@@ -245,6 +247,7 @@ def studio() -> None:
             if state["companion"]:
                 companion_button.enable()
             refine_button.enable()
+            succeeded = True
             await log("STAGE: SVG validation complete.")
             await log("COMPLETE: Generation finished. Structural checks are not BANA certification.")
         except Exception as exc:
@@ -253,10 +256,12 @@ def studio() -> None:
         finally:
             state["busy"] = False
             output_frame.props('aria-busy="false"')
-            announce(
-                f"Generation finished. Iteration {state['iteration']} is ready."
-                if state["svg"] is not None else "Generation did not produce an SVG."
-            )
+            announce(operation_status_message(
+                "Generation", succeeded, state["svg"] is not None
+            ))
+            if succeeded:
+                status.text = f"Generation finished. Iteration {state['iteration']} is ready."
+                status.update()
             if state["original"] is not None and not state["preprocessing"]:
                 generate_button.enable()
             else:
@@ -269,6 +274,8 @@ def studio() -> None:
                 refine_button.enable()
             else:
                 refine_button.disable()
+            if state["cleanup_pending"]:
+                shutil.rmtree(work_dir, ignore_errors=True)
 
     async def generate_slimsam() -> None:
         """Run the optional local segmentation route only after explicit button activation."""
@@ -288,6 +295,7 @@ def studio() -> None:
         refine_button.disable()
         progress.text = ""
         progress.update()
+        succeeded = False
         try:
             await log("STAGE: Explicit SlimSAM conversion requested; loading the optional model now…")
             output_config = current_output_config()
@@ -333,6 +341,7 @@ def studio() -> None:
             download_button.enable()
             companion_button.enable()
             refine_button.enable()
+            succeeded = True
             await log("COMPLETE: SlimSAM conversion finished. Verify every mask, print label, braille cell, and physical proof.")
         except Exception as exc:
             await log(f"ERROR: {type(exc).__name__}: {exc}")
@@ -340,10 +349,12 @@ def studio() -> None:
         finally:
             state["busy"] = False
             output_frame.props('aria-busy="false"')
-            announce(
-                f"SlimSAM conversion finished. Iteration {state['iteration']} is ready."
-                if state["svg"] is not None else "SlimSAM conversion did not produce an SVG."
-            )
+            announce(operation_status_message(
+                "SlimSAM conversion", succeeded, state["svg"] is not None
+            ))
+            if succeeded:
+                status.text = f"SlimSAM conversion finished. Iteration {state['iteration']} is ready."
+                status.update()
             if state["original"] is not None and not state["preprocessing"]:
                 generate_button.enable()
             if state["analysis_image"] is not None and not state["preprocessing"]:
@@ -357,79 +368,88 @@ def studio() -> None:
         if state["busy"] or state["preprocessing"]:
             announce("Wait for the current processing step to finish before replacing the source.")
             return
-        suffix = Path(event.file.name).suffix.lower()
-        if suffix not in ALLOWED_SUFFIXES:
-            report_error("Supported formats: JPG, BMP, PNG, and SVG.")
-            return
-        raw = await event.file.read()
-        if len(raw) > MAX_UPLOAD_BYTES:
-            report_error("The upload exceeds the 20 MB limit.")
-            return
-        if suffix == ".svg":
-            try:
-                from defusedxml import ElementTree
-                from defusedxml.common import DefusedXmlException
-                ElementTree.fromstring(raw)
-                validate_svg_safety(raw.decode("utf-8"))
-            except (ElementTree.ParseError, DefusedXmlException, UnicodeDecodeError, ValueError) as exc:
-                report_error(f"Invalid or unsafe SVG upload: {exc}")
-                return
-        upload_error = validate_upload(raw, suffix)
-        if upload_error:
-            report_error(upload_error)
-            announce("Upload rejected. See the upload error notification.")
-            return
-        path = work_dir / ("original" + suffix)
-        path.write_bytes(raw)
-        progress.text = ""
-        progress.update()
-        state.update(
-            original=path, name=event.file.name, svg=None, iteration=0,
-            analysis_report={}, analysis_preview=None, analysis_image=None, preprocessing=True,
-            reviewed_labels=[], companion=None,
-        )
-        show_original(path)
-        announce(f"Loaded {Path(event.file.name).name}. Running local figure analysis.")
-        error_status.text = ""
-        error_status.update()
-        output_frame.clear()
-        validation.clear()
-        download_button.disable()
-        companion_button.disable()
+        # Claim the workspace before the first await (file.read); disconnect cleanup
+        # must not remove it while an upload handler is still using it.
+        state["preprocessing"] = True
         generate_button.disable()
         slimsam_button.disable()
-        refine_button.disable()
-        await log(f"STAGE: Source loaded ({len(raw):,} bytes); original retained unchanged.")
-        await log("STAGE: Running local figure preprocessing…")
         try:
-            result = await asyncio.to_thread(analyze_figure, path, work_dir / "analysis")
-            state["analysis_report"] = result["report"]
-            state["analysis_preview"] = result["preview_path"]
-            state["analysis_image"] = result["normalized_path"]
-            state["reviewed_labels"] = [{**label, "accepted": True} for label in result["report"].get("ocr", {}).get("labels", [])]
-            show_analysis()
-            announce("Local figure analysis completed. Review any OCR candidates before generation.")
-            await log(
-                "STAGE: Local analysis "
-                + ("completed." if result["status"] == "complete" else "skipped for vector SVG input.")
+            suffix = Path(event.file.name).suffix.lower()
+            if suffix not in ALLOWED_SUFFIXES:
+                report_error("Supported formats: JPG, BMP, PNG, and SVG.")
+                return
+            raw = await event.file.read()
+            if len(raw) > MAX_UPLOAD_BYTES:
+                report_error("The upload exceeds the 20 MB limit.")
+                return
+            if suffix == ".svg":
+                try:
+                    from defusedxml import ElementTree
+                    from defusedxml.common import DefusedXmlException
+                    ElementTree.fromstring(raw)
+                    validate_svg_safety(raw.decode("utf-8"))
+                except (ElementTree.ParseError, DefusedXmlException, UnicodeDecodeError, ValueError) as exc:
+                    report_error(f"Invalid or unsafe SVG upload: {exc}")
+                    return
+            upload_error = validate_upload(raw, suffix)
+            if upload_error:
+                report_error(upload_error)
+                announce("Upload rejected. See the upload error notification.")
+                return
+            path = work_dir / ("original" + suffix)
+            path.write_bytes(raw)
+            progress.text = ""
+            progress.update()
+            state.update(
+                original=path, name=event.file.name, svg=None, iteration=0,
+                analysis_report={}, analysis_preview=None, analysis_image=None,
+                reviewed_labels=[], companion=None,
             )
-        except Exception as exc:
-            state["analysis_report"] = {
-                "status": "unavailable",
-                "message": f"Local preprocessing could not complete: {type(exc).__name__}: {exc}",
-                "limitations": ["Generation can continue using the unchanged original source."],
-            }
-            state["analysis_preview"] = None
-            state["analysis_image"] = None
-            state["reviewed_labels"] = []
-            show_analysis()
-            await log(f"WARNING: Local preprocessing unavailable ({type(exc).__name__}); original remains usable.")
-            announce("Upload accepted, but local preprocessing is unavailable. The original can still be used for generation.")
+            show_original(path)
+            announce(f"Loaded {Path(event.file.name).name}. Running local figure analysis.")
+            error_status.text = ""
+            error_status.update()
+            output_frame.clear()
+            validation.clear()
+            download_button.disable()
+            companion_button.disable()
+            refine_button.disable()
+            await log(f"STAGE: Source loaded ({len(raw):,} bytes); original retained unchanged.")
+            await log("STAGE: Running local figure preprocessing…")
+            try:
+                result = await asyncio.to_thread(analyze_figure, path, work_dir / "analysis")
+                state["analysis_report"] = result["report"]
+                state["analysis_preview"] = result["preview_path"]
+                state["analysis_image"] = result["normalized_path"]
+                state["reviewed_labels"] = [{**label, "accepted": True} for label in result["report"].get("ocr", {}).get("labels", [])]
+                show_analysis()
+                announce("Local figure analysis completed. Review any OCR candidates before generation.")
+                await log(
+                    "STAGE: Local analysis "
+                    + ("completed." if result["status"] == "complete" else "skipped for vector SVG input.")
+                )
+            except Exception as exc:
+                state["analysis_report"] = {
+                    "status": "unavailable",
+                    "message": f"Local preprocessing could not complete: {type(exc).__name__}: {exc}",
+                    "limitations": ["Generation can continue using the unchanged original source."],
+                }
+                state["analysis_preview"] = None
+                state["analysis_image"] = None
+                state["reviewed_labels"] = []
+                show_analysis()
+                await log(f"WARNING: Local preprocessing unavailable ({type(exc).__name__}); original remains usable.")
+                announce("Upload accepted, but local preprocessing is unavailable. The original can still be used for generation.")
         finally:
             state["preprocessing"] = False
-            generate_button.enable()
+            if state["original"] is not None:
+                generate_button.enable()
+            else:
+                generate_button.disable()
             if state["analysis_image"] is not None:
                 slimsam_button.enable()
+            else:
+                slimsam_button.disable()
             if state["cleanup_pending"]:
                 shutil.rmtree(work_dir, ignore_errors=True)
 
