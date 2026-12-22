@@ -208,6 +208,30 @@ export function validateTactileSvg(
     }
   }
 
+  // Required editable layers and globally unique element identifiers.
+  const requiredLayers = ["01_Page_Guides_NonPrinting","02_Area_Textures","03_Primary_Lines_And_Axes","04_Lead_Lines","05_Point_Symbols","06_Key_Legend_Samples","07_UEB_Braille_Labels"];
+  for (const requiredLabel of requiredLayers) {
+    if (!layerMap.has(requiredLabel)) {
+      issues.push({ rule_id: 'VR-02', severity: 'error', message: `Required editable layer is missing: ${requiredLabel}.` });
+    }
+  }
+  const seenIds = new Set<string>();
+  function inspectIds(node: unknown): void {
+    if (node === null || typeof node !== 'object') return;
+    const obj = node as XmlNode;
+    const id = obj['@_id'];
+    if (typeof id === 'string' && id.length > 0) {
+      if (seenIds.has(id)) {
+        issues.push({ rule_id: 'VR-02', severity: 'error', message: `Duplicate SVG element id: ${id}.`, element_id: id });
+      } else seenIds.add(id);
+    }
+    for (const [key, value] of Object.entries(obj)) {
+      if (key.startsWith('@_') || key === '#text') continue;
+      for (const child of asArray(value)) inspectIds(child);
+    }
+  }
+  inspectIds(root);
+
   // VR-03 & VR-04: Zero print text, UEB Unicode only, horizontal labels
   const tokens = new Set<string>();
   collectTextNodes(root, 'svg', issues, tokens);
