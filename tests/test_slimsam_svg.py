@@ -1,7 +1,7 @@
 """Focused tests for the optional SlimSAM SVG renderer."""
 import pytest
 
-from app.slimsam import _braille_cells, _mask_path, _svg_from_masks
+from app.slimsam import _braille_cells, _mask_path, _mask_prompt_hits, _svg_from_masks
 
 
 def test_uncontracted_braille_cells_handle_capitals_and_digits():
@@ -281,3 +281,11 @@ def test_braille_layout_fails_instead_of_exporting_off_page():
             image, labels, [None],
             {"page_width_mm": 70, "page_height_mm": 100, "page_margin_mm": 5},
         )
+
+
+def test_mask_prompt_hits_counts_only_points_inside_or_near_mask():
+    np = pytest.importorskip("numpy")
+    mask = np.zeros((30, 30), dtype=bool)
+    mask[8:13, 8:13] = True
+
+    assert _mask_prompt_hits(mask, [(10, 10), (11, 11), (25, 25)]) == 2
