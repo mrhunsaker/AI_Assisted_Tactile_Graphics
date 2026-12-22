@@ -64,3 +64,8 @@ The application streams the provider response and extracts SVG markup. It does n
 - Expect model output to require correction in Inkscape and human tactile review.
 
 References: [LiteLLM provider documentation](https://docs.litellm.ai/docs/providers) and [LiteLLM image input documentation](https://docs.litellm.ai/docs/completion/multimodal).
+
+
+## Optional local semantic model is separate from the LLM provider
+
+Florence-2 semantic region analysis is an independent, explicit local action. It uses the optional Transformers/PyTorch dependency group and does not use LiteLLM or the configured provider credentials. The model weights and implementation files may be downloaded from Hugging Face on first use; inference then runs on the application host. This is distinct from the default raster-to-SVG generation route, which sends the source image to the configured provider when using a hosted service. See [Semantic diagram understanding](semantic-understanding.md).
