@@ -84,3 +84,9 @@ test('rejects print text following a nested tspan', () => {
   const report = validateTactileSvg(source);
   assert.ok(report.issues.some((issue) => issue.rule_id === 'VR-03'));
 });
+
+test('rejects duplicate Inkscape layer labels', () => {
+  const source = svg('⠁').replace('</svg>', '<g id="second" inkscape:groupmode="layer" inkscape:label="07_UEB_Braille_Labels"/></svg>');
+  const report = validateTactileSvg(source);
+  assert.ok(report.issues.some((issue) => issue.rule_id === 'VR-02' && issue.message.includes('Duplicate Inkscape layer label')));
+});
