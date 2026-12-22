@@ -159,3 +159,11 @@ def test_transformed_geometry_bounds_are_checked_without_viewbox():
     </svg>'''
     report = validate_tactile_svg(svg)
     assert any(issue.rule_id == "VR-09" and issue.element_id == "off-page-no-viewbox" for issue in report.issues)
+
+def test_duplicate_layer_labels_are_rejected():
+    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="{INKSCAPE}" xmlns:sodipodi="{SODIPODI}">
+      <g id="first" inkscape:groupmode="layer" inkscape:label="01_Page_Guides_NonPrinting"/>
+      <g id="second" inkscape:groupmode="layer" inkscape:label="01_Page_Guides_NonPrinting"/>
+    </svg>'''
+    report = validate_tactile_svg(svg)
+    assert any("Duplicate Inkscape layer label" in issue.message for issue in report.issues)
