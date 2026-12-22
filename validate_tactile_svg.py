@@ -310,7 +310,7 @@ def _apply_svg_transforms(
     """Apply element-to-root affine transforms to an axis-aligned box in mm."""
     points = [(bbox[0], bbox[1]), (bbox[0], bbox[3]), (bbox[2], bbox[1]), (bbox[2], bbox[3])]
     unit_mm = to_mm("1", default_unit) or 1.0
-    for ancestor in reversed(ancestors):
+    for ancestor in ancestors:
         raw = ancestor.get("transform")
         if not raw:
             continue
