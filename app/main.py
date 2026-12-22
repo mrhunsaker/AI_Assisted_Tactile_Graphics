@@ -46,11 +46,11 @@ body{background:var(--ctp-base)!important;color:var(--ctp-text)!important}
 .q-field--focused .q-field__control:after{border-color:var(--ctp-blue)}
 .q-separator{background:var(--ctp-surface0)}
 .q-btn{font-weight:600}
-.q-btn.bg-primary{background:var(--ctp-blue)!important;color:var(--ctp-base)!important}
-.q-btn.bg-secondary{background:var(--ctp-teal)!important;color:var(--ctp-base)!important}
-.q-btn.bg-positive{background:var(--ctp-green)!important;color:var(--ctp-base)!important}
-.q-badge.bg-positive{background:var(--ctp-green)!important;color:var(--ctp-base)!important}
-.q-badge.bg-negative{background:var(--ctp-red)!important;color:var(--ctp-base)!important}
+.q-btn.bg-primary{background:var(--ctp-blue)!important;color:#ffffff!important}
+.q-btn.bg-secondary{background:var(--ctp-mantle)!important;color:var(--ctp-text)!important;border:1px solid var(--ctp-teal)!important}
+.q-btn.bg-positive{background:var(--ctp-mantle)!important;color:var(--ctp-text)!important;border:1px solid var(--ctp-green)!important}
+.q-badge.bg-positive{background:var(--ctp-mantle)!important;color:var(--ctp-text)!important;border:1px solid var(--ctp-green)!important}
+.q-badge.bg-negative{background:var(--ctp-red)!important;color:#ffffff!important}
 .q-uploader__header{background:var(--ctp-mauve)!important;color:var(--ctp-base)!important}
 .q-uploader__header .q-btn,.q-uploader__header .q-uploader__subtitle{color:var(--ctp-base)!important}
 .preview{width:100%;height:420px;object-fit:contain;background:var(--ctp-crust);border:1px dashed var(--ctp-overlay0);border-radius:10px}
@@ -550,7 +550,7 @@ def studio() -> None:
 
     settings.validate()
     ui.link("Skip to main content", "#main-content").classes("skip-link").style(
-        "color: #ffffff !important; background-color: #1e1e2e !important;"
+        "color: var(--ctp-base) !important; background-color: var(--ctp-text) !important;"
     )
     with ui.header().classes("items-center justify-between"):
         ui.label("Tactile Graphics Studio").classes("text-h5 font-bold").props(
