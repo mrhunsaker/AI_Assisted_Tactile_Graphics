@@ -167,7 +167,7 @@ function pathBounds(data: string, unit: string): [number, number, number, number
   const tokens = data.match(/[AaCcHhLlMmQqSsTtVvZz]|[-+]?(?:\d*\.\d+|\d+\.?\d*)(?:[eE][-+]?\d+)?/g) ?? [];
   const factor = toMm('1', unit) ?? 1;
   const points: Array<[number, number]> = [];
-  const arity: Record<string, number> = { M: 2, L: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, T: 2 };
+  const arity: Record<string, number> = { M: 2, L: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, T: 2, A: 7 };
   let index = 0, command = '', x = 0, y = 0, sx = 0, sy = 0;
   const add = (px: number, py: number) => points.push([px * factor, py * factor]);
   try {
@@ -176,7 +176,6 @@ function pathBounds(data: string, unit: string): [number, number, number, number
       if (!command) return null;
       const upper = command.toUpperCase(), relative = command !== upper;
       if (upper === 'Z') { x = sx; y = sy; add(x, y); command = ''; continue; }
-      if (upper === 'A') return null;
       const count = arity[upper];
       if (!count || index + count > tokens.length) return null;
       const values = tokens.slice(index, index + count).map(Number);
@@ -197,6 +196,15 @@ function pathBounds(data: string, unit: string): [number, number, number, number
       } else if (upper === 'S' || upper === 'Q') {
         for (let j = 0; j < 4; j += 2) add(relative ? x + values[j] : values[j], relative ? y + values[j + 1] : values[j + 1]);
         x = relative ? x + values[2] : values[2]; y = relative ? y + values[3] : values[3];
+      } else if (upper === 'A') {
+        const radius = 2 * Math.max(Math.abs(values[0]), Math.abs(values[1]));
+        const endX = relative ? x + values[5] : values[5];
+        const endY = relative ? y + values[6] : values[6];
+        add(x - radius, y - radius);
+        add(x + radius, y + radius);
+        add(endX - radius, endY - radius);
+        add(endX + radius, endY + radius);
+        x = endX; y = endY;
       }
     }
   } catch { return null; }
