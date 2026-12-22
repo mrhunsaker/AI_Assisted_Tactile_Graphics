@@ -539,10 +539,30 @@ def validate_tactile_svg(
     # VR-05: Minimum 3.175 mm (1/8 in) clearance between labels/points and unrelated strokes
     label_boxes: list[tuple[str | None, tuple[float, float, float, float]]] = []
     obstacle_boxes: list[tuple[str | None, tuple[float, float, float, float]]] = []
+    parent_map = {child: parent for parent in root.iter() for child in parent}
+    viewbox_scale = 1.0
+    if page_width_mm is not None and page_height_mm is not None and viewbox_raw:
+        if vb and len(vb) == 4 and vb[2] > 0 and vb[3] > 0:
+            viewbox_scale = min(page_width_mm / vb[2], page_height_mm / vb[3])
+
+    def transformed_bbox(element: ET.Element) -> tuple[float, float, float, float] | None:
+        bbox = approx_bbox(element, default_unit)
+        if bbox is None:
+            return None
+        ancestors = [element]
+        parent = parent_map.get(element)
+        while parent is not None:
+            ancestors.append(parent)
+            parent = parent_map.get(parent)
+        transformed = _apply_svg_transforms(bbox, ancestors, default_unit)
+        if transformed is None:
+            return None
+        return tuple(value * viewbox_scale for value in transformed)
+
     if label_layer is not None:
         for el in label_layer.iter():
             if local_tag(el.tag) == "text":
-                bb = approx_bbox(el, default_unit)
+                bb = transformed_bbox(el)
                 if bb:
                     label_boxes.append((el.get("id"), bb))
 
@@ -551,7 +571,7 @@ def validate_tactile_svg(
         if layer is None:
             continue
         for el in layer.iter():
-            bb = approx_bbox(el, default_unit)
+            bb = transformed_bbox(el)
             if bb:
                 obstacle_boxes.append((el.get("id"), bb))
 
