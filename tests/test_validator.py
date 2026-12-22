@@ -106,3 +106,43 @@ def test_print_text_in_nested_anchor_is_rejected():
     </svg>'''
     report = validate_tactile_svg(svg)
     assert any(i.rule_id == "VR-03" and i.severity == "error" for i in report.issues)
+
+
+def test_required_layers_and_duplicate_ids_are_reported():
+    layers = "".join(
+        f'<g id="layer-{index}" inkscape:groupmode="layer" inkscape:label="{label}"/>'
+        for index, label in enumerate([
+            "01_Page_Guides_NonPrinting", "02_Area_Textures",
+            "03_Primary_Lines_And_Axes", "04_Lead_Lines",
+            "05_Point_Symbols", "06_Key_Legend_Samples", "07_UEB_Braille_Labels",
+        ])
+    )
+    svg = f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="{INKSCAPE}" xmlns:sodipodi="{SODIPODI}">{layers}<rect id="duplicate"/><circle id="duplicate"/></svg>'
+    report = validate_tactile_svg(svg)
+    assert any("Duplicate SVG element id" in issue.message for issue in report.issues)
+    assert not any("Required editable layer is missing" in issue.message for issue in report.issues)
+
+
+def test_missing_required_layer_is_reported():
+    svg = f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="{INKSCAPE}" xmlns:sodipodi="{SODIPODI}"/>'
+    report = validate_tactile_svg(svg)
+    assert any("Required editable layer is missing" in issue.message for issue in report.issues)
+
+
+def test_transformed_geometry_outside_physical_page_is_rejected():
+    labels = "".join(
+        f'<g id="layer-{index}" inkscape:groupmode="layer" inkscape:label="{label}"/>'
+        for index, label in enumerate([
+            "01_Page_Guides_NonPrinting", "02_Area_Textures",
+            "03_Primary_Lines_And_Axes", "04_Lead_Lines",
+            "05_Point_Symbols", "06_Key_Legend_Samples",
+        ])
+    )
+    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="{INKSCAPE}" xmlns:sodipodi="{SODIPODI}" width="100mm" height="100mm" viewBox="0 0 100 100">
+      {labels}
+      <g id="layer-labels" inkscape:groupmode="layer" inkscape:label="07_UEB_Braille_Labels">
+        <g transform="translate(95 0)"><rect id="off-page" x="0" y="5" width="10" height="10"/></g>
+      </g>
+    </svg>'''
+    report = validate_tactile_svg(svg)
+    assert any(issue.rule_id == "VR-09" and issue.element_id == "off-page" for issue in report.issues)
