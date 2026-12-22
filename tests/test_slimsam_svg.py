@@ -46,10 +46,17 @@ def test_svg_has_physical_page_and_separate_editable_layers():
     assert 'height="279.4mm"' in svg
     assert 'id="diagram-parts"' in svg
     assert 'id="leader-lines"' in svg
-    assert 'id="print-labels"' in svg
     assert 'id="braille-labels"' in svg
     assert 'id="braille-label-1"' in svg
     assert 'id="part-1"' in svg
+    assert 'xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape"' in svg
+    assert 'inkscape:label="07_UEB_Braille_Labels"' in svg
+    assert "⠉" in svg
+    assert "<text" in svg
+    assert "Cell wall</text>" not in svg
+    from app.validator import validate_tactile_svg
+    report = validate_tactile_svg(svg)
+    assert not [issue for issue in report.issues if issue.severity == "error"]
     wide_svg = _svg_from_masks(
         image,
         labels,
@@ -142,8 +149,11 @@ def test_generate_slimsam_svg_runs_full_conversion_pipeline_with_mocked_checkpoi
     assert 'id="diagram-parts"' in svg
     assert 'id="part-1"' in svg
     assert 'id="leader-lines"' in svg
-    assert 'id="print-label-1"' in svg
     assert 'id="braille-label-1"' in svg
+    assert "⠉" in svg
+    from app.validator import validate_tactile_svg
+    report = validate_tactile_svg(svg)
+    assert not [issue for issue in report.issues if issue.severity == "error"]
     assert svg.count("M") >= 2
     from app.svg_safety import validate_svg_safety
     validate_svg_safety(svg)
