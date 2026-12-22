@@ -192,8 +192,8 @@ def test_braille_svg_rejects_inconsistent_physical_geometry():
 def test_structural_line_extraction_is_independent_and_excludes_ocr_and_leaders():
     cv2 = pytest.importorskip("cv2")
     np = pytest.importorskip("numpy")
-    from PIL import Image, ImageDraw
     from app.slimsam import _structural_line_mask
+    from PIL import Image, ImageDraw
 
     image = Image.new("RGB", (120, 100), "white")
     draw = ImageDraw.Draw(image)
