@@ -360,6 +360,25 @@ def validate_tactile_svg(
         if locked == "true":
             issues.append(ValidationIssue("VR-02", "error", "Layer is locked (sodipodi:insensitive='true').", element_id=gid))
 
+    # Required editable layers and globally unique element identifiers.
+    required_layers = ["01_Page_Guides_NonPrinting","02_Area_Textures","03_Primary_Lines_And_Axes","04_Lead_Lines","05_Point_Symbols","06_Key_Legend_Samples","07_UEB_Braille_Labels"]
+    for required_label in required_layers:
+        if required_label not in layer_labels:
+            issues.append(ValidationIssue(
+                "VR-02", "error", f"Required editable layer is missing: {required_label}."
+            ))
+    seen_ids: set[str] = set()
+    for element in root.iter():
+        element_id = element.get("id")
+        if not element_id:
+            continue
+        if element_id in seen_ids:
+            issues.append(ValidationIssue(
+                "VR-02", "error", f"Duplicate SVG element id: {element_id}.", element_id=element_id
+            ))
+        else:
+            seen_ids.add(element_id)
+
     # VR-03 & VR-04: Zero print text, UEB Unicode only, horizontal labels only.
     # Validate the complete rendered text subtree once per <text>, so nested
     # <tspan>, <a>, and mixed-content tail text cannot bypass the print-text rule.
