@@ -64,8 +64,10 @@ def _normalize_regions(payload: Any, width: int, height: int) -> list[dict[str, 
     boxes = payload.get("bboxes") or []
     regions = []
     for index, (label, box) in enumerate(zip(labels, boxes)):
-        if index >= _MAX_REGIONS or not isinstance(box, (list, tuple)) or len(box) != 4:
+        if index >= _MAX_REGIONS:
             break
+        if label is None or not isinstance(box, (list, tuple)) or len(box) != 4:
+            continue
         try:
             x1, y1, x2, y2 = (float(value) for value in box)
         except (TypeError, ValueError):
