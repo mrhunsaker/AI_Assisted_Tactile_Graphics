@@ -199,8 +199,8 @@ function transformedBounds(
   for (const ancestor of [...ancestors].reverse()) {
     const raw = ancestor['@_transform'];
     if (typeof raw !== 'string' || !raw.trim()) continue;
-    const matches = [...raw.matchAll(/([A-Za-z]+)\s*\\(([^)]*)\\)/g)];
-    const remainder = raw.replace(/[A-Za-z]+\s*\\([^)]*\\)/g, '').trim().replace(/^[,\s]+|[,\s]+$/g, '');
+    const matches = [...raw.matchAll(/([A-Za-z]+)\s*\(([^)]*)\)/g)];
+    const remainder = raw.replace(/[A-Za-z]+\s*\([^)]*\)/g, '').trim().replace(/^[,\s]+|[,\s]+$/g, '');
     if (remainder) return null;
     for (const match of matches.reverse()) {
       const name = match[1].toLowerCase();
