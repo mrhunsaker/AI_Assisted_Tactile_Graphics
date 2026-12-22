@@ -133,6 +133,105 @@ function collectTextNodes(
   }
 }
 
+function walkSvg(node: unknown, tag: string, ancestors: XmlNode[] = [], out: Array<{ node: XmlNode; ancestors: XmlNode[] }> = []): Array<{ node: XmlNode; ancestors: XmlNode[] }> {
+  if (node === null || typeof node !== 'object') return out;
+  const obj = node as XmlNode;
+  for (const [key, value] of Object.entries(obj)) {
+    if (key.startsWith('@_') || key === '#text') continue;
+    for (const child of asArray(value)) {
+      if (key === tag && child !== null && typeof child === 'object') {
+        out.push({ node: child as XmlNode, ancestors: [...ancestors, obj] });
+      }
+      walkSvg(child, tag, [...ancestors, obj], out);
+    }
+  }
+  return out;
+}
+
+function numberAttr(node: XmlNode, name: string, unit: string): number {
+  return toMm(node[`@_${name}`] ?? '0', unit) ?? 0;
+}
+
+function simpleBounds(node: XmlNode, tag: string, unit: string): [number, number, number, number] | null {
+  let box: [number, number, number, number] | null = null;
+  if (tag === 'rect') {
+    const x = numberAttr(node, 'x', unit), y = numberAttr(node, 'y', unit);
+    const w = numberAttr(node, 'width', unit), h = numberAttr(node, 'height', unit);
+    box = [x, y, x + w, y + h];
+  } else if (tag === 'circle') {
+    const x = numberAttr(node, 'cx', unit), y = numberAttr(node, 'cy', unit), r = numberAttr(node, 'r', unit);
+    box = [x - r, y - r, x + r, y + r];
+  } else if (tag === 'ellipse') {
+    const x = numberAttr(node, 'cx', unit), y = numberAttr(node, 'cy', unit);
+    const rx = numberAttr(node, 'rx', unit), ry = numberAttr(node, 'ry', unit);
+    box = [x - rx, y - ry, x + rx, y + ry];
+  } else if (tag === 'line') {
+    const x1 = numberAttr(node, 'x1', unit), y1 = numberAttr(node, 'y1', unit);
+    const x2 = numberAttr(node, 'x2', unit), y2 = numberAttr(node, 'y2', unit);
+    box = [Math.min(x1, x2), Math.min(y1, y2), Math.max(x1, x2), Math.max(y1, y2)];
+  } else if (tag === 'text') {
+    const x = numberAttr(node, 'x', unit), y = numberAttr(node, 'y', unit);
+    const text = String(node['#text'] ?? '');
+    box = [x, y - 7.112, x + Math.max(text.length, 1) * 6.223, y + 3.048];
+  } else if (tag === 'polyline' || tag === 'polygon') {
+    const raw = String(node['@_points'] ?? '');
+    const nums = raw.match(/[-+]?(?:\\d*\\.\\d+|\\d+\\.?\\d*)(?:[eE][-+]?\\d+)?/g)?.map(Number) ?? [];
+    if (nums.length >= 4 && nums.length % 2 === 0 && nums.every(Number.isFinite)) {
+      const xs = nums.filter((_, i) => i % 2 === 0).map(v => v * (toMm('1', unit) ?? 1));
+      const ys = nums.filter((_, i) => i % 2 === 1).map(v => v * (toMm('1', unit) ?? 1));
+      box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+    }
+  }
+  if (!box) return null;
+  const pad = Math.max(numberAttr(node, 'stroke-width', unit), 0) / 2;
+  return [box[0] - pad, box[1] - pad, box[2] + pad, box[3] + pad];
+}
+
+function transformedBounds(
+  box: [number, number, number, number],
+  ancestors: XmlNode[],
+  unit: string,
+): [number, number, number, number] | null {
+  let points: Array<[number, number]> = [
+    [box[0], box[1]], [box[0], box[3]], [box[2], box[1]], [box[2], box[3]],
+  ];
+  const factor = toMm('1', unit) ?? 1;
+  for (const ancestor of [...ancestors].reverse()) {
+    const raw = ancestor['@_transform'];
+    if (typeof raw !== 'string' || !raw.trim()) continue;
+    const matches = [...raw.matchAll(/([A-Za-z]+)\\s*\\(([^)]*)\\)/g)];
+    const remainder = raw.replace(/[A-Za-z]+\\s*\\([^)]*\\)/g, '').trim().replace(/^[,\\s]+|[,\\s]+$/g, '');
+    if (remainder) return null;
+    for (const match of matches.reverse()) {
+      const name = match[1].toLowerCase();
+      const args = match[2].trim().split(/[\\s,]+/).filter(Boolean).map(Number);
+      if (!args.every(Number.isFinite)) return null;
+      if (name === 'translate' && (args.length === 1 || args.length === 2)) {
+        const dx = args[0] * factor, dy = (args[1] ?? 0) * factor;
+        points = points.map(([x, y]) => [x + dx, y + dy]);
+      } else if (name === 'scale' && (args.length === 1 || args.length === 2)) {
+        const sx = args[0], sy = args[1] ?? sx;
+        points = points.map(([x, y]) => [x * sx, y * sy]);
+      } else if (name === 'matrix' && args.length === 6) {
+        const [a, b, c, d, e, f] = args;
+        points = points.map(([x, y]) => [a*x + c*y + e*factor, b*x + d*y + f*factor]);
+      } else if (name === 'rotate' && (args.length === 1 || args.length === 3)) {
+        const angle = args[0] * Math.PI / 180, cx = (args[1] ?? 0) * factor, cy = (args[2] ?? 0) * factor;
+        const co = Math.cos(angle), si = Math.sin(angle);
+        points = points.map(([x, y]) => [cx + co*(x-cx) - si*(y-cy), cy + si*(x-cx) + co*(y-cy)]);
+      } else return null;
+    }
+  }
+  const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
+  return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+}
+
+function boxGap(a: [number, number, number, number], b: [number, number, number, number]): number {
+  const dx = Math.max(a[0] - b[2], b[0] - a[2], 0);
+  const dy = Math.max(a[1] - b[3], b[1] - a[3], 0);
+  return Math.hypot(dx, dy);
+}
+
 export function validateTactileSvg(
   svgText: string,
   options: { svgName?: string; companionText?: string } = {},
