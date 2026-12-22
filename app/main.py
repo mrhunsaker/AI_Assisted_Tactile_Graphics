@@ -255,6 +255,10 @@ def studio() -> None:
             report_error("Generation failed. Check the processing log, then verify provider credentials and connectivity.")
         finally:
             state["busy"] = False
+            # Disconnect callbacks can make subsequent UI updates raise. Remove
+            # deferred workspace data before touching any client-bound elements.
+            if state["cleanup_pending"]:
+                shutil.rmtree(work_dir, ignore_errors=True)
             output_frame.props('aria-busy="false"')
             announce(operation_status_message(
                 "Generation", succeeded, state["svg"] is not None
@@ -274,8 +278,6 @@ def studio() -> None:
                 refine_button.enable()
             else:
                 refine_button.disable()
-            if state["cleanup_pending"]:
-                shutil.rmtree(work_dir, ignore_errors=True)
 
     async def generate_slimsam() -> None:
         """Run the optional local segmentation route only after explicit button activation."""
@@ -348,6 +350,8 @@ def studio() -> None:
             report_error("SlimSAM conversion failed. Check the processing log and model availability.")
         finally:
             state["busy"] = False
+            if state["cleanup_pending"]:
+                shutil.rmtree(work_dir, ignore_errors=True)
             output_frame.props('aria-busy="false"')
             announce(operation_status_message(
                 "SlimSAM conversion", succeeded, state["svg"] is not None
@@ -361,8 +365,6 @@ def studio() -> None:
                 slimsam_button.enable()
             if state["svg"] is not None:
                 refine_button.enable()
-            if state["cleanup_pending"]:
-                shutil.rmtree(work_dir, ignore_errors=True)
 
     async def on_upload(event) -> None:
         if state["busy"] or state["preprocessing"]:
@@ -442,6 +444,8 @@ def studio() -> None:
                 announce("Upload accepted, but local preprocessing is unavailable. The original can still be used for generation.")
         finally:
             state["preprocessing"] = False
+            if state["cleanup_pending"]:
+                shutil.rmtree(work_dir, ignore_errors=True)
             if state["original"] is not None:
                 generate_button.enable()
             else:
@@ -450,8 +454,6 @@ def studio() -> None:
                 slimsam_button.enable()
             else:
                 slimsam_button.disable()
-            if state["cleanup_pending"]:
-                shutil.rmtree(work_dir, ignore_errors=True)
 
     prompt_preview = None
 
