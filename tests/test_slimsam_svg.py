@@ -308,4 +308,4 @@ def test_braille_placement_avoids_component_mask_bounds():
 
     match = re.search(r'<circle[^>]+cy="([0-9.]+)"', svg)
     assert match is not None
-    assert float(match.group(1)) > 65
+    assert 65 < float(match.group(1)) < 95
