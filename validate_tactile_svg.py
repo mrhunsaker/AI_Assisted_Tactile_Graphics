@@ -99,35 +99,188 @@ def has_rotation_or_skew(transform: str | None) -> bool:
                 return True
     return False
 
+def _path_coord(px: float, py: float, relative: bool, a: float, b: float) -> tuple[float, float]:
+    """Resolve one absolute or relative SVG path coordinate pair."""
+    return (px + a, py + b) if relative else (a, b)
+
+
+def _sample_path_points(data: str) -> list[tuple[float, float]]:
+    """Flatten SVG path commands into points for conservative geometry checks.
+
+    Bezier segments are sampled; elliptical arcs use a conservative radius
+    envelope around their endpoints. Unsupported or malformed path data
+    returns an empty list rather than claiming a trustworthy bounding box.
+    """
+    tokens = re.findall(
+        r"[AaCcHhLlMmQqSsTtVvZz]|[-+]?(?:\d*\.\d+|\d+\.?\d*)(?:[eE][-+]?\d+)?",
+        data,
+    )
+    points: list[tuple[float, float]] = []
+    i = 0
+    command: str | None = None
+    x = y = 0.0
+    start_x = start_y = 0.0
+    last_cubic: tuple[float, float] | None = None
+    last_quad: tuple[float, float] | None = None
+    arity = {"M": 2, "L": 2, "H": 1, "V": 1, "C": 6, "S": 4, "Q": 4, "T": 2, "A": 7}
+
+    def number() -> float:
+        nonlocal i
+        if i >= len(tokens) or re.fullmatch(r"[A-Za-z]", tokens[i]):
+            raise ValueError("missing path parameter")
+        value = float(tokens[i])
+        i += 1
+        if not math.isfinite(value):
+            raise ValueError("non-finite path coordinate")
+        return value
+
+    def add(px: float, py: float) -> None:
+        points.append((px, py))
+
+    try:
+        while i < len(tokens):
+            if re.fullmatch(r"[A-Za-z]", tokens[i]):
+                command = tokens[i]
+                i += 1
+            if command is None:
+                raise ValueError("path must begin with a command")
+            upper = command.upper()
+            relative = command.islower()
+            if upper == "Z":
+                x, y = start_x, start_y
+                add(x, y)
+                last_cubic = last_quad = None
+                command = None
+                continue
+            if upper not in arity:
+                raise ValueError("unsupported path command")
+            values = [number() for _ in range(arity[upper])]
+            px, py = x, y
+            if upper == "M" or upper == "L":
+                x, y = _path_coord(px, py, relative, values[0], values[1])
+                add(x, y)
+                if upper == "M":
+                    start_x, start_y = x, y
+                    command = "l" if relative else "L"
+                last_cubic = last_quad = None
+            elif upper == "H":
+                x = px + values[0] if relative else values[0]
+                add(x, y)
+                last_cubic = last_quad = None
+            elif upper == "V":
+                y = py + values[0] if relative else values[0]
+                add(x, y)
+                last_cubic = last_quad = None
+            elif upper in {"C", "S"}:
+                if upper == "C":
+                    c1 = _path_coord(px, py, relative, values[0], values[1])
+                    c2 = _path_coord(px, py, relative, values[2], values[3])
+                    end = _path_coord(px, py, relative, values[4], values[5])
+                else:
+                    c1 = (2 * px - last_cubic[0], 2 * py - last_cubic[1]) if last_cubic else (px, py)
+                    c2 = _path_coord(px, py, relative, values[0], values[1])
+                    end = _path_coord(px, py, relative, values[2], values[3])
+                add(*c1)
+                add(*c2)
+                add(*end)
+                for step in range(1, 17):
+                    t = step / 16
+                    u = 1 - t
+                    add(u**3*px + 3*u*u*t*c1[0] + 3*u*t*t*c2[0] + t**3*end[0],
+                        u**3*py + 3*u*u*t*c1[1] + 3*u*t*t*c2[1] + t**3*end[1])
+                x, y = end
+                last_cubic, last_quad = c2, None
+            elif upper in {"Q", "T"}:
+                if upper == "Q":
+                    control = _path_coord(px, py, relative, values[0], values[1])
+                    end = _path_coord(px, py, relative, values[2], values[3])
+                else:
+                    control = (2 * px - last_quad[0], 2 * py - last_quad[1]) if last_quad else (px, py)
+                    end = _path_coord(px, py, relative, values[0], values[1])
+                add(*control)
+                add(*end)
+                for step in range(1, 17):
+                    t = step / 16
+                    u = 1 - t
+                    add(u*u*px + 2*u*t*control[0] + t*t*end[0],
+                        u*u*py + 2*u*t*control[1] + t*t*end[1])
+                x, y = end
+                last_quad, last_cubic = control, None
+            elif upper == "A":
+                rx, ry = abs(values[0]), abs(values[1])
+                end = _path_coord(px, py, relative, values[5], values[6])
+                # The rotated ellipse is contained by this endpoint envelope.
+                radius = 2.0 * max(rx, ry)
+                add(px-radius, py-radius)
+                add(px+radius, py+radius)
+                add(end[0]-radius, end[1]-radius)
+                add(end[0]+radius, end[1]+radius)
+                x, y = end
+                last_cubic = last_quad = None
+            if upper not in {"C", "S"}:
+                last_cubic = None
+            if upper not in {"Q", "T"}:
+                last_quad = None
+    except (ValueError, IndexError, OverflowError):
+        return []
+    return points
+
+
 def approx_bbox(elem: ET.Element, default_unit: str) -> tuple[float, float, float, float] | None:
-    """Compute a conservative axis-aligned bounding box (minx, miny, maxx, maxy) in mm."""
+    """Compute a conservative axis-aligned bounding box in mm.
+
+    Supports common primitive geometry plus paths and point-list shapes. Curves
+    are flattened for bounds; SVG transforms and CSS styles are not evaluated.
+    """
     tag = local_tag(elem.tag)
+    bbox: tuple[float, float, float, float] | None = None
     if tag == "rect":
         x = to_mm(elem.get("x", "0"), default_unit) or 0.0
         y = to_mm(elem.get("y", "0"), default_unit) or 0.0
         w = to_mm(elem.get("width", "0"), default_unit) or 0.0
         h = to_mm(elem.get("height", "0"), default_unit) or 0.0
-        return (x, y, x + w, y + h)
-    if tag == "circle":
+        bbox = (x, y, x + w, y + h)
+    elif tag == "circle":
         cx = to_mm(elem.get("cx", "0"), default_unit) or 0.0
         cy = to_mm(elem.get("cy", "0"), default_unit) or 0.0
         r = to_mm(elem.get("r", "0"), default_unit) or 0.0
-        return (cx - r, cy - r, cx + r, cy + r)
-    if tag == "line":
+        bbox = (cx - r, cy - r, cx + r, cy + r)
+    elif tag == "line":
         x1 = to_mm(elem.get("x1", "0"), default_unit) or 0.0
         y1 = to_mm(elem.get("y1", "0"), default_unit) or 0.0
         x2 = to_mm(elem.get("x2", "0"), default_unit) or 0.0
         y2 = to_mm(elem.get("y2", "0"), default_unit) or 0.0
-        return (min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2))
-    if tag == "text":
+        bbox = (min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2))
+    elif tag in {"polyline", "polygon"}:
+        nums = [float(v) for v in re.findall(r"[-+]?(?:\d*\.\d+|\d+\.?\d*)(?:[eE][-+]?\d+)?", elem.get("points", ""))]
+        if len(nums) >= 4 and len(nums) % 2 == 0 and all(math.isfinite(v) for v in nums):
+            xs, ys = nums[0::2], nums[1::2]
+            unit = to_mm("1", default_unit) or 1.0
+            bbox = (min(xs) * unit, min(ys) * unit, max(xs) * unit, max(ys) * unit)
+    elif tag == "path":
+        points = _sample_path_points(elem.get("d", ""))
+        if points:
+            xs, ys = zip(*points)
+            unit = to_mm("1", default_unit) or 1.0
+            bbox = (min(xs) * unit, min(ys) * unit, max(xs) * unit, max(ys) * unit)
+    elif tag == "text":
         x = to_mm(elem.get("x", "0"), default_unit) or 0.0
         y = to_mm(elem.get("y", "0"), default_unit) or 0.0
         text = "".join(elem.itertext()).strip()
-        cell_pitch_mm = 6.223  # NLS Spec 800 nominal cell-to-cell spacing
-        line_pitch_mm = 10.16  # NLS Spec 800 nominal line-to-line spacing
+        cell_pitch_mm = 6.223
+        line_pitch_mm = 10.16
         w = max(len(text), 1) * cell_pitch_mm
-        return (x, y - line_pitch_mm * 0.7, x + w, y + line_pitch_mm * 0.3)
-    return None
+        bbox = (x, y - line_pitch_mm * 0.7, x + w, y + line_pitch_mm * 0.3)
+
+    if bbox is None:
+        return None
+    # Include half the explicit stroke width so line geometry is not treated
+    # as dimensionless when checking label-to-line clearance.
+    stroke = to_mm(elem.get("stroke-width"), default_unit)
+    if stroke is None:
+        stroke = 0.0
+    pad = max(stroke, 0.0) / 2.0
+    return (bbox[0] - pad, bbox[1] - pad, bbox[2] + pad, bbox[3] + pad)
 
 def bbox_gap(a: tuple[float, float, float, float], b: tuple[float, float, float, float]) -> float:
     dx = max(a[0] - b[2], b[0] - a[2], 0.0)

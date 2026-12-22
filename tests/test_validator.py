@@ -1,5 +1,7 @@
+from defusedxml import ElementTree as ET
+
 from app.validator import validate_tactile_svg
-from validate_tactile_svg import extract_root_namespaces
+from validate_tactile_svg import approx_bbox, extract_root_namespaces
 
 INKSCAPE = "http://www.inkscape.org/namespaces/inkscape"
 SODIPODI = "http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd"
@@ -45,3 +47,40 @@ def test_entity_expansion_is_rejected():
     svg = '<!DOCTYPE svg [<!ENTITY x "boom">]><svg>&x;</svg>'
     report = validate_tactile_svg(svg)
     assert report.valid is False
+
+
+
+def test_path_and_point_list_geometry_have_bounding_boxes():
+    path = ET.fromstring('<path d="M 2 3 C 2 13 12 13 12 3"/>')
+    polyline = ET.fromstring('<polyline points="1,2 8,9 4,12"/>')
+    polygon = ET.fromstring('<polygon points="-2,-1 3,4 6,0"/>')
+
+    path_box = approx_bbox(path, "mm")
+    assert path_box is not None
+    assert path_box[0] <= 2 and path_box[1] <= 3
+    assert path_box[2] >= 12 and path_box[3] >= 13
+    assert approx_bbox(polyline, "mm") == (1, 2, 8, 12)
+    assert approx_bbox(polygon, "mm") == (-2, -1, 6, 4)
+
+
+def test_path_geometry_participates_in_label_clearance_validation():
+    svg = f'''<svg xmlns="http://www.w3.org/2000/svg"
+      xmlns:inkscape="{INKSCAPE}" xmlns:sodipodi="{SODIPODI}" width="100mm" height="100mm">
+      <g inkscape:groupmode="layer" inkscape:label="03_Primary_Lines_And_Axes">
+        <path id="near-label" d="M 8 0 L 8 20" stroke="black" stroke-width="1"/>
+      </g>
+      <g inkscape:groupmode="layer" inkscape:label="07_UEB_Braille_Labels">
+        <text id="braille-label" x="0" y="0">⠁</text>
+      </g>
+    </svg>'''
+    report = validate_tactile_svg(svg)
+    assert any(
+        issue.rule_id == "VR-05" and issue.element_id == "braille-label"
+        and issue.details["against_element_id"] == "near-label"
+        for issue in report.issues
+    )
+
+
+def test_invalid_path_data_is_not_assigned_a_false_bounding_box():
+    path = ET.fromstring('<path d="M 0 nope"/>')
+    assert approx_bbox(path, "mm") is None
