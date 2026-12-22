@@ -99,6 +99,11 @@ def has_rotation_or_skew(transform: str | None) -> bool:
                 return True
     return False
 
+def _path_coord(px: float, py: float, relative: bool, a: float, b: float) -> tuple[float, float]:
+    """Resolve one absolute or relative SVG path coordinate pair."""
+    return (px + a, py + b) if relative else (a, b)
+
+
 def _sample_path_points(data: str) -> list[tuple[float, float]]:
     """Flatten SVG path commands into points for conservative geometry checks.
 
@@ -151,10 +156,8 @@ def _sample_path_points(data: str) -> list[tuple[float, float]]:
                 raise ValueError("unsupported path command")
             values = [number() for _ in range(arity[upper])]
             px, py = x, y
-            def coord(a: float, b: float) -> tuple[float, float]:
-                return (px + a, py + b) if relative else (a, b)
             if upper == "M" or upper == "L":
-                x, y = coord(values[0], values[1])
+                x, y = _path_coord(px, py, relative, values[0], values[1])
                 add(x, y)
                 if upper == "M":
                     start_x, start_y = x, y
@@ -171,12 +174,12 @@ def _sample_path_points(data: str) -> list[tuple[float, float]]:
             elif upper in {"C", "S"}:
                 if upper == "C":
                     c1 = coord(values[0], values[1])
-                    c2 = coord(values[2], values[3])
-                    end = coord(values[4], values[5])
+                    c2 = _path_coord(px, py, relative, values[2], values[3])
+                    end = _path_coord(px, py, relative, values[4], values[5])
                 else:
                     c1 = (2 * px - last_cubic[0], 2 * py - last_cubic[1]) if last_cubic else (px, py)
                     c2 = coord(values[0], values[1])
-                    end = coord(values[2], values[3])
+                    end = _path_coord(px, py, relative, values[2], values[3])
                 add(*c1)
                 add(*c2)
                 add(*end)
@@ -205,7 +208,7 @@ def _sample_path_points(data: str) -> list[tuple[float, float]]:
                 last_quad, last_cubic = control, None
             elif upper == "A":
                 rx, ry = abs(values[0]), abs(values[1])
-                end = coord(values[5], values[6])
+                end = _path_coord(px, py, relative, values[5], values[6])
                 # The rotated ellipse is contained by this endpoint envelope.
                 radius = 2.0 * max(rx, ry)
                 add(px-radius, py-radius)
