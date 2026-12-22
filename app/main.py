@@ -653,7 +653,7 @@ def studio() -> None:
                     'accept=".jpg,.jpeg,.bmp,.png,.svg" role="group" aria-label="Upload original image file"'
                 ).classes("w-full")
                 ui.button("Choose image file", color="primary").style(
-                    "background-color: #1e66f5 !important; color: #eff1f5 !important;"
+                    "background-color: var(--ctp-blue) !important; color: #ffffff !important;"
                 ).on(
                     "click",
                     js_handler=f"""() => {{
