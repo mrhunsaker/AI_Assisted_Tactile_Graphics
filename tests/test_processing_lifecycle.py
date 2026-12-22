@@ -43,3 +43,25 @@ def test_standard_generation_finalizer_honors_deferred_workspace_cleanup():
     generation = generation.split("    async def generate_slimsam", 1)[0]
     assert 'if state["cleanup_pending"]:' in generation
     assert "shutil.rmtree(work_dir, ignore_errors=True)" in generation
+
+
+def test_deferred_cleanup_precedes_client_bound_updates_in_all_finalizers():
+    source = (Path(__file__).resolve().parents[1] / "app" / "main.py").read_text(
+        encoding="utf-8"
+    )
+    sections = [
+        source.split("    async def generate(", 1)[1].split(
+            "    async def generate_slimsam", 1
+        )[0],
+        source.split("    async def generate_slimsam", 1)[1].split(
+            "    async def on_upload", 1
+        )[0],
+        source.split("    async def on_upload", 1)[1].split(
+            "    prompt_preview = None", 1
+        )[0],
+    ]
+    for section in sections:
+        finalizer = section.rsplit("finally:", 1)[1]
+        assert finalizer.index('if state["cleanup_pending"]:') < finalizer.index(
+            "output_frame.props" if "output_frame.props" in finalizer else "generate_button.enable"
+        )
