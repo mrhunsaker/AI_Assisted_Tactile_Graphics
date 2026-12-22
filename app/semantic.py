@@ -36,7 +36,6 @@ def _load_model():
                     MODEL_ID,
                     trust_remote_code=True,
                     torch_dtype=torch.float32,
-                    low_cpu_mem_usage=True,
                 )
                 model.eval()
                 _PROCESSOR, _MODEL = processor, model
@@ -148,7 +147,7 @@ def analyze_semantics(image_path: Path, ocr_labels: list[dict[str, Any]] | None 
         }
     except Exception as exc:
         return {
-            "status": "unavailable", "engine": "Florence-2", "regions:": [],
+            "status": "unavailable", "engine": "Florence-2", "regions": [],
             "review_required": True,
             "message": f"Local semantic analysis failed: {type(exc).__name__}: {exc}",
         }
