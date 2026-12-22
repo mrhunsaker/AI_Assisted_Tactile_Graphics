@@ -18,6 +18,9 @@ def _external_css_urls(value: str) -> bool:
 
 def validate_svg_safety(svg_text: str) -> None:
     """Raise ValueError when SVG contains active content or external resources."""
+    # UTF-8 SVG uploads may legally begin with a BOM. The upload validator
+    # accepts UTF-8-SIG, so normalize the same marker before XML safety parsing.
+    svg_text = svg_text.removeprefix("\ufeff")
     try:
         root = ElementTree.fromstring(svg_text)
     except (ElementTree.ParseError, DefusedXmlException) as exc:
