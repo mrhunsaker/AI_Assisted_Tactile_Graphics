@@ -10,13 +10,13 @@ def test_uncontracted_braille_cells_handle_capitals_and_digits():
 
 def test_empty_mask_produces_no_svg_path():
     cv2 = pytest.importorskip("cv2")
-    pytest.importorskip("numpy")
+    np = pytest.importorskip("numpy")
     assert _mask_path(np.zeros((24, 24), dtype=np.uint8), cv2, 1.0, 1.0) == ""
 
 
 def test_mask_to_path_preserves_outer_boundary_and_hole():
     cv2 = pytest.importorskip("cv2")
-    pytest.importorskip("numpy")
+    np = pytest.importorskip("numpy")
     mask = np.zeros((40, 40), dtype=np.uint8)
     mask[3:37, 3:37] = 1
     mask[12:28, 12:28] = 0
@@ -27,7 +27,7 @@ def test_mask_to_path_preserves_outer_boundary_and_hole():
 
 def test_svg_has_physical_page_and_separate_editable_layers():
     pytest.importorskip("cv2")
-    pytest.importorskip("numpy")
+    np = pytest.importorskip("numpy")
     from PIL import Image
 
     image = Image.new("RGB", (100, 50), "white")
