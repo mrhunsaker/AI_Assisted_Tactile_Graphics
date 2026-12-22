@@ -245,6 +245,12 @@ def approx_bbox(elem: ET.Element, default_unit: str) -> tuple[float, float, floa
         cy = to_mm(elem.get("cy", "0"), default_unit) or 0.0
         r = to_mm(elem.get("r", "0"), default_unit) or 0.0
         bbox = (cx - r, cy - r, cx + r, cy + r)
+    elif tag == "ellipse":
+        cx = to_mm(elem.get("cx", "0"), default_unit) or 0.0
+        cy = to_mm(elem.get("cy", "0"), default_unit) or 0.0
+        rx = to_mm(elem.get("rx", "0"), default_unit) or 0.0
+        ry = to_mm(elem.get("ry", "0"), default_unit) or 0.0
+        bbox = (cx - rx, cy - ry, cx + rx, cy + ry)
     elif tag == "line":
         x1 = to_mm(elem.get("x1", "0"), default_unit) or 0.0
         y1 = to_mm(elem.get("y1", "0"), default_unit) or 0.0
