@@ -360,7 +360,9 @@ def validate_tactile_svg(
         if locked == "true":
             issues.append(ValidationIssue("VR-02", "error", "Layer is locked (sodipodi:insensitive='true').", element_id=gid))
 
-    # VR-03 & VR-04: Zero print text, UEB Unicode only, horizontal labels only
+    # VR-03 & VR-04: Zero print text, UEB Unicode only, horizontal labels only.
+    # Validate the complete rendered text subtree once per <text>, so nested
+    # <tspan>, <a>, and mixed-content tail text cannot bypass the print-text rule.
     braille_tokens_found: set[str] = set()
     for elem in root.iter():
         tag = local_tag(elem.tag)
@@ -368,10 +370,9 @@ def validate_tactile_svg(
         if tag == "textPath":
             issues.append(ValidationIssue("VR-04", "error", "<textPath> is forbidden; UEB labels must be horizontal.", element_id=eid))
         if tag in {"text", "tspan"}:
-            # Check direct text node and tail only on <text> / <tspan>
-            txt = elem.text or ""
+            txt = "".join(elem.itertext()) if tag == "text" else (elem.text or "")
             if txt.strip():
-                if not BRAILLE_ALLOWED_RE.match(txt):
+                if not BRAILLE_ALLOWED_RE.fullmatch(txt):
                     bad_chars = sorted({c for c in txt if not re.match(r"[\u2800-\u283f\s]", c)})
                     issues.append(
                         ValidationIssue(
