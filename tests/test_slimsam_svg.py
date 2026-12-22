@@ -178,7 +178,7 @@ def test_braille_svg_advances_cells_and_preserves_blank_spaces():
     assert 'cx="0.720"' in svg
     assert 'cx="13.120"' in svg
     assert 'cell-2-dot-1' in svg
-    assert svg.count("<circle ") == 2
+    assert svg.count("<circle ") == 3
 
 
 def test_braille_svg_rejects_inconsistent_physical_geometry():
