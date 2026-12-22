@@ -255,7 +255,7 @@ def test_unsupported_braille_characters_are_reported_instead_of_silently_dropped
 
 def test_long_braille_labels_wrap_within_physical_page():
     pytest.importorskip("cv2")
-    np = pytest.importorskip("numpy")
+    pytest.importorskip("numpy")
     from PIL import Image
 
     image = Image.new("RGB", (100, 50), "white")
@@ -271,7 +271,7 @@ def test_long_braille_labels_wrap_within_physical_page():
 
 def test_braille_layout_fails_instead_of_exporting_off_page():
     pytest.importorskip("cv2")
-    np = pytest.importorskip("numpy")
+    pytest.importorskip("numpy")
     from PIL import Image
 
     image = Image.new("RGB", (100, 50), "white")
