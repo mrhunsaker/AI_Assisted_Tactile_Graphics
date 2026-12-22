@@ -15,6 +15,7 @@ from app.lifecycle import operation_status_message
 from app.llm import generate_svg
 from app.output_profiles import apply_output_calibration, build_output_config
 from app.preprocess import analyze_figure
+from app.semantic import analyze_semantics
 from app.slimsam import generate_slimsam_svg
 from app.svg_safety import validate_svg_safety
 from app.uploads import ALLOWED_SUFFIXES, MAX_UPLOAD_BYTES, validate_upload
@@ -57,7 +58,7 @@ def studio() -> None:
     state = {
         "original": None, "name": None, "svg": None, "iteration": 0, "busy": False,
         "analysis_report": {}, "analysis_preview": None, "analysis_image": None, "preprocessing": False,
-        "reviewed_labels": [], "companion": None, "cleanup_pending": False,
+        "reviewed_labels": [], "semantic_busy": False, "companion": None, "cleanup_pending": False,
     }
 
     def cleanup_workspace() -> None:
@@ -152,6 +153,22 @@ def studio() -> None:
                                     min=0,
                                     on_change=lambda event, i=index, key=coordinate: state["reviewed_labels"][i].update({key: max(0, round(event.value or 0))}),
                                 ).classes("w-1/5")
+            semantic = report.get("semantic", {})
+            if semantic:
+                ui.separator()
+                ui.label("Semantic region suggestions (experimental)").classes("text-subtitle2")
+                ui.label(semantic.get("message", "Unverified model output; verify against the source.")).classes("text-caption")
+                for region in semantic.get("regions", []):
+                    box = region.get("bbox", {})
+                    ui.label(
+                        f"{region.get('id', 'region')}: {region.get('description', '')} "
+                        f"· box ({box.get('x', 0)}, {box.get('y', 0)}, "
+                        f"{box.get('width', 0)} × {box.get('height', 0)} px)"
+                    ).classes("text-body2")
+                    for hint in region.get("ocr_overlap_hints", []):
+                        ui.label(f"Possible OCR overlap: {hint.get('text', '')} — geometric hint only.").classes("text-caption")
+                if not semantic.get("regions"):
+                    ui.label("No semantic regions are available.").classes("text-caption")
             with ui.expansion("Review detailed analysis findings", value=False).classes("w-full"):
                 ui.code(json.dumps(report, ensure_ascii=False, indent=2), language="json").classes("w-full")
 
@@ -366,6 +383,48 @@ def studio() -> None:
             if state["svg"] is not None:
                 refine_button.enable()
 
+    async def run_semantic() -> None:
+        if state["busy"] or state["preprocessing"] or state["semantic_busy"]:
+            announce("Wait for the current processing step to finish.")
+            return
+        if state["analysis_image"] is None:
+            report_error("Local semantic analysis requires a raster source and completed preprocessing.")
+            return
+        state["semantic_busy"] = True
+        state["preprocessing"] = True
+        semantic_button.disable()
+        generate_button.disable()
+        slimsam_button.disable()
+        try:
+            await log("STAGE: Loading local Florence-2 model and describing diagram regions…")
+            result = await asyncio.to_thread(
+                analyze_semantics,
+                state["analysis_image"],
+                state["analysis_report"].get("ocr", {}).get("labels", []),
+            )
+            state["analysis_report"]["semantic"] = result
+            show_analysis()
+            await log(f"STAGE: Semantic analysis {result.get('status', 'finished')}.")
+            announce("Semantic suggestions are ready for review. Verify every description against the original.")
+        except Exception as exc:
+            state["analysis_report"]["semantic"] = {
+                "status": "unavailable", "regions": [], "review_required": True,
+                "message": f"Local semantic analysis failed: {type(exc).__name__}: {exc}",
+            }
+            show_analysis()
+            await log(f"WARNING: Semantic analysis unavailable ({type(exc).__name__}).")
+            announce("Semantic analysis failed; the existing OCR and generation workflow remains available.")
+        finally:
+            state["semantic_busy"] = False
+            state["preprocessing"] = False
+            if state["cleanup_pending"]:
+                shutil.rmtree(work_dir, ignore_errors=True)
+            if state["original"] is not None:
+                generate_button.enable()
+            if state["analysis_image"] is not None:
+                slimsam_button.enable()
+                semantic_button.enable()
+
     async def on_upload(event) -> None:
         if state["busy"] or state["preprocessing"]:
             announce("Wait for the current processing step to finish before replacing the source.")
@@ -375,6 +434,7 @@ def studio() -> None:
         state["preprocessing"] = True
         generate_button.disable()
         slimsam_button.disable()
+        semantic_button.disable()
         try:
             suffix = Path(event.file.name).suffix.lower()
             if suffix not in ALLOWED_SUFFIXES:
@@ -452,8 +512,10 @@ def studio() -> None:
                 generate_button.disable()
             if state["analysis_image"] is not None:
                 slimsam_button.enable()
+                semantic_button.enable()
             else:
                 slimsam_button.disable()
+                semantic_button.disable()
 
     prompt_preview = None
 
@@ -586,6 +648,13 @@ def studio() -> None:
                     label="Initial instructions",
                     placeholder="Describe tactile simplification, audience, page size, or content priorities…",
                 ).classes("w-full")
+                semantic_button = ui.button(
+                    "Run local semantic region analysis", on_click=run_semantic
+                ).props("color=secondary")
+                semantic_button.disable()
+                ui.label(
+                    "Optional experimental Florence-2 analysis. Model weights are downloaded on first use and inference runs locally. Descriptions and OCR overlaps are unverified review suggestions; they never become labels automatically."
+                ).classes("text-caption")
                 generate_button = ui.button(
                     "Generate new SVG (LLM)", on_click=lambda: generate(initial.value)
                 ).props("color=primary")
