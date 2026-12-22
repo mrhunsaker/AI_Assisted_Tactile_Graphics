@@ -31,3 +31,36 @@ test('rejects duplicate element identifiers', () => {
   const report = validateTactileSvg(svg('⠁').replace('</g>', '<rect id="same"/><circle id="same"/></g>'));
   assert.ok(report.issues.some((issue) => issue.rule_id === 'VR-02' && issue.message.includes('Duplicate SVG element id')));
 });
+
+const completeLayers = () => [
+  '01_Page_Guides_NonPrinting', '02_Area_Textures', '03_Primary_Lines_And_Axes',
+  '04_Lead_Lines', '05_Point_Symbols', '06_Key_Legend_Samples', '07_UEB_Braille_Labels',
+].map((name, i) => `<g id="layer-${i}" inkscape:groupmode="layer" inkscape:label="${name}"></g>`).join('');
+
+test('checks nested label clearance against nested transformed obstacles', () => {
+  const source = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="${INKSCAPE}" xmlns:sodipodi="${SODIPODI}" width="100mm" height="100mm" viewBox="0 0 100 100">
+    <g id="l1" inkscape:groupmode="layer" inkscape:label="01_Page_Guides_NonPrinting"/>
+    <g id="l2" inkscape:groupmode="layer" inkscape:label="02_Area_Textures"/>
+    <g id="l3" inkscape:groupmode="layer" inkscape:label="03_Primary_Lines_And_Axes"><g transform="translate(1 0)"><rect id="obstacle" x="5" y="5" width="10" height="10"/></g></g>
+    <g id="l4" inkscape:groupmode="layer" inkscape:label="04_Lead_Lines"/>
+    <g id="l5" inkscape:groupmode="layer" inkscape:label="05_Point_Symbols"/>
+    <g id="l6" inkscape:groupmode="layer" inkscape:label="06_Key_Legend_Samples"/>
+    <g id="l7" inkscape:groupmode="layer" inkscape:label="07_UEB_Braille_Labels"><g><text id="label" x="0" y="10">⠁</text></g></g>
+  </svg>`;
+  const report = validateTactileSvg(source);
+  assert.ok(report.issues.some((issue) => issue.rule_id === 'VR-05' && issue.element_id === 'label'));
+});
+
+test('rejects transformed artwork beyond the physical page', () => {
+  const source = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="${INKSCAPE}" xmlns:sodipodi="${SODIPODI}" width="100mm" height="100mm" viewBox="0 0 100 100">
+    <g id="l1" inkscape:groupmode="layer" inkscape:label="01_Page_Guides_NonPrinting"/>
+    <g id="l2" inkscape:groupmode="layer" inkscape:label="02_Area_Textures"/>
+    <g id="l3" inkscape:groupmode="layer" inkscape:label="03_Primary_Lines_And_Axes"/>
+    <g id="l4" inkscape:groupmode="layer" inkscape:label="04_Lead_Lines"/>
+    <g id="l5" inkscape:groupmode="layer" inkscape:label="05_Point_Symbols"/>
+    <g id="l6" inkscape:groupmode="layer" inkscape:label="06_Key_Legend_Samples"/>
+    <g id="l7" inkscape:groupmode="layer" inkscape:label="07_UEB_Braille_Labels"><g transform="translate(95 0)"><rect id="off-page" x="0" y="5" width="10" height="10"/></g></g>
+  </svg>`;
+  const report = validateTactileSvg(source);
+  assert.ok(report.issues.some((issue) => issue.rule_id === 'VR-09' && issue.element_id === 'off-page'));
+});
