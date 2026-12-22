@@ -282,6 +282,61 @@ def approx_bbox(elem: ET.Element, default_unit: str) -> tuple[float, float, floa
     pad = max(stroke, 0.0) / 2.0
     return (bbox[0] - pad, bbox[1] - pad, bbox[2] + pad, bbox[3] + pad)
 
+def _parse_svg_transform(value: str) -> list[tuple[str, list[float]]] | None:
+    """Parse supported affine SVG transforms; return None for unknown syntax."""
+    operations: list[tuple[str, list[float]]] = []
+    consumed = ""
+    for match in re.finditer(r"([A-Za-z]+)\\s*\\(([^)]*)\\)", value):
+        consumed += value[len(consumed):match.start()]
+        name = match.group(1).lower()
+        try:
+            args = [float(v) for v in re.split(r"[\\s,]+", match.group(2).strip()) if v]
+        except ValueError:
+            return None
+        expected = {"matrix": 6, "translate": (1, 2), "scale": (1, 2), "rotate": (1, 3)}.get(name)
+        if expected is None or (len(args) not in expected if isinstance(expected, tuple) else len(args) != expected):
+            return None
+        if not all(math.isfinite(v) for v in args):
+            return None
+        operations.append((name, args))
+    remainder = re.sub(r"[A-Za-z]+\\s*\\([^)]*\\)", "", value).strip(" ,\\t\\r\\n")
+    return operations if operations and not remainder else ([] if not value.strip() else None)
+
+
+def _apply_svg_transforms(bbox: tuple[float, float, float, float], ancestors: list[ET.Element], default_unit: str) -> tuple[float, float, float, float] | None:
+    """Apply element-to-root affine transforms to an axis-aligned box in mm."""
+    points = [(bbox[0], bbox[1]), (bbox[0], bbox[3]), (bbox[2], bbox[1]), (bbox[2], bbox[3])]
+    unit_mm = to_mm("1", default_unit) or 1.0
+    for ancestor in reversed(ancestors):
+        raw = ancestor.get("transform")
+        if not raw:
+            continue
+        operations = _parse_svg_transform(raw)
+        if operations is None:
+            return None
+        for name, args in operations:
+            # SVG transform lists are composed right-to-left.
+            for i in range(len(operations) - 1, -1, -1):
+                op, vals = operations[i]
+                if op == "matrix":
+                    a, b, c, d, e, f = vals
+                    points = [(a*x+c*y+e*unit_mm, b*x+d*y+f*unit_mm) for x,y in points]
+                elif op == "translate":
+                    dx, dy = vals[0], vals[1] if len(vals) == 2 else 0.0
+                    points = [(x+dx*unit_mm, y+dy*unit_mm) for x,y in points]
+                elif op == "scale":
+                    sx, sy = vals[0], vals[1] if len(vals) == 2 else vals[0]
+                    points = [(x*sx, y*sy) for x,y in points]
+                elif op == "rotate":
+                    angle = math.radians(vals[0]); cx, cy = (vals[1], vals[2]) if len(vals) == 3 else (0.0, 0.0)
+                    cx *= unit_mm; cy *= unit_mm
+                    co, si = math.cos(angle), math.sin(angle)
+                    points = [(cx+co*(x-cx)-si*(y-cy), cy+si*(x-cx)+co*(y-cy)) for x,y in points]
+            break
+    xs, ys = zip(*points)
+    return (min(xs), min(ys), max(xs), max(ys))
+
+
 def bbox_gap(a: tuple[float, float, float, float], b: tuple[float, float, float, float]) -> float:
     dx = max(a[0] - b[2], b[0] - a[2], 0.0)
     dy = max(a[1] - b[3], b[1] - a[3], 0.0)
