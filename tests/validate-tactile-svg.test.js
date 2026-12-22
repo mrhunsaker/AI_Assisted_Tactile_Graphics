@@ -78,3 +78,9 @@ test('includes nested SVG path geometry in label-clearance checks', () => {
   const report = validateTactileSvg(source);
   assert.ok(report.issues.some((issue) => issue.rule_id === 'VR-05' && issue.element_id === 'path-label'));
 });
+
+test('rejects print text following a nested tspan', () => {
+  const source = svg('<tspan>⠁</tspan>PRINT');
+  const report = validateTactileSvg(source);
+  assert.ok(report.issues.some((issue) => issue.rule_id === 'VR-03'));
+});
