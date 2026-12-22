@@ -292,22 +292,26 @@ def _braille_cells(text: str) -> list[tuple[int, ...] | None]:
     return cells
 
 
-def _braille_svg(text: str, x_mm: float, y_mm: float, label_id: int, dot_pitch_mm: float = 2.5, dot_radius_mm: float = 0.72) -> str:
-    cells = _braille_cells(text)
-    parts = [f'<g id="braille-label-{label_id}" aria-label="Uncontracted Grade 1 braille for {html.escape(text, quote=True)}">']
-    cursor = x_mm
-    for cell in cells:
+def _braille_unicode(text: str) -> str:
+    """Encode the supported basic Grade 1 cell map as Unicode Braille Patterns."""
+    output = []
+    for cell in _braille_cells(text):
         if cell is None:
-            cursor += 3.2
+            output.append("\u2800")
             continue
-        for dot in cell:
-            col, row = _DOT_POSITIONS[dot]
-            cx = cursor + col * dot_pitch_mm
-            cy = y_mm + row * dot_pitch_mm
-            parts.append(f'<circle cx="{cx:.3f}" cy="{cy:.3f}" r="{dot_radius_mm:.2f}"/>')
-        cursor += max(6.0, dot_pitch_mm * 2 + 1.0)
-    parts.append("</g>")
-    return "".join(parts)
+        pattern = sum(1 << (dot - 1) for dot in cell)
+        output.append(chr(0x2800 + pattern))
+    return "".join(output)
+
+
+def _braille_svg(text: str, x_mm: float, y_mm: float, label_id: int) -> str:
+    """Emit editable UEB Unicode text; print expansions remain in the companion."""
+    braille = html.escape(_braille_unicode(text))
+    return (
+        f'<text id="braille-label-{label_id}" x="{x_mm:.3f}" y="{y_mm:.3f}" '
+        f'font-family="DejaVu Sans, Segoe UI Symbol, sans-serif" font-size="24pt">'
+        f'{braille}</text>'
+    )
 
 
 def _mask_path(mask, cv2, scale_x: float, scale_y: float) -> str:
@@ -344,7 +348,7 @@ def _svg_from_masks(
     masks: list[Any],
     output_config: dict[str, Any] | None = None,
 ) -> str:
-    """Build a physically sized SVG using the selected sheet and device profile."""
+    """Build a physically sized SVG with the seven editable Inkscape layers."""
     output_config = output_config or {}
     page_width = float(output_config.get("page_width_mm", PAGE_WIDTH_MM))
     page_height = float(output_config.get("page_height_mm", PAGE_HEIGHT_MM))
@@ -354,8 +358,6 @@ def _svg_from_masks(
     device_description = str(output_config.get("device_description", "Generic swell-paper workflow."))
     index_braille_size = output_config.get("index_braille_size_mm")
     viewplus_braille_standard = output_config.get("viewplus_braille_standard")
-    braille_dot_pitch = float(output_config.get("braille_dot_pitch_mm", 2.5))
-    braille_dot_radius = float(output_config.get("braille_dot_radius_mm", 0.72))
     scale = min(
         (page_width - 2 * page_margin_x) / image.width,
         (page_height - 2 * page_margin_y) / image.height,
@@ -364,62 +366,65 @@ def _svg_from_masks(
     rendered_height = image.height * scale
     offset_x = (page_width - rendered_width) / 2
     offset_y = (page_height - rendered_height) / 2
-    scale_x = scale
-    scale_y = scale
 
     import cv2
 
     parts = [
         '<?xml version="1.0" encoding="UTF-8"?>',
-        (f'<svg xmlns="http://www.w3.org/2000/svg" width="{page_width}mm" '
-         f'height="{page_height}mm" viewBox="0 0 {page_width} {page_height}">'),
+        (f'<svg xmlns="http://www.w3.org/2000/svg" '
+         f'xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape" '
+         f'xmlns:sodipodi="http://sodipodi.sourceforge.net/DTD/sodipodi-0.dtd" '
+         f'width="{page_width}mm" height="{page_height}mm" '
+         f'viewBox="0 0 {page_width} {page_height}">'),
         '<title>SlimSAM tactile diagram conversion draft</title>',
         (f'<desc>Output device: {html.escape(device_label)}. {html.escape(device_description)} '
          f'Paper: {page_width} by {page_height} mm. Index braille font selection: '
          f'{html.escape(str(index_braille_size))} mm where applicable. '
          f'ViewPlus Braille standard: {html.escape(str(viewplus_braille_standard))}. '
-         'Point-prompted SlimSAM masks with independently editable print and preliminary uncontracted braille labels using a limited English character map. Verify UEB, placement, and tactile dimensions before production.</desc>'),
+         'Point-prompted SlimSAM masks. The SVG contains Unicode Braille Patterns only; '
+         'expanded print labels and transcription notes belong in the companion document. '
+         'Verify UEB transcription, placement, and tactile dimensions before production.</desc>'),
+        '<sodipodi:namedview id="namedview1" inkscape:document-units="mm" showgrid="true"/>',
+        '<g id="layer-page-guides" inkscape:groupmode="layer" inkscape:label="01_Page_Guides_NonPrinting"/>',
+        '<g id="layer-area-textures" inkscape:groupmode="layer" inkscape:label="02_Area_Textures"/>',
+        '<g id="layer-primary-lines" inkscape:groupmode="layer" inkscape:label="03_Primary_Lines_And_Axes">',
         f'<g id="diagram-parts" transform="translate({offset_x:.4f} {offset_y:.4f})">',
     ]
     for index, (label, mask) in enumerate(zip(labels, masks), start=1):
         if mask is None:
             continue
-        path = _mask_path(mask, cv2, scale_x, scale_y)
+        path = _mask_path(mask, cv2, scale, scale)
         if path:
             parts.append(
                 f'<g id="part-{index}" data-label="{html.escape(label["text"], quote=True)}">'
                 f'<path d="{path}" fill="none" stroke="#000" stroke-width="0.7" fill-rule="evenodd"/>'
                 "</g>"
             )
-    parts.append("</g>")
-    parts.append(f'<g id="leader-lines" fill="none" stroke="#000" stroke-width="0.3" transform="translate({offset_x:.4f} {offset_y:.4f}) scale({scale:.6f})">')
+    parts.extend([
+        "</g></g>",
+        '<g id="layer-lead-lines" inkscape:groupmode="layer" inkscape:label="04_Lead_Lines">',
+        f'<g id="leader-lines" fill="none" stroke="#000" stroke-width="0.3" transform="translate({offset_x:.4f} {offset_y:.4f}) scale({scale:.6f})">',
+    ])
     for index, label in enumerate(labels, start=1):
         leader = label.get("leader")
         if leader:
             parts.append(
                 f'<path id="leader-{index}" d="M{leader["x1"]:.2f},{leader["y1"]:.2f} L{leader["x2"]:.2f},{leader["y2"]:.2f}"/>'
             )
-    parts.append("</g>")
-    parts.append('<g id="print-labels" fill="#000" font-family="sans-serif" font-size="20">')
-    parts.append(f'<g id="print-labels-positioned" transform="translate({offset_x:.4f} {offset_y:.4f}) scale({scale:.6f})">')
-    for index, label in enumerate(labels, start=1):
-        if not label.get("text", "").strip():
-            continue
-        x = float(label["x"])
-        y = float(label["y"] + label["height"] + 8)
-        parts.append(
-            f'<text id="print-label-{index}" x="{x:.2f}" y="{y:.2f}">'
-            f'{html.escape(label["text"])}</text>'
-        )
-    parts.append("</g></g>")
-    parts.append(f'<g id="braille-labels" fill="#000" stroke="none" transform="translate({offset_x:.4f} {offset_y:.4f})">')
+    parts.extend([
+        "</g></g>",
+        '<g id="layer-point-symbols" inkscape:groupmode="layer" inkscape:label="05_Point_Symbols"/>',
+        '<g id="layer-key-legend" inkscape:groupmode="layer" inkscape:label="06_Key_Legend_Samples"/>',
+        '<g id="layer-ueb-braille-labels" inkscape:groupmode="layer" inkscape:label="07_UEB_Braille_Labels">',
+        f'<g id="braille-labels" fill="#000" stroke="none" transform="translate({offset_x:.4f} {offset_y:.4f})">',
+    ])
     for index, label in enumerate(labels, start=1):
         if not label.get("text", "").strip():
             continue
         x_mm = float(label["x"]) * scale
         y_mm = float(label["y"] + label["height"] + 18) * scale
-        parts.append(_braille_svg(label["text"], x_mm, y_mm, index, braille_dot_pitch, braille_dot_radius))
-    parts.extend(["</g>", "</svg>"])
+        parts.append(_braille_svg(label["text"], x_mm, y_mm, index))
+    parts.extend(["</g></g>", "</svg>"])
     return "".join(parts)
 
 
