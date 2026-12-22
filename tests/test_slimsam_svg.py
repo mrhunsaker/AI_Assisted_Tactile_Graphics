@@ -1,4 +1,6 @@
 """Focused tests for the optional SlimSAM SVG renderer."""
+import re
+
 import pytest
 
 from app.slimsam import _braille_cells, _mask_path, _mask_prompt_hits, _svg_from_masks
@@ -289,3 +291,21 @@ def test_mask_prompt_hits_counts_only_points_inside_or_near_mask():
     mask[8:13, 8:13] = True
 
     assert _mask_prompt_hits(mask, [(10, 10), (11, 11), (25, 25)]) == 2
+
+def test_braille_placement_avoids_component_mask_bounds():
+    pytest.importorskip("cv2")
+    np = pytest.importorskip("numpy")
+    from PIL import Image
+
+    image = Image.new("RGB", (100, 50), "white")
+    mask = np.zeros((50, 100), dtype=np.uint8)
+    mask[25:45, 10:90] = 1
+    labels = [{"text": "a", "x": 4, "y": 4, "width": 30, "height": 8}]
+    svg = _svg_from_masks(
+        image, labels, [mask],
+        {"page_width_mm": 70, "page_height_mm": 100, "page_margin_mm": 5},
+    )
+
+    match = re.search(r'<circle[^>]+cy="([0-9.]+)"', svg)
+    assert match is not None
+    assert float(match.group(1)) > 65
