@@ -23,24 +23,43 @@ from app.validator import validate_tactile_svg
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDANCE = ROOT / "prompts" / "generate-tactile-graphics-standards.json"
-ui.colors(primary="#4b2e83", secondary="#005c58", accent="#fe640b", dark="#4c4f69",
-          positive="#27632a", negative="#a00020", info="#174a9c", warning="#805400")
+# Catppuccin Latte palette. Keep Quasar component tokens and custom surfaces in sync.
+ui.colors(primary="#1e66f5", secondary="#179299", accent="#8839ef", dark="#4c4f69",
+          positive="#40a02b", negative="#d20f39", info="#1e66f5", warning="#df8e1d")
 ui.add_head_html("""<style>
-:root{color-scheme:light}
-body{background:#eff1f5!important;color:#4c4f69!important}
-.q-header{background:#e6e9ef!important;color:#4c4f69!important}
-.q-card{border:1px solid #9ca0b0;border-radius:14px;box-shadow:none}
-.q-uploader__header{background-color:#4b2e83!important;color:#fff!important}
-.q-uploader__header .q-btn{color:#fff!important}
-.preview{width:100%;height:420px;object-fit:contain;background:#e6e9ef;border:1px dashed #bcc0cc;border-radius:10px}
-.progress{height:29vh;min-height:180px;max-height:420px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:#4c4f69;color:#eff1f5;padding:12px;border-radius:10px;font:13px/1.5 monospace}
-.skip-link{position:absolute;z-index:10000;top:-100px;left:12px;padding:12px 16px;background:#1e1e2e;color:#fff;border:3px solid #8839ef;border-radius:8px}
-a.nicegui-link.skip-link{color:#fff!important;background:#1e1e2e!important}
+:root{
+  color-scheme:light;
+  --ctp-rosewater:#dc8a78;--ctp-flamingo:#dd7878;--ctp-pink:#ea76cb;
+  --ctp-mauve:#8839ef;--ctp-red:#d20f39;--ctp-maroon:#e64553;
+  --ctp-peach:#fe640b;--ctp-yellow:#df8e1d;--ctp-green:#40a02b;
+  --ctp-teal:#179299;--ctp-sky:#04a5e5;--ctp-sapphire:#209fb5;
+  --ctp-blue:#1e66f5;--ctp-lavender:#7287fd;--ctp-text:#4c4f69;
+  --ctp-subtext1:#5c5f77;--ctp-subtext0:#6c6f85;--ctp-overlay0:#9ca0b0;
+  --ctp-surface0:#ccd0da;--ctp-surface1:#bcc0cc;--ctp-surface2:#acb0be;
+  --ctp-base:#eff1f5;--ctp-mantle:#e6e9ef;--ctp-crust:#dce0e8;
+}
+body{background:var(--ctp-base)!important;color:var(--ctp-text)!important}
+.q-header{background:var(--ctp-mantle)!important;color:var(--ctp-text)!important;border-bottom:1px solid var(--ctp-surface0)}
+.q-card{background:var(--ctp-mantle)!important;color:var(--ctp-text)!important;border:1px solid var(--ctp-surface0);border-radius:14px;box-shadow:none}
+.q-field__control,.q-field__native,.q-field__label,.q-checkbox__label,.q-radio__label,.q-toggle__label{color:var(--ctp-text)}
+.q-field--outlined .q-field__control:before{border-color:var(--ctp-overlay0)}
+.q-field--focused .q-field__control:after{border-color:var(--ctp-blue)}
+.q-separator{background:var(--ctp-surface0)}
+.q-btn{font-weight:600}
+.q-btn.bg-primary{background:var(--ctp-blue)!important;color:#ffffff!important}
+.q-btn.bg-secondary{background:var(--ctp-mantle)!important;color:var(--ctp-text)!important;border:1px solid var(--ctp-teal)!important}
+.q-btn.bg-positive{background:var(--ctp-mantle)!important;color:var(--ctp-text)!important;border:1px solid var(--ctp-green)!important}
+.q-badge.bg-positive{background:var(--ctp-mantle)!important;color:var(--ctp-text)!important;border:1px solid var(--ctp-green)!important}
+.q-badge.bg-negative{background:var(--ctp-red)!important;color:#ffffff!important}
+.q-uploader__header{background:var(--ctp-mauve)!important;color:var(--ctp-base)!important}
+.q-uploader__header .q-btn,.q-uploader__header .q-uploader__subtitle{color:var(--ctp-base)!important}
+.preview{width:100%;height:420px;object-fit:contain;background:var(--ctp-crust);border:1px dashed var(--ctp-overlay0);border-radius:10px}
+.progress{height:29vh;min-height:180px;max-height:420px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--ctp-mantle);color:var(--ctp-text);border:1px solid var(--ctp-surface0);padding:12px;border-radius:10px;font:13px/1.5 monospace}
+.skip-link{position:absolute;z-index:10000;top:-100px;left:12px;padding:12px 16px;background:var(--ctp-text);color:var(--ctp-base);border:3px solid var(--ctp-mauve);border-radius:8px}
+a.nicegui-link.skip-link{color:var(--ctp-base)!important;background:var(--ctp-text)!important}
 .skip-link:focus{top:12px}
-body .q-uploader .q-uploader__header{background:#4b2e83!important;color:#fff!important}
-body .q-uploader .q-uploader__header .q-uploader__subtitle{color:#fff!important}
-:focus-visible{outline:3px solid #1e66f5!important;outline-offset:3px!important}
-button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid #1e66f5!important;outline-offset:3px!important}
+:focus-visible{outline:3px solid var(--ctp-blue)!important;outline-offset:3px!important}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:3px solid var(--ctp-blue)!important;outline-offset:3px!important}
 @media(max-width:900px){.preview{height:min(42vh,340px)}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}}
 </style>""")
@@ -531,13 +550,13 @@ def studio() -> None:
 
     settings.validate()
     ui.link("Skip to main content", "#main-content").classes("skip-link").style(
-        "color: #ffffff !important; background-color: #1e1e2e !important;"
+        "color: var(--ctp-base) !important; background-color: var(--ctp-text) !important;"
     )
     with ui.header().classes("items-center justify-between"):
         ui.label("Tactile Graphics Studio").classes("text-h5 font-bold").props(
             'role="heading" aria-level="1"'
         )
-        ui.label(f"{settings.provider.upper()} · {settings.model} · Catppuccin Latte").classes("text-caption")
+        ui.label(f"{settings.provider.upper()} · {settings.model}").classes("text-caption")
     with ui.element("section").props('id="main-content" tabindex="-1" aria-label="Tactile graphics workspace"').classes(
         "w-full max-w-screen-2xl mx-auto p-4 gap-3"
     ):
@@ -634,7 +653,7 @@ def studio() -> None:
                     'accept=".jpg,.jpeg,.bmp,.png,.svg" role="group" aria-label="Upload original image file"'
                 ).classes("w-full")
                 ui.button("Choose image file", color="primary").style(
-                    "background-color: #4b2e83 !important; color: #ffffff !important;"
+                    "background-color: var(--ctp-blue) !important; color: #ffffff !important;"
                 ).on(
                     "click",
                     js_handler=f"""() => {{
