@@ -60,7 +60,7 @@ def test_region_limit_counts_only_valid_normalized_regions():
 def test_florence_inference_pipeline_runs_with_mocked_runtime(tmp_path, monkeypatch):
     import sys
     from contextlib import nullcontext
-    from types import ModuleType, SimpleNamespace
+    from types import ModuleType
 
     from PIL import Image
 
