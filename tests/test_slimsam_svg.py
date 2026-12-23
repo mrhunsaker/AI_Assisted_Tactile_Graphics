@@ -309,3 +309,7 @@ def test_braille_placement_avoids_component_mask_bounds():
     match = re.search(r'<circle[^>]+cy="([0-9.]+)"', svg)
     assert match is not None
     assert 65 < float(match.group(1)) < 95
+
+def test_non_ascii_digit_is_reported_as_unsupported_braille_input():
+    with pytest.raises(ValueError, match="Unsupported Braille character"):
+        _braille_cells("x²")
