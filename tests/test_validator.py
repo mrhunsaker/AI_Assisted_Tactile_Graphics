@@ -282,3 +282,16 @@ def test_no_viewbox_unitless_geometry_uses_css_pixels():
     </svg>'''
     report = validate_tactile_svg(svg)
     assert not any(issue.rule_id == "VR-09" and issue.element_id == "css-pixel-geometry" for issue in report.issues)
+
+def test_invalid_path_tokens_are_reported_as_unverifiable_page_geometry():
+    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="{INKSCAPE}" xmlns:sodipodi="{SODIPODI}" width="100mm" height="100mm" viewBox="0 0 100 100">
+      <g inkscape:groupmode="layer" inkscape:label="01_Page_Guides_NonPrinting"/>
+      <g inkscape:groupmode="layer" inkscape:label="02_Area_Textures"/>
+      <g inkscape:groupmode="layer" inkscape:label="03_Primary_Lines_And_Axes"><path id="malformed-path" d="M 0 0 @ L 10 10"/></g>
+      <g inkscape:groupmode="layer" inkscape:label="04_Lead_Lines"/>
+      <g inkscape:groupmode="layer" inkscape:label="05_Point_Symbols"/>
+      <g inkscape:groupmode="layer" inkscape:label="06_Key_Legend_Samples"/>
+      <g inkscape:groupmode="layer" inkscape:label="07_UEB_Braille_Labels"/>
+    </svg>'''
+    report = validate_tactile_svg(svg)
+    assert any(issue.rule_id == "VR-09" and issue.element_id == "malformed-path" for issue in report.issues)
