@@ -334,13 +334,6 @@ def test_slimsAM_model_loader_selects_cpu_and_caches_checkpoint(monkeypatch):
         def eval(self):
             calls["eval"] += 1
 
-    class FakeLoader:
-        @staticmethod
-        def from_pretrained(model_id):
-            assert model_id == slimsam.MODEL_ID
-            calls["processor" if self is FakeProcessor else "model"] += 1
-            return FakeProcessor() if self is FakeProcessor else FakeModel()
-
     class FakeProcessor:
         pass
 
