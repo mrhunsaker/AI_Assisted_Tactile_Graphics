@@ -92,7 +92,7 @@ The repository maintains MkDocs and Zensical configurations. GitHub Actions vali
 
 | Symptom | Checks |
 |---|---|
-| App exits at startup | Verify Python 3.14+, dependencies, provider setting, and port availability |
+| App exits at startup | Verify Python 3.12.x, dependencies, provider setting, and port availability |
 | Unsupported provider | LLM_PROVIDER must be ollama, openai, anthropic, gemini, or openrouter |
 | Provider authentication error | Check the provider-specific key name and account/model access |
 | Ollama connection failure | Confirm Ollama is running and OLLAMA_API_BASE is reachable |
