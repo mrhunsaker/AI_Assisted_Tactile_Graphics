@@ -271,12 +271,14 @@ function transformedBounds(
   box: [number, number, number, number],
   ancestors: XmlNode[],
   unit: string,
+  skipElement?: XmlNode,
 ): [number, number, number, number] | null {
   let points: Array<[number, number]> = [
     [box[0], box[1]], [box[0], box[3]], [box[2], box[1]], [box[2], box[3]],
   ];
   const factor = toMm('1', unit) ?? 1;
   for (const ancestor of [...ancestors].reverse()) {
+    if (ancestor === skipElement) continue;
     const raw = ancestor['@_transform'];
     if (typeof raw !== 'string' || !raw.trim()) continue;
     const matches = [...raw.matchAll(/([A-Za-z]+)\s*\(([^)]*)\)/g)];
@@ -503,17 +505,23 @@ export function validateTactileSvg(
       for (const entry of walkSvg(layer, tag)) {
         const box = simpleBounds(entry.node, tag, defaultUnit);
         if (!box) continue;
-        const transformed = transformedBounds(box, [...entry.ancestors, entry.node], defaultUnit);
-        if (transformed) obstacles.push({ ...entry, box: scaleClearanceBox(transformed) });
+        const transformed = transformedBounds(box, [...entry.ancestors, entry.node], defaultUnit, root);
+        if (transformed) {
+          const mapped = scaleClearanceBox(transformed);
+          const outerTransformed = transformedBounds(mapped, [root], 'px');
+          if (outerTransformed) obstacles.push({ ...entry, box: outerTransformed });
+        }
       }
     }
   }
   for (const label of labelEntries) {
     const rawBox = simpleBounds(label.node, label.tag, defaultUnit);
     if (!rawBox) continue;
-    const rawLabelBox = transformedBounds(rawBox, [...label.ancestors, label.node], defaultUnit);
+    const rawLabelBox = transformedBounds(rawBox, [...label.ancestors, label.node], defaultUnit, root);
     if (!rawLabelBox) continue;
-    const labelBox = scaleClearanceBox(rawLabelBox);
+    const mappedLabelBox = scaleClearanceBox(rawLabelBox);
+    const labelBox = transformedBounds(mappedLabelBox, [root], 'px');
+    if (!labelBox) continue;
     for (const obstacle of obstacles) {
       const gap = boxGap(labelBox, obstacle.box);
       if (gap < 3.175) {
@@ -566,7 +574,7 @@ export function validateTactileSvg(
             }
             continue;
           }
-          const transformed = transformedBounds(rawBox, [...entry.ancestors, entry.node], defaultUnit);
+          const transformed = transformedBounds(rawBox, [...entry.ancestors, entry.node], defaultUnit, root);
           if (!transformed) {
             issues.push({
               rule_id: 'VR-09', severity: 'error',
@@ -575,10 +583,19 @@ export function validateTactileSvg(
             });
             continue;
           }
-          const box = [
+          const mappedBox: [number, number, number, number] = [
             transformed[0] * scaleX + offsetX, transformed[1] * scaleY + offsetY,
             transformed[2] * scaleX + offsetX, transformed[3] * scaleY + offsetY,
           ];
+          const box = transformedBounds(mappedBox, [root], 'px');
+          if (!box) {
+            issues.push({
+              rule_id: 'VR-09', severity: 'error',
+              message: 'Unsupported or malformed outer SVG transform prevents reliable page-bound validation.',
+              element_id: typeof entry.node['@_id'] === 'string' ? entry.node['@_id'] : undefined,
+            });
+            continue;
+          }
           if (box[0] < -0.01 || box[1] < -0.01 || box[2] > pageWidth + 0.01 || box[3] > pageHeight + 0.01) {
             issues.push({
               rule_id: 'VR-09', severity: 'error',
