@@ -190,7 +190,7 @@ def apply_output_calibration(svg: str, output_config: dict) -> str:
     )
     root_match = re.search(r"<svg\b", searchable, flags=re.IGNORECASE)
     closing = re.search(r"</svg\s*>\s*$", searchable, flags=re.IGNORECASE)
-    if root_match is None or closing is None:
+    if root_match is None:
         raise ValueError("Cannot apply calibration: malformed SVG root element.")
     root_start = root_match.start()
     quote = None
@@ -205,8 +205,13 @@ def apply_output_calibration(svg: str, output_config: dict) -> str:
         elif char == ">":
             root_end = index + 1
             break
-    if root_end is None or closing.start() <= root_end:
+    if root_end is None:
         raise ValueError("Cannot apply calibration: malformed SVG root element.")
+    opening = svg[root_start:root_end]
+    self_closing = re.search(r"/\s*>$", opening)
+    if self_closing is None and (closing is None or closing.start() <= root_end):
+        raise ValueError("Cannot apply calibration: malformed SVG root element.")
+
 
     # The transform on the outermost <svg> is conceptually outside its
     # viewBox transform and uses the initial CSS-pixel coordinate system.
@@ -215,13 +220,14 @@ def apply_output_calibration(svg: str, output_config: dict) -> str:
     dx_px = dx * 96.0 / 25.4
     dy_px = dy * 96.0 / 25.4
     transform = f"translate({dx_px:.4f} {dy_px:.4f}) scale({sx:.6f} {sy:.6f})"
-    opening = svg[root_start:root_end]
     existing = re.search(r'\stransform\s*=\s*"([^"]*)"', opening)
     if existing is None:
         existing = re.search(r"\stransform\s*=\s*'([^']*)'", opening)
     if existing:
         combined = f"{transform} {existing.group(1)}"
         opening = opening[:existing.start(1)] + combined + opening[existing.end(1):]
+    elif self_closing is not None:
+        opening = opening[:self_closing.start()] + f' transform="{transform}"' + opening[self_closing.start():]
     else:
         opening = opening[:-1] + f' transform="{transform}">'
     return svg[:root_start] + opening + svg[root_end:]
