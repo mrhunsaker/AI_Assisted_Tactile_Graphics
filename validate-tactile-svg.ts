@@ -247,9 +247,10 @@ function simpleBounds(node: XmlNode, tag: string, unit: string): [number, number
     const text = nodeTextContent(node);
     box = [x, y - 7.112, x + Math.max(text.length, 1) * 6.223, y + 3.048];
   } else if (tag === 'image') {
-    const x = numberAttr(node, 'x', unit), y = numberAttr(node, 'y', unit);
+    const x = node['@_x'] === undefined ? 0 : toMm(node['@_x'], unit);
+    const y = node['@_y'] === undefined ? 0 : toMm(node['@_y'], unit);
     const width = toMm(node['@_width'], unit), height = toMm(node['@_height'], unit);
-    if (width === null || height === null || width < 0 || height < 0) return null;
+    if (x === null || y === null || width === null || height === null || width < 0 || height < 0) return null;
     box = [x, y, x + width, y + height];
   } else if (tag === 'path') {
     box = pathBounds(String(node['@_d'] ?? ''), unit);
