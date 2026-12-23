@@ -141,6 +141,7 @@ def test_invalid_ocr_confidence_is_skipped_without_affecting_other_detections():
 def test_shared_paddleocr_inference_is_serialized_across_threads(tmp_path, monkeypatch):
     import threading
     import time
+    from concurrent.futures import ThreadPoolExecutor
     from types import SimpleNamespace
 
     from app import preprocess
@@ -159,7 +160,7 @@ def test_shared_paddleocr_inference_is_serialized_across_threads(tmp_path, monke
             return SimpleNamespace(boxes=None, txts=None, scores=None)
 
     monkeypatch.setattr(preprocess, "_get_paddle_engine", lambda: FakeEngine())
-    with __import__("concurrent.futures").futures.ThreadPoolExecutor(max_workers=4) as pool:
+    with ThreadPoolExecutor(max_workers=4) as pool:
         list(pool.map(lambda _: preprocess.run_paddle_ocr(tmp_path / "unused.png"), range(8)))
 
     assert state["maximum"] == 1
