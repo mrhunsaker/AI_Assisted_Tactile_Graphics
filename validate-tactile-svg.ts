@@ -289,6 +289,46 @@ function transformedBounds(
   return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
 }
 
+type ViewBoxMapping = { scaleX: number; scaleY: number; offsetX: number; offsetY: number };
+
+function viewBoxMapping(
+  viewBox: number[] | null,
+  pageWidth: number,
+  pageHeight: number,
+  preserveAspectRatio = 'xMidYMid meet',
+): ViewBoxMapping | null {
+  if (!viewBox) return { scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 0 };
+  if (viewBox.length !== 4 || !viewBox.every(Number.isFinite) || viewBox[2] <= 0 || viewBox[3] <= 0) return null;
+  let parts = preserveAspectRatio.trim().split(/\\s+/).filter(Boolean);
+  if (parts[0]?.toLowerCase() === 'defer') parts = parts.slice(1);
+  const alignment = parts[0] ?? 'xMidYMid';
+  const mode = (parts[1] ?? 'meet').toLowerCase();
+  if (alignment === 'none') {
+    if (parts.length > 1) return null;
+    const scaleX = pageWidth / viewBox[2], scaleY = pageHeight / viewBox[3];
+    return { scaleX, scaleY, offsetX: -viewBox[0] * scaleX, offsetY: -viewBox[1] * scaleY };
+  }
+  const alignments = new Set([
+    'xMinYMin', 'xMidYMin', 'xMaxYMin',
+    'xMinYMid', 'xMidYMid', 'xMaxYMid',
+    'xMinYMax', 'xMidYMax', 'xMaxYMax',
+  ]);
+  if (!alignments.has(alignment) || !['meet', 'slice'].includes(mode) || parts.length > 2) return null;
+  const scale = mode === 'meet'
+    ? Math.min(pageWidth / viewBox[2], pageHeight / viewBox[3])
+    : Math.max(pageWidth / viewBox[2], pageHeight / viewBox[3]);
+  const extraX = pageWidth - viewBox[2] * scale;
+  const extraY = pageHeight - viewBox[3] * scale;
+  const xFactor = alignment.includes('xMin') ? 0 : alignment.includes('xMax') ? 1 : 0.5;
+  const yFactor = alignment.endsWith('YMin') ? 0 : alignment.endsWith('YMax') ? 1 : 0.5;
+  return {
+    scaleX: scale,
+    scaleY: scale,
+    offsetX: extraX * xFactor - viewBox[0] * scale,
+    offsetY: extraY * yFactor - viewBox[1] * scale,
+  };
+}
+
 function boxGap(a: [number, number, number, number], b: [number, number, number, number]): number {
   const dx = Math.max(a[0] - b[2], b[0] - a[2], 0);
   const dy = Math.max(a[1] - b[3], b[1] - a[3], 0);
@@ -410,13 +450,18 @@ export function validateTactileSvg(
   const clearancePageHeight = toMm(root['@_height'], defaultUnit);
   const clearanceViewBox = String(root['@_viewBox'] ?? '').trim();
   const clearanceViewBoxValues = clearanceViewBox ? clearanceViewBox.split(/[\s,]+/).map(Number) : null;
-  const clearanceScale = clearancePageWidth !== null && clearancePageHeight !== null
-    && clearanceViewBoxValues && clearanceViewBoxValues.length === 4
-    && clearanceViewBoxValues[2] > 0 && clearanceViewBoxValues[3] > 0
-    ? Math.min(clearancePageWidth / clearanceViewBoxValues[2], clearancePageHeight / clearanceViewBoxValues[3])
-    : 1;
+  const clearanceMapping = clearancePageWidth !== null && clearancePageHeight !== null
+    ? viewBoxMapping(
+      clearanceViewBoxValues,
+      clearancePageWidth,
+      clearancePageHeight,
+      String(root['@_preserveAspectRatio'] ?? 'xMidYMid meet'),
+    )
+    : null;
+  const clearanceScaleX = clearanceMapping?.scaleX ?? 1;
+  const clearanceScaleY = clearanceMapping?.scaleY ?? 1;
   const scaleClearanceBox = (box: [number, number, number, number]): [number, number, number, number] =>
-    [box[0] * clearanceScale, box[1] * clearanceScale, box[2] * clearanceScale, box[3] * clearanceScale];
+    [box[0] * clearanceScaleX, box[1] * clearanceScaleY, box[2] * clearanceScaleX, box[3] * clearanceScaleY];
   const labelEntries = labelLayer ? walkSvg(labelLayer, 'text') : [];
   const obstacles: Array<{ node: XmlNode; ancestors: XmlNode[]; box: [number, number, number, number] }> = [];
   for (const layerName of ['03_Primary_Lines_And_Axes', '04_Lead_Lines', '05_Point_Symbols']) {
@@ -464,9 +509,16 @@ export function validateTactileSvg(
     if (viewBox && (viewBox.length !== 4 || !viewBox.every(Number.isFinite) || viewBox[2] <= 0 || viewBox[3] <= 0)) {
       issues.push({ rule_id: 'VR-09', severity: 'error', message: 'SVG viewBox is malformed; physical page bounds cannot be verified.' });
     } else {
-      const vbScale = viewBox ? Math.min(pageWidth / viewBox[2], pageHeight / viewBox[3]) : 1;
-      const offsetX = viewBox ? (pageWidth - viewBox[2] * vbScale) / 2 - viewBox[0] * vbScale : 0;
-      const offsetY = viewBox ? (pageHeight - viewBox[3] * vbScale) / 2 - viewBox[1] * vbScale : 0;
+      const mapping = viewBoxMapping(
+        viewBox,
+        pageWidth,
+        pageHeight,
+        String(root['@_preserveAspectRatio'] ?? 'xMidYMid meet'),
+      );
+      if (!mapping) {
+        issues.push({ rule_id: 'VR-09', severity: 'error', message: 'SVG preserveAspectRatio or viewBox mapping is unsupported; physical page bounds cannot be verified.' });
+      } else {
+      const { scaleX, scaleY, offsetX, offsetY } = mapping;
       for (const tag of ['path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'image', 'use']) {
         for (const entry of walkSvg(root, tag)) {
           const rawBox = simpleBounds(entry.node, tag, defaultUnit);
@@ -481,8 +533,8 @@ export function validateTactileSvg(
             continue;
           }
           const box = [
-            transformed[0] * vbScale + offsetX, transformed[1] * vbScale + offsetY,
-            transformed[2] * vbScale + offsetX, transformed[3] * vbScale + offsetY,
+            transformed[0] * scaleX + offsetX, transformed[1] * scaleY + offsetY,
+            transformed[2] * scaleX + offsetX, transformed[3] * scaleY + offsetY,
           ];
           if (box[0] < -0.01 || box[1] < -0.01 || box[2] > pageWidth + 0.01 || box[3] > pageHeight + 0.01) {
             issues.push({
@@ -493,6 +545,7 @@ export function validateTactileSvg(
             });
           }
         }
+      }
       }
     }
   }
