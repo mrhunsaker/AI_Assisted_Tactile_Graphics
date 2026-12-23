@@ -326,11 +326,15 @@ def _apply_svg_transforms(
     bbox: tuple[float, float, float, float],
     ancestors: list[ET.Element],
     default_unit: str,
+    *,
+    skip_element: ET.Element | None = None,
 ) -> tuple[float, float, float, float] | None:
-    """Apply element-to-root affine transforms to an axis-aligned box in mm."""
+    """Apply affine transforms; optionally leave the outer SVG transform for post-viewBox mapping."""
     points = [(bbox[0], bbox[1]), (bbox[0], bbox[3]), (bbox[2], bbox[1]), (bbox[2], bbox[3])]
     unit_mm = to_mm("1", default_unit) or 1.0
     for ancestor in ancestors:
+        if ancestor is skip_element:
+            continue
         raw = ancestor.get("transform")
         if not raw:
             continue
@@ -520,7 +524,7 @@ def validate_tactile_svg(
                             "VR-09", "error", message, element_id=element.get("id")
                         ))
                     continue
-                transformed = _apply_svg_transforms(bbox, ancestors, default_unit)
+                transformed = _apply_svg_transforms(bbox, ancestors, default_unit, skip_element=root)
                 if transformed is None:
                     issues.append(ValidationIssue(
                         "VR-09", "error",
@@ -533,6 +537,14 @@ def validate_tactile_svg(
                     + (offset_x if i % 2 == 0 else offset_y)
                     for i, value in enumerate(transformed)
                 )
+                transformed = _apply_svg_transforms(transformed, [root], "px")
+                if transformed is None:
+                    issues.append(ValidationIssue(
+                        "VR-09", "error",
+                        "Unsupported or malformed outer SVG transform prevents reliable page-bound validation.",
+                        element_id=element.get("id"),
+                    ))
+                    continue
                 if (
                     transformed[0] < -0.01 or transformed[1] < -0.01
                     or transformed[2] > page_width_mm + 0.01
@@ -645,13 +657,14 @@ def validate_tactile_svg(
         while parent is not None:
             ancestors.append(parent)
             parent = parent_map.get(parent)
-        transformed = _apply_svg_transforms(bbox, ancestors, default_unit)
+        transformed = _apply_svg_transforms(bbox, ancestors, default_unit, skip_element=root)
         if transformed is None:
             return None
-        return tuple(
+        mapped = tuple(
             value * (clearance_scale_x if index % 2 == 0 else clearance_scale_y)
             for index, value in enumerate(transformed)
         )
+        return _apply_svg_transforms(mapped, [root], "px")
 
     if label_layer is not None:
         for el in label_layer.iter():
