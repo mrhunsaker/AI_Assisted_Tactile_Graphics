@@ -1,6 +1,8 @@
 """Reject active or externally referenced SVG content before preview/export."""
 from __future__ import annotations
 
+import re
+
 from defusedxml import ElementTree
 from defusedxml.common import DefusedXmlException
 
