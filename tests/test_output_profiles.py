@@ -192,3 +192,16 @@ def test_calibration_does_not_treat_data_transform_as_svg_transform():
     )
     assert 'data-transform="keep-me"' in calibrated
     assert 'transform="translate(2.0000 0.0000) scale(1.000000 1.000000)"' in calibrated
+
+def test_calibration_ignores_svg_markup_inside_xml_comments():
+    svg = (
+        '<!-- Example only: <svg data-transform="comment"/> -->'
+        '<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm">'
+        '<rect width="10" height="10"/></svg>'
+    )
+    calibrated = apply_output_calibration(
+        svg,
+        build_output_config(calibration_offset_y_mm=1.0),
+    )
+    assert '<!-- Example only: <svg data-transform="comment"/> -->' in calibrated
+    assert calibrated.count('transform="translate(0.0000 1.0000) scale(1.000000 1.000000)"') == 1
