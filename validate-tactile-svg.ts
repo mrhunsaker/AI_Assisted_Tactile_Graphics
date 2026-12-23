@@ -563,7 +563,7 @@ export function validateTactileSvg(
         for (const entry of walkSvg(root, tag)) {
           const rawBox = simpleBounds(entry.node, tag, defaultUnit);
           if (!rawBox) {
-            if (tag === 'path' || tag === 'image' || tag === 'use') {
+            if ((tag === 'path' && String(entry.node['@_d'] ?? '').trim()) || tag === 'image' || tag === 'use') {
               issues.push({
                 rule_id: 'VR-09', severity: 'error',
                 message: tag === 'path'
