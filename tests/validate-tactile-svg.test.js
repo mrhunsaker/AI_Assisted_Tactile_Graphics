@@ -268,3 +268,17 @@ test('requires path geometry to begin with moveto', () => {
   const report = validateTactileSvg(fullSvg('<path id="bad-start" d="L 10 10"/>'));
   assert.ok(report.issues.some((issue) => issue.rule_id === 'VR-09' && issue.element_id === 'bad-start'));
 });
+
+test('applies outer SVG transforms after viewBox mapping in CSS pixels', () => {
+  const source = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="${INKSCAPE}" xmlns:sodipodi="${SODIPODI}" width="100mm" height="100mm" viewBox="0 0 100 100" transform="translate(3.7795 0)">
+    <g inkscape:groupmode="layer" inkscape:label="01_Page_Guides_NonPrinting"/>
+    <g inkscape:groupmode="layer" inkscape:label="02_Area_Textures"><rect id="at-right-edge" x="98" y="10" width="1" height="1"/></g>
+    <g inkscape:groupmode="layer" inkscape:label="03_Primary_Lines_And_Axes"/>
+    <g inkscape:groupmode="layer" inkscape:label="04_Lead_Lines"/>
+    <g inkscape:groupmode="layer" inkscape:label="05_Point_Symbols"/>
+    <g inkscape:groupmode="layer" inkscape:label="06_Key_Legend_Samples"/>
+    <g inkscape:groupmode="layer" inkscape:label="07_UEB_Braille_Labels"/>
+  </svg>`;
+  const report = validateTactileSvg(source);
+  assert.ok(!report.issues.some((issue) => issue.rule_id === 'VR-09' && issue.element_id === 'at-right-edge'));
+});
