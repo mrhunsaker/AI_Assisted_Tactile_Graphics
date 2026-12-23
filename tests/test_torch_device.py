@@ -3,11 +3,10 @@ from types import SimpleNamespace
 from app.torch_device import is_rocm_runtime, select_torch_device
 
 
-def fake_torch(*, hip=None, cuda_available=False, mps_available=False):
+def fake_torch(*, hip=None, cuda_available=False)
     return SimpleNamespace(
         version=SimpleNamespace(hip=hip),
         cuda=SimpleNamespace(is_available=lambda: cuda_available),
-        backends=SimpleNamespace(mps=SimpleNamespace(is_available=lambda: mps_available)),
         device=lambda name: name,
     )
 
