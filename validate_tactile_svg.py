@@ -148,6 +148,8 @@ def _sample_path_points(data: str) -> list[tuple[float, float]]:
                 raise ValueError("path must begin with a command")
             upper = command.upper()
             relative = command.islower()
+            if not points and upper != "M":
+                raise ValueError("path must begin with moveto")
             if upper == "Z":
                 x, y = start_x, start_y
                 add(x, y)
@@ -209,7 +211,9 @@ def _sample_path_points(data: str) -> list[tuple[float, float]]:
                 x, y = end
                 last_quad, last_cubic = control, None
             elif upper == "A":
-                rx, ry = abs(values[0]), abs(values[1])
+                if values[0] < 0 or values[1] < 0 or values[3] not in (0, 1) or values[4] not in (0, 1):
+                    raise ValueError("invalid arc radii or flags")
+                rx, ry = values[0], values[1]
                 end = _path_coord(px, py, relative, values[5], values[6])
                 # The rotated ellipse is contained by this endpoint envelope.
                 radius = 2.0 * max(rx, ry)
@@ -272,13 +276,21 @@ def approx_bbox(elem: ET.Element, default_unit: str) -> tuple[float, float, floa
             unit = to_mm("1", default_unit) or 1.0
             bbox = (min(xs) * unit, min(ys) * unit, max(xs) * unit, max(ys) * unit)
     elif tag == "text":
-        x = to_mm(elem.get("x", "0"), default_unit) or 0.0
-        y = to_mm(elem.get("y", "0"), default_unit) or 0.0
-        text = "".join(elem.itertext()).strip()
-        cell_pitch_mm = 6.223
-        line_pitch_mm = 10.16
-        w = max(len(text), 1) * cell_pitch_mm
-        bbox = (x, y - line_pitch_mm * 0.7, x + w, y + line_pitch_mm * 0.3)
+        x = to_mm(elem.get("x", "0"), default_unit)
+        y = to_mm(elem.get("y", "0"), default_unit)
+        if x is not None and y is not None:
+            text = "".join(elem.itertext()).strip()
+            cell_pitch_mm = 6.223
+            line_pitch_mm = 10.16
+            w = max(len(text), 1) * cell_pitch_mm
+            bbox = (x, y - line_pitch_mm * 0.7, x + w, y + line_pitch_mm * 0.3)
+    elif tag == "image":
+        x = to_mm(elem.get("x", "0"), default_unit)
+        y = to_mm(elem.get("y", "0"), default_unit)
+        width = to_mm(elem.get("width"), default_unit)
+        height = to_mm(elem.get("height"), default_unit)
+        if x is not None and y is not None and width is not None and height is not None and width >= 0 and height >= 0:
+            bbox = (x, y, x + width, y + height)
 
     if bbox is None:
         return None
@@ -497,11 +509,15 @@ def validate_tactile_svg(
                     continue
                 bbox = approx_bbox(element, default_unit)
                 if bbox is None:
-                    if local_tag(element.tag) == "path" and element.get("d", "").strip():
+                    if local_tag(element.tag) in {"path", "image", "use"}:
+                        tag_name = local_tag(element.tag)
+                        message = (
+                            "Malformed or unsupported SVG path data prevents reliable page-bound validation."
+                            if tag_name == "path"
+                            else f"Unsupported or malformed <{tag_name}> geometry prevents reliable page-bound validation."
+                        )
                         issues.append(ValidationIssue(
-                            "VR-09", "error",
-                            "Malformed or unsupported SVG path data prevents reliable page-bound validation.",
-                            element_id=element.get("id"),
+                            "VR-09", "error", message, element_id=element.get("id")
                         ))
                     continue
                 transformed = _apply_svg_transforms(bbox, ancestors, default_unit)
