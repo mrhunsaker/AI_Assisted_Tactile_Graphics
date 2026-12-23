@@ -392,3 +392,8 @@ def test_nonrendered_definitions_do_not_count_as_clearance_obstacles():
     </svg>'''
     report = validate_tactile_svg(svg)
     assert not any(issue.rule_id == "VR-05" and issue.details and issue.details.get("against_element_id") == "unused-near-label" for issue in report.issues)
+
+def test_nested_svg_viewports_fail_closed_for_page_bounds():
+    svg = _svg_with_layers('<svg id="nested-viewport" x="90" y="90" width="20" height="20" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>')
+    report = validate_tactile_svg(svg)
+    assert any(issue.rule_id == "VR-09" and issue.element_id == "nested-viewport" and "Nested SVG viewports" in issue.message for issue in report.issues)
