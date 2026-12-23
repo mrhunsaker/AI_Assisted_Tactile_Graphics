@@ -155,7 +155,7 @@ def test_transformed_geometry_bounds_are_checked_without_viewbox():
       <g inkscape:groupmode="layer" inkscape:label="04_Lead_Lines"/>
       <g inkscape:groupmode="layer" inkscape:label="05_Point_Symbols"/>
       <g inkscape:groupmode="layer" inkscape:label="06_Key_Legend_Samples"/>
-      <g inkscape:groupmode="layer" inkscape:label="07_UEB_Braille_Labels"><g transform="translate(95 0)"><rect id="off-page-no-viewbox" width="10" height="10"/></g></g>
+      <g inkscape:groupmode="layer" inkscape:label="07_UEB_Braille_Labels"><g transform="translate(380 0)"><rect id="off-page-no-viewbox" width="10" height="10"/></g></g>
     </svg>'''
     report = validate_tactile_svg(svg)
     assert any(issue.rule_id == "VR-09" and issue.element_id == "off-page-no-viewbox" for issue in report.issues)
