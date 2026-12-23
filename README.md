@@ -45,7 +45,9 @@ uv run tactile-diagram-generator
 
 The console command is declared in the project metadata. The first uv run synchronizes the project environment and invokes the installed entry point. The NiceGUI server starts at http://127.0.0.1:7572 unless HOST/PORT are changed in .env.
 
-The optional model runtimes use **AMD ROCm 6.3 on Linux**. The `rocm` extra selects ROCm-enabled PyTorch and ROCm Triton wheels; it is mutually exclusive with the `cpu` extra. PyTorch exposes ROCm through its legacy `torch.cuda` API, but this application checks `torch.version.hip` and will never select an NVIDIA CUDA build. On a machine without supported AMD ROCm hardware, use `uv sync --extra vision --extra cpu` for CPU inference.\n\nTo enable optional local semantic analysis, install its separate inference dependencies:
+The optional model runtimes use **AMD ROCm 6.3 on Linux**. The `rocm` extra selects ROCm-enabled PyTorch and ROCm Triton wheels; it is mutually exclusive with the `cpu` extra. PyTorch exposes ROCm through its legacy `torch.cuda` API, but this application checks `torch.version.hip` and will never select an NVIDIA CUDA build. On a machine without supported AMD ROCm hardware, use `uv sync --extra vision --extra cpu` for CPU inference.
+
+To enable optional local semantic analysis, install its separate inference dependencies:
 
 ~~~bash
 uv sync --extra vision --extra rocm --extra semantic
