@@ -175,13 +175,13 @@ def apply_output_calibration(svg: str, output_config: dict) -> str:
     # Ignore comments and processing instructions when locating the actual
     # root start tag; source comments may contain literal "<svg" text.
     searchable = re.sub(
-        r"<!--.*?-->|<\\?.*?\\?>",
+        r"<!--.*?-->|<\?.*?\?>",
         lambda match: " " * len(match.group(0)),
         svg,
         flags=re.DOTALL,
     )
-    root = re.search(r"<svg\\b[^>]*>", searchable, flags=re.IGNORECASE)
-    closing = re.search(r"</svg\\s*>\\s*$", searchable, flags=re.IGNORECASE)
+    root = re.search(r"<svg\b[^>]*>", searchable, flags=re.IGNORECASE)
+    closing = re.search(r"</svg\s*>\s*$", searchable, flags=re.IGNORECASE)
     if root is None or closing is None or closing.start() <= root.end():
         raise ValueError("Cannot apply calibration: malformed SVG root element.")
 
