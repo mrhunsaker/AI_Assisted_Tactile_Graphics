@@ -104,7 +104,7 @@ def extract_root_namespaces(xml_text: str) -> dict[str, str]:
     if root_end is None:
         return {}
     header = xml_text[root_match.start():root_end]
-    return dict(re.findall(r'xmlns:([A-Za-z0-9_-]+)\s*=\s*["\']([^"\']+)["\']', header))
+    return dict(re.findall(r"""xmlns:([A-Za-z0-9_-]+)\s*=\s*["']([^"']+)["']""", header))
 
 def has_rotation_or_skew(transform: str | None) -> bool:
     if not transform:
