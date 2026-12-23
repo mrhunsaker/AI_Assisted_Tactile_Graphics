@@ -12,12 +12,13 @@ A file can pass the safety gate and still have structural errors. A structurally
 ## 1. SVG safety gate
 
 The application parses SVG with defusedxml and rejects:
-- script, foreignObject, iframe, object, embed, audio, and video elements;
-- attributes whose names begin with on (event handlers);
+- script, foreignObject, iframe, object, embed, audio, video, and SMIL animation elements;
+- attributes whose names begin with on (event handlers), plus xml:base;
 - non-fragment href/src references;
 - JavaScript and HTML data URL patterns;
-- CSS url() references that do not point to a local fragment;
-- CSS @import rules.
+- CSS url() references that do not point to a local fragment, including URLs obfuscated with CSS escapes or comments;
+- CSS @import rules and external xml-stylesheet processing instructions.
+
 
 This is a conservative allow/reject gate, not a full sanitizer. It does not rewrite the SVG, normalize all CSS, or guarantee safety against every renderer-specific feature. Inspect files before opening them in desktop software. The standalone Python and Node validators do not replace this application safety gate.
 
@@ -29,7 +30,7 @@ The Python implementation is validate_tactile_svg.py. The NiceGUI application ca
 - issue identifiers, severity, message, element ID and optional details;
 - metrics such as layer count, UEB token count, and component variety.
 
-The implementation covers rules VR-01 through VR-08, with approximate geometry where noted.
+The implementation covers rules VR-01 through VR-09, with approximate geometry where noted.
 
 | Rule | Implemented check | Severity / caveat |
 |---|---|---|
@@ -37,14 +38,15 @@ The implementation covers rules VR-01 through VR-08, with approximate geometry w
 | VR-02 | Top-level groups should be editable Inkscape layers with labels and not be locked | Errors |
 | VR-03 | Text and tspan content should contain only six-dot Unicode Braille pattern characters and whitespace | Errors; not a complete UEB linguistic check |
 | VR-04 | Reject textPath and rotated/skewed transforms on text and the designated UEB label layer | Errors |
-| VR-05 | Approximate label-box clearance against bounding boxes for primary lines, lead lines, and point symbols | Errors; only selected primitive types are bounded |
+| VR-05 | Approximate label-box clearance against primary lines, lead lines, and point symbols, including nested affine transforms and physical viewBox mapping | Errors; selected primitive types and estimated text boxes only |
 | VR-06 | Limit the number of distinct fills/textures, line styles, and point-symbol types | Errors; counts are based on selected SVG attributes/elements |
 | VR-07 | Warn about short primary/lead lines, small circular point symbols, and small rectangular textured areas | Warnings |
 | VR-08 | Compare detected braille abbreviation tokens with a supplied companion document | Warning if no companion supplied and tokens exist; errors for missing tokens when companion text is supplied |
+| VR-09 | Check drawable element bounds against physical page dimensions after supported transforms and preserveAspectRatio/viewBox mapping | Errors; unsupported mappings are reported rather than guessed |
 
 ### Geometry caveats
 
-The Python validator uses simplified bounding-box calculations. It does not perform full SVG path geometry, text shaping, font metrics, transform composition, clipping, filter, stroke expansion, or renderer layout. It estimates text boxes from character count and nominal spacing. It therefore cannot prove that all elements have correct physical clearance. A passing result is a static check of the implemented subset, not a physical measurement.
+The Python validator uses simplified bounding-box calculations. It composes common affine transforms and accounts for viewBox mapping and preserveAspectRatio, but it does not implement the full SVG rendering model, exact path extrema, text shaping, font metrics, clipping, filters, marker expansion, or renderer layout. Text boxes are estimated from character count and nominal spacing. It therefore cannot prove that all elements have correct physical clearance. A passing result is a static check of the implemented subset, not a physical measurement.
 
 The application currently calls the validator without passing companion worksheet text. Therefore, VR-08 companion-key parity is not fully evaluated in the UI workflow. The standalone Python CLI can accept a companion document for this check.
 
@@ -62,9 +64,9 @@ python validate_tactile_svg.py graphic.svg --standards prompts/generate-tactile-
 
 ## 3. Node.js validator
 
-The Node implementation is validate-tactile-svg.ts and uses fast-xml-parser. It provides a parallel XML-oriented check for well-formedness, Inkscape layers, braille text, rotation, component variety, minimum dimensions, and optional companion-key parity.
+The Node implementation is validate-tactile-svg.ts and uses fast-xml-parser. It provides parallel checks for well-formedness, Inkscape layers, Braille text, rotation, label clearance, component variety, minimum dimensions, physical page bounds, and optional companion-key parity.
 
-Its checks are not identical to the Python validator. In particular, it does not implement the Python validator's label-clearance geometry check. Do not assume that identical input will produce identical reports.
+The implementations share the principal structural rules, but their geometry engines remain approximations and may differ for complex paths or unsupported SVG features. Neither validator is a full SVG renderer or a replacement for the application safety gate.
 
 Run:
 
