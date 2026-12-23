@@ -150,7 +150,7 @@ def test_transformed_geometry_outside_physical_page_is_rejected():
 def test_transformed_geometry_bounds_are_checked_without_viewbox():
     svg = f'''<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="{INKSCAPE}" xmlns:sodipodi="{SODIPODI}" width="100mm" height="100mm">
       <g inkscape:groupmode="layer" inkscape:label="01_Page_Guides_NonPrinting"/>
-      <g inkscape:groupmode="layer" inkscape:label="03_Primary_Lines_And_Axes"/>
+      <g inkscape:groupmode="layer" inkscape:label="02_Area_Textures"/>
       <g inkscape:groupmode="layer" inkscape:label="03_Primary_Lines_And_Axes"/>
       <g inkscape:groupmode="layer" inkscape:label="04_Lead_Lines"/>
       <g inkscape:groupmode="layer" inkscape:label="05_Point_Symbols"/>
