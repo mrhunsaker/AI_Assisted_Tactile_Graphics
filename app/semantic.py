@@ -11,6 +11,8 @@ from typing import Any
 
 from PIL import Image
 
+from app.torch_device import select_torch_device
+
 MODEL_ID = "microsoft/Florence-2-base-ft"
 TASK = "<DENSE_REGION_CAPTION>"
 _MAX_REGIONS = 100
@@ -51,6 +53,8 @@ def _load_model():
                     processor = AutoProcessor.from_pretrained(
                         MODEL_ID, trust_remote_code=True
                     )
+                device = select_torch_device(torch)
+                model.to(device)
                 model.eval()
                 _PROCESSOR, _MODEL = processor, model
     return _PROCESSOR, _MODEL
@@ -128,10 +132,11 @@ def analyze_semantics(image_path: Path, ocr_labels: list[dict[str, Any]] | None 
         with Image.open(image_path) as opened:
             image = opened.convert("RGB")
         inputs = processor(text=TASK, images=image, return_tensors="pt")
+        device = model.device
         with _INFERENCE_LOCK, torch.inference_mode():
             generated = model.generate(
-                input_ids=inputs["input_ids"],
-                pixel_values=inputs["pixel_values"],
+                input_ids=inputs["input_ids"].to(device),
+                pixel_values=inputs["pixel_values"].to(device),
                 max_new_tokens=1024,
                 num_beams=3,
                 do_sample=False,
