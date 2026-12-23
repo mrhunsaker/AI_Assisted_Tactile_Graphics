@@ -112,10 +112,10 @@ def _sample_path_points(data: str) -> list[tuple[float, float]]:
     returns an empty list rather than claiming a trustworthy bounding box.
     """
     token_pattern = re.compile(
-        r"[AaCcHhLlMmQqSsTtVvZz]|[-+]?(?:\\d*\\.\\d+|\\d+\\.?\\d*)(?:[eE][-+]?\\d+)?"
+        r"[AaCcHhLlMmQqSsTtVvZz]|[-+]?(?:\d*\.\d+|\d+\.?\d*)(?:[eE][-+]?\d+)?"
     )
     tokens = token_pattern.findall(data)
-    if re.sub(token_pattern, "", data).strip(" ,\\t\\r\\n"):
+    if re.sub(token_pattern, "", data).strip(" ,\t\r\n"):
         return []
     points: list[tuple[float, float]] = []
     i = 0
