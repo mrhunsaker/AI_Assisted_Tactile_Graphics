@@ -217,3 +217,9 @@ def test_calibration_preserves_greater_than_inside_quoted_root_attribute():
     )
     assert 'aria-label="input > output"' in calibrated
     assert calibrated.count('transform="translate(1.0000 0.0000) scale(1.000000 1.000000)"') == 1
+
+
+@pytest.mark.parametrize("value", [None, "not-a-number", float("nan"), float("inf")])
+def test_invalid_index_braille_size_types_and_nonfinite_values_raise_value_error(value):
+    with pytest.raises(ValueError, match="Index Basic-D V5"):
+        build_output_config(device_profile="index_basic_d_v5", index_braille_size_mm=value)
