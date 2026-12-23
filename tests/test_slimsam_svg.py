@@ -113,10 +113,12 @@ def test_generate_slimsam_svg_runs_full_conversion_pipeline_with_mocked_checkpoi
 
     class FakeProcessor:
         def __call__(self, **_kwargs):
+            assert slimsam._INFERENCE_LOCK.locked()
             return {"pixel_values": FakeTensor()}
 
     class FakeModel:
         def get_image_embeddings(self, _pixels):
+            assert slimsam._INFERENCE_LOCK.locked()
             return object()
 
     fake_torch = SimpleNamespace(inference_mode=nullcontext)
@@ -135,10 +137,11 @@ def test_generate_slimsam_svg_runs_full_conversion_pipeline_with_mocked_checkpoi
     mask[25:40, 30:45] = 0  # preserve an interior hole
     mask[60:70, 90:105] = 1  # disconnected component
     monkeypatch.setattr(slimsam, "_leader_anchors", fake_anchors)
-    monkeypatch.setattr(
-        slimsam, "_select_mask",
-        lambda *_args: (mask.astype(bool), 0.93),
-    )
+    def fake_select_mask(*_args):
+        assert slimsam._INFERENCE_LOCK.locked()
+        return mask.astype(bool), 0.93
+
+    monkeypatch.setattr(slimsam, "_select_mask", fake_select_mask)
 
     svg = slimsam.generate_slimsam_svg(
         image_path,
@@ -309,3 +312,7 @@ def test_braille_placement_avoids_component_mask_bounds():
     match = re.search(r'<circle[^>]+cy="([0-9.]+)"', svg)
     assert match is not None
     assert 65 < float(match.group(1)) < 95
+
+def test_non_ascii_digit_is_reported_as_unsupported_braille_input():
+    with pytest.raises(ValueError, match="Unsupported Braille character"):
+        _braille_cells("x²")

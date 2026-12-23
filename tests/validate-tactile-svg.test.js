@@ -145,3 +145,179 @@ test('includes arc path envelopes in Node page-bound checks', () => {
   const report = validateTactileSvg(source);
   assert.ok(report.issues.some((issue) => issue.rule_id === 'VR-09' && issue.element_id === 'arc-off-page'));
 });
+
+test('uses independent scales for preserveAspectRatio none', () => {
+  const source = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="${INKSCAPE}" xmlns:sodipodi="${SODIPODI}" width="100mm" height="100mm" viewBox="0 0 100 50" preserveAspectRatio="none">
+    <g inkscape:groupmode="layer" inkscape:label="01_Page_Guides_NonPrinting"/>
+    <g inkscape:groupmode="layer" inkscape:label="02_Area_Textures"><rect id="negative-y" x="10" y="-10" width="10" height="10"/></g>
+    <g inkscape:groupmode="layer" inkscape:label="03_Primary_Lines_And_Axes"/>
+    <g inkscape:groupmode="layer" inkscape:label="04_Lead_Lines"/>
+    <g inkscape:groupmode="layer" inkscape:label="05_Point_Symbols"/>
+    <g inkscape:groupmode="layer" inkscape:label="06_Key_Legend_Samples"/>
+    <g inkscape:groupmode="layer" inkscape:label="07_UEB_Braille_Labels"/>
+  </svg>`;
+  const report = validateTactileSvg(source);
+  assert.ok(report.issues.some((issue) => issue.rule_id === 'VR-09' && issue.element_id === 'negative-y'));
+});
+
+test('reports unsupported preserveAspectRatio values', () => {
+  const source = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="${INKSCAPE}" xmlns:sodipodi="${SODIPODI}" width="100mm" height="100mm" viewBox="0 0 100 50" preserveAspectRatio="bogus">
+    <g inkscape:groupmode="layer" inkscape:label="01_Page_Guides_NonPrinting"/>
+    <g inkscape:groupmode="layer" inkscape:label="02_Area_Textures"/>
+    <g inkscape:groupmode="layer" inkscape:label="03_Primary_Lines_And_Axes"/>
+    <g inkscape:groupmode="layer" inkscape:label="04_Lead_Lines"/>
+    <g inkscape:groupmode="layer" inkscape:label="05_Point_Symbols"/>
+    <g inkscape:groupmode="layer" inkscape:label="06_Key_Legend_Samples"/>
+    <g inkscape:groupmode="layer" inkscape:label="07_UEB_Braille_Labels"/>
+  </svg>`;
+  const report = validateTactileSvg(source);
+  assert.ok(report.issues.some((issue) => issue.rule_id === 'VR-09' && issue.message.includes('preserveAspectRatio')));
+});
+
+test('maps viewBox user units independently of physical page units', () => {
+  const source = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="${INKSCAPE}" xmlns:sodipodi="${SODIPODI}" width="4in" height="4in" viewBox="0 0 1000 1000">
+    <g inkscape:groupmode="layer" inkscape:label="01_Page_Guides_NonPrinting"/>
+    <g inkscape:groupmode="layer" inkscape:label="02_Area_Textures"><rect id="inside-page" x="400" y="400" width="100" height="100"/></g>
+    <g inkscape:groupmode="layer" inkscape:label="03_Primary_Lines_And_Axes"/>
+    <g inkscape:groupmode="layer" inkscape:label="04_Lead_Lines"/>
+    <g inkscape:groupmode="layer" inkscape:label="05_Point_Symbols"/>
+    <g inkscape:groupmode="layer" inkscape:label="06_Key_Legend_Samples"/>
+    <g inkscape:groupmode="layer" inkscape:label="07_UEB_Braille_Labels"/>
+  </svg>`;
+  const report = validateTactileSvg(source);
+  assert.ok(!report.issues.some((issue) => issue.rule_id === 'VR-09' && issue.element_id === 'inside-page'));
+});
+
+test('maps unitless geometry to CSS pixels when no viewBox exists', () => {
+  const source = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="${INKSCAPE}" xmlns:sodipodi="${SODIPODI}" width="100mm" height="100mm">
+    <g inkscape:groupmode="layer" inkscape:label="01_Page_Guides_NonPrinting"/>
+    <g inkscape:groupmode="layer" inkscape:label="02_Area_Textures"><rect id="css-pixel-geometry" x="200" y="10" width="10" height="10"/></g>
+    <g inkscape:groupmode="layer" inkscape:label="03_Primary_Lines_And_Axes"/>
+    <g inkscape:groupmode="layer" inkscape:label="04_Lead_Lines"/>
+    <g inkscape:groupmode="layer" inkscape:label="05_Point_Symbols"/>
+    <g inkscape:groupmode="layer" inkscape:label="06_Key_Legend_Samples"/>
+    <g inkscape:groupmode="layer" inkscape:label="07_UEB_Braille_Labels"/>
+  </svg>`;
+  const report = validateTactileSvg(source);
+  assert.ok(!report.issues.some((issue) => issue.rule_id === 'VR-09' && issue.element_id === 'css-pixel-geometry'));
+});
+
+test('reports malformed path tokens as unverifiable page geometry', () => {
+  const source = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="${INKSCAPE}" xmlns:sodipodi="${SODIPODI}" width="100mm" height="100mm" viewBox="0 0 100 100">
+    <g inkscape:groupmode="layer" inkscape:label="01_Page_Guides_NonPrinting"/>
+    <g inkscape:groupmode="layer" inkscape:label="02_Area_Textures"/>
+    <g inkscape:groupmode="layer" inkscape:label="03_Primary_Lines_And_Axes"><path id="malformed-path" d="M 0 0 @ L 10 10"/></g>
+    <g inkscape:groupmode="layer" inkscape:label="04_Lead_Lines"/>
+    <g inkscape:groupmode="layer" inkscape:label="05_Point_Symbols"/>
+    <g inkscape:groupmode="layer" inkscape:label="06_Key_Legend_Samples"/>
+    <g inkscape:groupmode="layer" inkscape:label="07_UEB_Braille_Labels"/>
+  </svg>`;
+  const report = validateTactileSvg(source);
+  assert.ok(report.issues.some((issue) => issue.rule_id === 'VR-09' && issue.element_id === 'malformed-path'));
+});
+
+test('checks vector Braille dots against nearby artwork', () => {
+  const source = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="${INKSCAPE}" xmlns:sodipodi="${SODIPODI}" width="100mm" height="100mm" viewBox="0 0 100 100">
+    <g inkscape:groupmode="layer" inkscape:label="01_Page_Guides_NonPrinting"/>
+    <g inkscape:groupmode="layer" inkscape:label="02_Area_Textures"><rect id="near-vector-braille" x="12" y="9" width="10" height="4"/></g>
+    <g inkscape:groupmode="layer" inkscape:label="03_Primary_Lines_And_Axes"/>
+    <g inkscape:groupmode="layer" inkscape:label="04_Lead_Lines"/>
+    <g inkscape:groupmode="layer" inkscape:label="05_Point_Symbols"/>
+    <g inkscape:groupmode="layer" inkscape:label="06_Key_Legend_Samples"/>
+    <g inkscape:groupmode="layer" inkscape:label="07_UEB_Braille_Labels"><g id="vector-label" data-braille-text="a"><circle cx="10" cy="10" r="1"/></g></g>
+  </svg>`;
+  const report = validateTactileSvg(source);
+  assert.ok(report.issues.some((issue) => issue.rule_id === 'VR-05' && issue.element_id === 'vector-label' && issue.details?.against_element_id === 'near-vector-braille'), JSON.stringify(report.issues));
+});
+
+function fullSvg(textureContent = '') {
+  const names = [
+    '01_Page_Guides_NonPrinting', '02_Area_Textures',
+    '03_Primary_Lines_And_Axes', '04_Lead_Lines',
+    '05_Point_Symbols', '06_Key_Legend_Samples',
+    '07_UEB_Braille_Labels',
+  ];
+  const layers = names.map((name) =>
+    `<g inkscape:groupmode="layer" inkscape:label="${name}">${name === '02_Area_Textures' ? textureContent : ''}</g>`
+  ).join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="${INKSCAPE}" xmlns:sodipodi="${SODIPODI}" width="100mm" height="100mm" viewBox="0 0 100 100">${layers}</svg>`;
+}
+
+test('checks image geometry against physical page bounds', () => {
+  const report = validateTactileSvg(fullSvg('<image id="off-page-image" x="90" y="10" width="20" height="20" href="#placeholder"/>'));
+  assert.ok(report.issues.some((issue) => issue.rule_id === 'VR-09' && issue.element_id === 'off-page-image'));
+});
+
+test('fails closed on unresolved use geometry', () => {
+  const report = validateTactileSvg(fullSvg('<use id="unresolved-use" href="#shape" x="90" y="10"/>'));
+  assert.ok(report.issues.some((issue) => issue.rule_id === 'VR-09' && issue.element_id === 'unresolved-use' && issue.message.includes('<use>')));
+});
+
+test('ignores unused definition geometry for rendered page bounds', () => {
+  const source = fullSvg().replace('</svg>', '<defs><rect id="unused-off-page" x="150" y="0" width="10" height="10"/></defs></svg>');
+  const report = validateTactileSvg(source);
+  assert.ok(!report.issues.some((issue) => issue.rule_id === 'VR-09' && issue.element_id === 'unused-off-page'));
+});
+
+test('rejects invalid arc flags as unverifiable geometry', () => {
+  const report = validateTactileSvg(fullSvg('<path id="bad-arc" d="M 1 1 A 10 10 0 2 0 50 50"/>'));
+  assert.ok(report.issues.some((issue) => issue.rule_id === 'VR-09' && issue.element_id === 'bad-arc'));
+});
+
+test('requires path geometry to begin with moveto', () => {
+  const report = validateTactileSvg(fullSvg('<path id="bad-start" d="L 10 10"/>'));
+  assert.ok(report.issues.some((issue) => issue.rule_id === 'VR-09' && issue.element_id === 'bad-start'));
+});
+
+test('applies outer SVG transforms after viewBox mapping in CSS pixels', () => {
+  const source = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="${INKSCAPE}" xmlns:sodipodi="${SODIPODI}" width="100mm" height="100mm" viewBox="0 0 100 100" transform="translate(3.7795 0)">
+    <g inkscape:groupmode="layer" inkscape:label="01_Page_Guides_NonPrinting"/>
+    <g inkscape:groupmode="layer" inkscape:label="02_Area_Textures"><rect id="at-right-edge" x="98" y="10" width="1" height="1"/></g>
+    <g inkscape:groupmode="layer" inkscape:label="03_Primary_Lines_And_Axes"/>
+    <g inkscape:groupmode="layer" inkscape:label="04_Lead_Lines"/>
+    <g inkscape:groupmode="layer" inkscape:label="05_Point_Symbols"/>
+    <g inkscape:groupmode="layer" inkscape:label="06_Key_Legend_Samples"/>
+    <g inkscape:groupmode="layer" inkscape:label="07_UEB_Braille_Labels"/>
+  </svg>`;
+  const report = validateTactileSvg(source);
+  assert.ok(!report.issues.some((issue) => issue.rule_id === 'VR-09' && issue.element_id === 'at-right-edge'));
+});
+
+test('excludes non-rendered definitions from Braille clearance obstacles', () => {
+  const source = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="${INKSCAPE}" xmlns:sodipodi="${SODIPODI}" width="100mm" height="100mm" viewBox="0 0 100 100">
+    <g inkscape:groupmode="layer" inkscape:label="01_Page_Guides_NonPrinting"/>
+    <g inkscape:groupmode="layer" inkscape:label="02_Area_Textures"><defs><rect id="unused-near-label" x="12" y="9" width="10" height="4"/></defs></g>
+    <g inkscape:groupmode="layer" inkscape:label="03_Primary_Lines_And_Axes"/>
+    <g inkscape:groupmode="layer" inkscape:label="04_Lead_Lines"/>
+    <g inkscape:groupmode="layer" inkscape:label="05_Point_Symbols"/>
+    <g inkscape:groupmode="layer" inkscape:label="06_Key_Legend_Samples"/>
+    <g inkscape:groupmode="layer" inkscape:label="07_UEB_Braille_Labels"><g id="vector-label" data-braille-text="a"><circle cx="10" cy="10" r="1"/></g></g>
+  </svg>`;
+  const report = validateTactileSvg(source);
+  assert.ok(!report.issues.some((issue) => issue.rule_id === 'VR-05' && issue.details?.against_element_id === 'unused-near-label'));
+});
+
+test('fails closed on nested SVG viewports', () => {
+  const report = validateTactileSvg(fullSvg('<svg id="nested-viewport" x="90" y="90" width="20" height="20" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>'));
+  assert.ok(report.issues.some((issue) => issue.rule_id === 'VR-09' && issue.element_id === 'nested-viewport' && issue.message.includes('Nested SVG viewports')));
+});
+
+test('fails closed on unsupported percentage image coordinates', () => {
+  const report = validateTactileSvg(fullSvg('<image id="percentage-image" x="50%" y="0" width="10" height="10" href="#placeholder"/>'));
+  assert.ok(report.issues.some((issue) => issue.rule_id === 'VR-09' && issue.element_id === 'percentage-image'));
+});
+
+test('reports malformed text matrix transforms without throwing', () => {
+  const source = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="${INKSCAPE}" xmlns:sodipodi="${SODIPODI}" width="100mm" height="100mm" viewBox="0 0 100 100">
+    <g inkscape:groupmode="layer" inkscape:label="01_Page_Guides_NonPrinting"/>
+    <g inkscape:groupmode="layer" inkscape:label="02_Area_Textures"/>
+    <g inkscape:groupmode="layer" inkscape:label="03_Primary_Lines_And_Axes"/>
+    <g inkscape:groupmode="layer" inkscape:label="04_Lead_Lines"/>
+    <g inkscape:groupmode="layer" inkscape:label="05_Point_Symbols"/>
+    <g inkscape:groupmode="layer" inkscape:label="06_Key_Legend_Samples"/>
+    <g inkscape:groupmode="layer" inkscape:label="07_UEB_Braille_Labels"><text id="bad-matrix" x="10" y="10" transform="matrix(a,0,0,1,0,0)">⠁</text></g>
+  </svg>`;
+  const report = validateTactileSvg(source);
+  assert.ok(report.issues.some((issue) => issue.rule_id === 'VR-04' && issue.element_id === 'bad-matrix'));
+  assert.ok(report.issues.some((issue) => issue.rule_id === 'VR-09' && issue.element_id === 'bad-matrix'));
+});

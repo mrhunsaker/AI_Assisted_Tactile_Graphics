@@ -116,10 +116,18 @@ def build_output_config(
     if not (pitch + 2 * radius < cell_pitch <= 12.0):
         raise ValueError("Braille cell pitch must exceed the dot pitch plus dot diameter and be at most 12 mm.")
     braille_sizes = device["braille_font_sizes_mm"]
-    if braille_sizes and float(index_braille_size_mm) not in braille_sizes:
-        raise ValueError(
-            f"Index Basic-D V5 braille size must be one of {braille_sizes} mm."
-        )
+    index_size = None
+    if braille_sizes:
+        try:
+            index_size = float(index_braille_size_mm)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(
+                f"Index Basic-D V5 braille size must be one of {braille_sizes} mm."
+            ) from exc
+        if not math.isfinite(index_size) or index_size not in braille_sizes:
+            raise ValueError(
+                f"Index Basic-D V5 braille size must be one of {braille_sizes} mm."
+            )
     return {
         "paper_size": paper_size,
         "paper_label": paper["label"],
@@ -141,7 +149,7 @@ def build_output_config(
         "device_description": device["description"],
         "coordinate_resolution_mm": device["coordinate_resolution_mm"],
         "minimum_graphic_dot_spacing_mm": device["minimum_graphic_dot_spacing_mm"],
-        "index_braille_size_mm": float(index_braille_size_mm) if device_profile == "index_basic_d_v5" else None,
+        "index_braille_size_mm": index_size,
         "viewplus_braille_standard": viewplus_braille_standard if device_profile == "viewplus_delta" else None,
         "production_note": (
             "SVG dimensions describe the physical sheet. Driver settings, feed alignment, "
@@ -172,22 +180,54 @@ def apply_output_calibration(svg: str, output_config: dict) -> str:
     if (sx, sy, dx, dy) == (1.0, 1.0, 0.0, 0.0):
         return svg
 
-    root = re.search(r"<svg\b[^>]*>", svg, flags=re.IGNORECASE)
-    closing = re.search(r"</svg\s*>\s*$", svg, flags=re.IGNORECASE)
-    if root is None or closing is None or closing.start() <= root.end():
+    # Ignore comments and processing instructions when locating the actual
+    # root start tag; source comments may contain literal "<svg" text.
+    searchable = re.sub(
+        r"<!--.*?-->|<\?.*?\?>",
+        lambda match: " " * len(match.group(0)),
+        svg,
+        flags=re.DOTALL,
+    )
+    root_match = re.search(r"<svg\b", searchable, flags=re.IGNORECASE)
+    closing = re.search(r"</svg\s*>\s*$", searchable, flags=re.IGNORECASE)
+    if root_match is None:
+        raise ValueError("Cannot apply calibration: malformed SVG root element.")
+    root_start = root_match.start()
+    quote = None
+    root_end = None
+    for index in range(root_match.end(), len(svg)):
+        char = svg[index]
+        if quote:
+            if char == quote:
+                quote = None
+        elif char in {"'", '"'}:
+            quote = char
+        elif char == ">":
+            root_end = index + 1
+            break
+    if root_end is None:
+        raise ValueError("Cannot apply calibration: malformed SVG root element.")
+    opening = svg[root_start:root_end]
+    self_closing = re.search(r"/\s*>$", opening)
+    if self_closing is None and (closing is None or closing.start() <= root_end):
         raise ValueError("Cannot apply calibration: malformed SVG root element.")
 
-    # SVG 2 permits transform on the root <svg>. Applying it once here covers
-    # every rendered descendant, including direct root children and nested
-    # Inkscape layers, without double-transforming existing layer transforms.
-    transform = f"translate({dx:.4f} {dy:.4f}) scale({sx:.6f} {sy:.6f})"
-    opening = root.group(0)
-    existing = re.search(r'\btransform\s*=\s*"([^"]*)"', opening)
+
+    # The transform on the outermost <svg> is conceptually outside its
+    # viewBox transform and uses the initial CSS-pixel coordinate system.
+    # Convert user-entered physical millimetres to CSS px (96 px per inch).
+    # Applying the transform at the root then calibrates every descendant once.
+    dx_px = dx * 96.0 / 25.4
+    dy_px = dy * 96.0 / 25.4
+    transform = f"translate({dx_px:.4f} {dy_px:.4f}) scale({sx:.6f} {sy:.6f})"
+    existing = re.search(r'\stransform\s*=\s*"([^"]*)"', opening)
     if existing is None:
-        existing = re.search(r"\btransform\s*=\s*'([^']*)'", opening)
+        existing = re.search(r"\stransform\s*=\s*'([^']*)'", opening)
     if existing:
         combined = f"{transform} {existing.group(1)}"
         opening = opening[:existing.start(1)] + combined + opening[existing.end(1):]
+    elif self_closing is not None:
+        opening = opening[:self_closing.start()] + f' transform="{transform}"' + opening[self_closing.start():]
     else:
         opening = opening[:-1] + f' transform="{transform}">'
-    return svg[:root.start()] + opening + svg[root.end():]
+    return svg[:root_start] + opening + svg[root_end:]

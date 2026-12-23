@@ -74,7 +74,7 @@ If generation fails, the previously stored SVG remains available. A new upload r
 ## 7. Download the artifacts
 
 ### SVG
-Download the generated SVG after it passes the active-content safety gate. Structural validation errors and warnings are reported but do not automatically block download. Treat the file as a draft until reviewed in Inkscape and physically test-embossed.
+Download the generated SVG only after it passes the active-content safety gate and has no structural validation errors. Warnings remain visible but do not automatically block download. Treat every output as a draft until reviewed in Inkscape and physically test-embossed.
 
 ### Companion transcription worksheet
 The worksheet lists accepted OCR labels, confidence estimates, and analysis-image coordinates. It includes fields for a qualified transcriber to complete UEB, Braille ASCII, expanded text, and production checks.

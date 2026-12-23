@@ -11,7 +11,7 @@ from nicegui import ui
 
 from app.companion import build_companion_worksheet
 from app.config import settings
-from app.lifecycle import operation_status_message
+from app.lifecycle import can_download_svg, operation_status_message
 from app.llm import generate_svg
 from app.output_profiles import apply_output_calibration, build_output_config
 from app.preprocess import analyze_figure
@@ -75,7 +75,7 @@ def studio() -> None:
     """Build a fresh workspace and component tree for each browser client."""
     work_dir = Path(tempfile.mkdtemp(prefix="tactile-studio-"))
     state = {
-        "original": None, "name": None, "svg": None, "iteration": 0, "busy": False,
+        "original": None, "name": None, "svg": None, "svg_valid": False, "iteration": 0, "busy": False,
         "analysis_report": {}, "analysis_preview": None, "analysis_image": None, "preprocessing": False,
         "reviewed_labels": [], "semantic_busy": False, "companion": None, "cleanup_pending": False,
     }
@@ -267,6 +267,7 @@ def studio() -> None:
             )
             state["iteration"] += 1
             state["svg"] = svg
+            state["svg_valid"] = report.valid
             (work_dir / f"iteration-{state['iteration']}.svg").write_text(svg, encoding="utf-8")
             show_svg(svg)
             validation.clear()
@@ -280,7 +281,11 @@ def studio() -> None:
                 )
                 ui.label(f"{report.error_count} errors · {report.warning_count} warnings")
                 ui.code(json.dumps(report.to_dict(), indent=2), language="json").classes("w-full")
-            download_button.enable()
+            if can_download_svg(state["svg"], state["svg_valid"]):
+                download_button.enable()
+            else:
+                download_button.disable()
+                await log("WARNING: Structural validation errors block SVG download. Refine the candidate and validate again.")
             if state["companion"]:
                 companion_button.enable()
             refine_button.enable()
@@ -301,7 +306,11 @@ def studio() -> None:
                 "Generation", succeeded, state["svg"] is not None
             ))
             if succeeded:
-                status.text = f"Generation finished. Iteration {state['iteration']} is ready."
+                status.text = (
+                    f"Generation finished. Iteration {state['iteration']} is ready."
+                    if state["svg_valid"]
+                    else f"Generation finished with structural validation errors. Iteration {state['iteration']} is available for refinement; SVG download is disabled."
+                )
                 status.update()
             if state["original"] is not None and not state["preprocessing"]:
                 generate_button.enable()
@@ -317,6 +326,10 @@ def studio() -> None:
                 refine_button.enable()
             else:
                 refine_button.disable()
+            if can_download_svg(state["svg"], state["svg_valid"]):
+                download_button.enable()
+            else:
+                download_button.disable()
 
     async def generate_slimsam() -> None:
         """Run the optional local segmentation route only after explicit button activation."""
@@ -367,6 +380,7 @@ def studio() -> None:
             )
             state["iteration"] += 1
             state["svg"] = svg
+            state["svg_valid"] = report.valid
             (work_dir / f"slimsam-{state['iteration']}.svg").write_text(svg, encoding="utf-8")
             show_svg(svg)
             validation.clear()
@@ -380,7 +394,11 @@ def studio() -> None:
                 )
                 ui.label(f"{report.error_count} errors · {report.warning_count} warnings")
                 ui.code(json.dumps(report.to_dict(), indent=2), language="json").classes("w-full")
-            download_button.enable()
+            if can_download_svg(state["svg"], state["svg_valid"]):
+                download_button.enable()
+            else:
+                download_button.disable()
+                await log("WARNING: Structural validation errors block SVG download. Refine the candidate and validate again.")
             companion_button.enable()
             refine_button.enable()
             succeeded = True
@@ -397,7 +415,11 @@ def studio() -> None:
                 "SlimSAM conversion", succeeded, state["svg"] is not None
             ))
             if succeeded:
-                status.text = f"SlimSAM conversion finished. Iteration {state['iteration']} is ready."
+                status.text = (
+                    f"SlimSAM conversion finished. Iteration {state['iteration']} is ready."
+                    if state["svg_valid"]
+                    else f"SlimSAM conversion finished with structural validation errors. Iteration {state['iteration']} is available for refinement; SVG download is disabled."
+                )
                 status.update()
             if state["original"] is not None and not state["preprocessing"]:
                 generate_button.enable()
@@ -406,6 +428,10 @@ def studio() -> None:
                 semantic_button.enable()
             if state["svg"] is not None:
                 refine_button.enable()
+            if can_download_svg(state["svg"], state["svg_valid"]):
+                download_button.enable()
+            else:
+                download_button.disable()
 
     async def run_semantic() -> None:
         if state["busy"] or state["preprocessing"] or state["semantic_busy"]:
@@ -429,7 +455,10 @@ def studio() -> None:
             state["analysis_report"]["semantic"] = result
             show_analysis()
             await log(f"STAGE: Semantic analysis {result.get('status', 'finished')}.")
-            announce("Semantic suggestions are ready for review. Verify every description against the original.")
+            announce(
+                result.get("message")
+                or f"Local semantic analysis finished with status: {result.get('status', 'unknown')}."
+            )
         except Exception as exc:
             state["analysis_report"]["semantic"] = {
                 "status": "unavailable", "regions": [], "review_required": True,
@@ -487,7 +516,7 @@ def studio() -> None:
             progress.text = ""
             progress.update()
             state.update(
-                original=path, name=event.file.name, svg=None, iteration=0,
+                original=path, name=event.file.name, svg=None, svg_valid=False, iteration=0,
                 analysis_report={}, analysis_preview=None, analysis_image=None,
                 reviewed_labels=[], companion=None,
             )

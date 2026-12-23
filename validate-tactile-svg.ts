@@ -72,9 +72,8 @@ function hasRotationOrSkew(transform: unknown): boolean {
   const matrixMatch = /matrix\s*\(\s*([^)]+)\s*\)/i.exec(transform);
   if (matrixMatch) {
     const nums = matrixMatch[1].trim().split(/[\s,]+/).map(Number);
-    if (nums.length === 6 && (Math.abs(nums[1]) > 1e-6 || Math.abs(nums[2]) > 1e-6)) {
-      return true;
-    }
+    if (nums.length !== 6 || !nums.every(Number.isFinite)) return true;
+    if (Math.abs(nums[1]) > 1e-6 || Math.abs(nums[2]) > 1e-6) return true;
   }
   return false;
 }
@@ -133,16 +132,24 @@ function collectTextNodes(
   }
 }
 
-function walkSvg(node: unknown, tag: string, ancestors: XmlNode[] = [], out: Array<{ node: XmlNode; ancestors: XmlNode[] }> = []): Array<{ node: XmlNode; ancestors: XmlNode[] }> {
+function walkSvg(
+  node: unknown,
+  tag: string,
+  ancestors: XmlNode[] = [],
+  out: Array<{ node: XmlNode; ancestors: XmlNode[] }> = [],
+  insideDefinition = false,
+): Array<{ node: XmlNode; ancestors: XmlNode[] }> {
   if (node === null || typeof node !== 'object') return out;
   const obj = node as XmlNode;
+  const nonRenderedContainers = new Set(['defs', 'clipPath', 'mask', 'marker', 'pattern', 'symbol']);
   for (const [key, value] of Object.entries(obj)) {
     if (key.startsWith('@_') || key === '#text') continue;
+    const excluded = insideDefinition || nonRenderedContainers.has(key);
     for (const child of asArray(value)) {
-      if (key === tag && child !== null && typeof child === 'object') {
+      if (!excluded && key === tag && child !== null && typeof child === 'object') {
         out.push({ node: child as XmlNode, ancestors: [...ancestors, obj] });
       }
-      walkSvg(child, tag, [...ancestors, obj], out);
+      walkSvg(child, tag, [...ancestors, obj], out, excluded);
     }
   }
   return out;
@@ -164,7 +171,9 @@ function numberAttr(node: XmlNode, name: string, unit: string): number {
 }
 
 function pathBounds(data: string, unit: string): [number, number, number, number] | null {
-  const tokens = data.match(/[AaCcHhLlMmQqSsTtVvZz]|[-+]?(?:\d*\.\d+|\d+\.?\d*)(?:[eE][-+]?\d+)?/g) ?? [];
+  const tokenPattern = /[AaCcHhLlMmQqSsTtVvZz]|[-+]?(?:\d*\.\d+|\d+\.?\d*)(?:[eE][-+]?\d+)?/g;
+  const tokens = data.match(tokenPattern) ?? [];
+  if (data.replace(tokenPattern, '').replace(/[\s,]/g, '').length > 0) return null;
   const factor = toMm('1', unit) ?? 1;
   const points: Array<[number, number]> = [];
   const arity: Record<string, number> = { M: 2, L: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, T: 2, A: 7 };
@@ -175,6 +184,7 @@ function pathBounds(data: string, unit: string): [number, number, number, number
       if (/^[A-Za-z]$/.test(tokens[index])) command = tokens[index++];
       if (!command) return null;
       const upper = command.toUpperCase(), relative = command !== upper;
+      if (points.length === 0 && upper !== 'M') return null;
       if (upper === 'Z') { x = sx; y = sy; add(x, y); command = ''; continue; }
       const count = arity[upper];
       if (!count || index + count > tokens.length) return null;
@@ -197,7 +207,8 @@ function pathBounds(data: string, unit: string): [number, number, number, number
         for (let j = 0; j < 4; j += 2) add(relative ? x + values[j] : values[j], relative ? y + values[j + 1] : values[j + 1]);
         x = relative ? x + values[2] : values[2]; y = relative ? y + values[3] : values[3];
       } else if (upper === 'A') {
-        const radius = 2 * Math.max(Math.abs(values[0]), Math.abs(values[1]));
+        if (values[0] < 0 || values[1] < 0 || ![0, 1].includes(values[3]) || ![0, 1].includes(values[4])) return null;
+        const radius = 2 * Math.max(values[0], values[1]);
         const endX = relative ? x + values[5] : values[5];
         const endY = relative ? y + values[6] : values[6];
         add(x - radius, y - radius);
@@ -234,6 +245,12 @@ function simpleBounds(node: XmlNode, tag: string, unit: string): [number, number
     const x = numberAttr(node, 'x', unit), y = numberAttr(node, 'y', unit);
     const text = nodeTextContent(node);
     box = [x, y - 7.112, x + Math.max(text.length, 1) * 6.223, y + 3.048];
+  } else if (tag === 'image') {
+    const x = node['@_x'] === undefined ? 0 : toMm(node['@_x'], unit);
+    const y = node['@_y'] === undefined ? 0 : toMm(node['@_y'], unit);
+    const width = toMm(node['@_width'], unit), height = toMm(node['@_height'], unit);
+    if (x === null || y === null || width === null || height === null || width < 0 || height < 0) return null;
+    box = [x, y, x + width, y + height];
   } else if (tag === 'path') {
     box = pathBounds(String(node['@_d'] ?? ''), unit);
   } else if (tag === 'polyline' || tag === 'polygon') {
@@ -254,12 +271,14 @@ function transformedBounds(
   box: [number, number, number, number],
   ancestors: XmlNode[],
   unit: string,
+  skipElement?: XmlNode,
 ): [number, number, number, number] | null {
   let points: Array<[number, number]> = [
     [box[0], box[1]], [box[0], box[3]], [box[2], box[1]], [box[2], box[3]],
   ];
   const factor = toMm('1', unit) ?? 1;
   for (const ancestor of [...ancestors].reverse()) {
+    if (ancestor === skipElement) continue;
     const raw = ancestor['@_transform'];
     if (typeof raw !== 'string' || !raw.trim()) continue;
     const matches = [...raw.matchAll(/([A-Za-z]+)\s*\(([^)]*)\)/g)];
@@ -287,6 +306,46 @@ function transformedBounds(
   }
   const xs = points.map(p => p[0]), ys = points.map(p => p[1]);
   return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+}
+
+type ViewBoxMapping = { scaleX: number; scaleY: number; offsetX: number; offsetY: number };
+
+function viewBoxMapping(
+  viewBox: number[] | null,
+  pageWidth: number,
+  pageHeight: number,
+  preserveAspectRatio = 'xMidYMid meet',
+): ViewBoxMapping | null {
+  if (!viewBox) return { scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 0 };
+  if (viewBox.length !== 4 || !viewBox.every(Number.isFinite) || viewBox[2] <= 0 || viewBox[3] <= 0) return null;
+  let parts = preserveAspectRatio.trim().split(/\s+/).filter(Boolean);
+  if (parts[0]?.toLowerCase() === 'defer') parts = parts.slice(1);
+  const alignment = parts[0] ?? 'xMidYMid';
+  const mode = (parts[1] ?? 'meet').toLowerCase();
+  if (alignment === 'none') {
+    if (parts.length > 1) return null;
+    const scaleX = pageWidth / viewBox[2], scaleY = pageHeight / viewBox[3];
+    return { scaleX, scaleY, offsetX: -viewBox[0] * scaleX, offsetY: -viewBox[1] * scaleY };
+  }
+  const alignments = new Set([
+    'xMinYMin', 'xMidYMin', 'xMaxYMin',
+    'xMinYMid', 'xMidYMid', 'xMaxYMid',
+    'xMinYMax', 'xMidYMax', 'xMaxYMax',
+  ]);
+  if (!alignments.has(alignment) || !['meet', 'slice'].includes(mode) || parts.length > 2) return null;
+  const scale = mode === 'meet'
+    ? Math.min(pageWidth / viewBox[2], pageHeight / viewBox[3])
+    : Math.max(pageWidth / viewBox[2], pageHeight / viewBox[3]);
+  const extraX = pageWidth - viewBox[2] * scale;
+  const extraY = pageHeight - viewBox[3] * scale;
+  const xFactor = alignment.includes('xMin') ? 0 : alignment.includes('xMax') ? 1 : 0.5;
+  const yFactor = alignment.endsWith('YMin') ? 0 : alignment.endsWith('YMax') ? 1 : 0.5;
+  return {
+    scaleX: scale,
+    scaleY: scale,
+    offsetX: extraX * xFactor - viewBox[0] * scale,
+    offsetY: extraY * yFactor - viewBox[1] * scale,
+  };
 }
 
 function boxGap(a: [number, number, number, number], b: [number, number, number, number]): number {
@@ -348,8 +407,9 @@ export function validateTactileSvg(
     issues.push({ rule_id: 'VR-01', severity: 'error', message: `Missing or invalid xmlns:sodipodi (expected ${SODIPODI_NS}).` });
   }
 
-  const widthMatch = LENGTH_RE.exec(String(root['@_width'] ?? ''));
-  const defaultUnit = (widthMatch?.[2] ?? 'mm').toLowerCase();
+  // Unitless geometry is expressed in viewBox user units when a viewBox
+  // exists, and in CSS px otherwise. Root dimensions default to CSS px.
+  const defaultUnit = String(root['@_viewBox'] ?? '').trim() ? 'mm' : 'px';
 
   // VR-02: Inkscape layer editability
   const layers = asArray(root.g as XmlNode | XmlNode[] | undefined);
@@ -406,44 +466,69 @@ export function validateTactileSvg(
   }
 
   // VR-05: minimum label-to-obstacle clearance, including nested groups and transforms.
-  const clearancePageWidth = toMm(root['@_width'], defaultUnit);
-  const clearancePageHeight = toMm(root['@_height'], defaultUnit);
+  const clearancePageWidth = toMm(root['@_width'], 'px');
+  const clearancePageHeight = toMm(root['@_height'], 'px');
   const clearanceViewBox = String(root['@_viewBox'] ?? '').trim();
   const clearanceViewBoxValues = clearanceViewBox ? clearanceViewBox.split(/[\s,]+/).map(Number) : null;
-  const clearanceScale = clearancePageWidth !== null && clearancePageHeight !== null
-    && clearanceViewBoxValues && clearanceViewBoxValues.length === 4
-    && clearanceViewBoxValues[2] > 0 && clearanceViewBoxValues[3] > 0
-    ? Math.min(clearancePageWidth / clearanceViewBoxValues[2], clearancePageHeight / clearanceViewBoxValues[3])
-    : 1;
+  const clearanceMapping = clearancePageWidth !== null && clearancePageHeight !== null
+    ? viewBoxMapping(
+      clearanceViewBoxValues,
+      clearancePageWidth,
+      clearancePageHeight,
+      String(root['@_preserveAspectRatio'] ?? 'xMidYMid meet'),
+    )
+    : null;
+  const clearanceScaleX = clearanceMapping?.scaleX ?? 1;
+  const clearanceScaleY = clearanceMapping?.scaleY ?? 1;
   const scaleClearanceBox = (box: [number, number, number, number]): [number, number, number, number] =>
-    [box[0] * clearanceScale, box[1] * clearanceScale, box[2] * clearanceScale, box[3] * clearanceScale];
-  const labelEntries = labelLayer ? walkSvg(labelLayer, 'text') : [];
+    [box[0] * clearanceScaleX, box[1] * clearanceScaleY, box[2] * clearanceScaleX, box[3] * clearanceScaleY];
+  const textLabelEntries = labelLayer
+    ? walkSvg(labelLayer, 'text').map(entry => ({ ...entry, tag: 'text' as const, labelId: typeof entry.node['@_id'] === 'string' ? entry.node['@_id'] : undefined }))
+    : [];
+  const vectorBrailleEntries = labelLayer
+    ? walkSvg(labelLayer, 'circle').map(entry => {
+        const group = [...entry.ancestors].reverse().find(ancestor =>
+          typeof ancestor['@_id'] === 'string' || ancestor['@_data-braille-text'] !== undefined);
+        return {
+          ...entry,
+          tag: 'circle' as const,
+          labelId: typeof group?.['@_id'] === 'string' ? group['@_id'] : undefined,
+        };
+      })
+    : [];
+  const labelEntries = [...textLabelEntries, ...vectorBrailleEntries];
   const obstacles: Array<{ node: XmlNode; ancestors: XmlNode[]; box: [number, number, number, number] }> = [];
-  for (const layerName of ['03_Primary_Lines_And_Axes', '04_Lead_Lines', '05_Point_Symbols']) {
+  for (const layerName of ['02_Area_Textures', '03_Primary_Lines_And_Axes', '04_Lead_Lines', '05_Point_Symbols', '06_Key_Legend_Samples']) {
     const layer = layerMap.get(layerName);
     if (!layer) continue;
-    for (const tag of ['line', 'rect', 'circle', 'ellipse', 'polyline', 'polygon', 'path']) {
+    for (const tag of ['line', 'rect', 'circle', 'ellipse', 'polyline', 'polygon', 'path', 'image']) {
       for (const entry of walkSvg(layer, tag)) {
         const box = simpleBounds(entry.node, tag, defaultUnit);
         if (!box) continue;
-        const transformed = transformedBounds(box, [...entry.ancestors, entry.node], defaultUnit);
-        if (transformed) obstacles.push({ ...entry, box: scaleClearanceBox(transformed) });
+        const transformed = transformedBounds(box, [...entry.ancestors, entry.node], defaultUnit, root);
+        if (transformed) {
+          const mapped = scaleClearanceBox(transformed);
+          const outerTransformed = transformedBounds(mapped, [root], 'px');
+          if (outerTransformed) obstacles.push({ ...entry, box: outerTransformed });
+        }
       }
     }
   }
   for (const label of labelEntries) {
-    const rawBox = simpleBounds(label.node, 'text', defaultUnit);
+    const rawBox = simpleBounds(label.node, label.tag, defaultUnit);
     if (!rawBox) continue;
-    const rawLabelBox = transformedBounds(rawBox, [...label.ancestors, label.node], defaultUnit);
+    const rawLabelBox = transformedBounds(rawBox, [...label.ancestors, label.node], defaultUnit, root);
     if (!rawLabelBox) continue;
-    const labelBox = scaleClearanceBox(rawLabelBox);
+    const mappedLabelBox = scaleClearanceBox(rawLabelBox);
+    const labelBox = transformedBounds(mappedLabelBox, [root], 'px');
+    if (!labelBox) continue;
     for (const obstacle of obstacles) {
       const gap = boxGap(labelBox, obstacle.box);
       if (gap < 3.175) {
         issues.push({
           rule_id: 'VR-05', severity: 'error',
           message: `Clearance ${gap.toFixed(2)} mm is below minimum 3.175 mm (1/8 in).`,
-          element_id: typeof label.node['@_id'] === 'string' ? label.node['@_id'] : undefined,
+          element_id: label.labelId ?? (typeof label.node['@_id'] === 'string' ? label.node['@_id'] : undefined),
           details: {
             against_element_id: typeof obstacle.node['@_id'] === 'string' ? obstacle.node['@_id'] : undefined,
             gap_mm: Number(gap.toFixed(3)),
@@ -454,8 +539,8 @@ export function validateTactileSvg(
   }
 
   // VR-09: physical page bounds after nested affine transforms and viewBox mapping.
-  const pageWidth = toMm(root['@_width'], defaultUnit);
-  const pageHeight = toMm(root['@_height'], defaultUnit);
+  const pageWidth = toMm(root['@_width'], 'px');
+  const pageHeight = toMm(root['@_height'], 'px');
   const viewBoxRaw = String(root['@_viewBox'] ?? '');
   const viewBox = viewBoxRaw.trim() ? viewBoxRaw.trim().split(/[\s,]+/).map(Number) : null;
   if (pageWidth === null || pageHeight === null || pageWidth <= 0 || pageHeight <= 0) {
@@ -464,14 +549,39 @@ export function validateTactileSvg(
     if (viewBox && (viewBox.length !== 4 || !viewBox.every(Number.isFinite) || viewBox[2] <= 0 || viewBox[3] <= 0)) {
       issues.push({ rule_id: 'VR-09', severity: 'error', message: 'SVG viewBox is malformed; physical page bounds cannot be verified.' });
     } else {
-      const vbScale = viewBox ? Math.min(pageWidth / viewBox[2], pageHeight / viewBox[3]) : 1;
-      const offsetX = viewBox ? (pageWidth - viewBox[2] * vbScale) / 2 - viewBox[0] * vbScale : 0;
-      const offsetY = viewBox ? (pageHeight - viewBox[3] * vbScale) / 2 - viewBox[1] * vbScale : 0;
+      const mapping = viewBoxMapping(
+        viewBox,
+        pageWidth,
+        pageHeight,
+        String(root['@_preserveAspectRatio'] ?? 'xMidYMid meet'),
+      );
+      if (!mapping) {
+        issues.push({ rule_id: 'VR-09', severity: 'error', message: 'SVG preserveAspectRatio or viewBox mapping is unsupported; physical page bounds cannot be verified.' });
+      } else {
+      const { scaleX, scaleY, offsetX, offsetY } = mapping;
+      for (const nested of walkSvg(root, 'svg')) {
+        issues.push({
+          rule_id: 'VR-09', severity: 'error',
+          message: 'Nested SVG viewports are unsupported by static page-bound validation.',
+          element_id: typeof nested.node['@_id'] === 'string' ? nested.node['@_id'] : undefined,
+        });
+      }
       for (const tag of ['path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'image', 'use']) {
         for (const entry of walkSvg(root, tag)) {
           const rawBox = simpleBounds(entry.node, tag, defaultUnit);
-          if (!rawBox) continue;
-          const transformed = transformedBounds(rawBox, [...entry.ancestors, entry.node], defaultUnit);
+          if (!rawBox) {
+            if ((tag === 'path' && String(entry.node['@_d'] ?? '').trim()) || tag === 'image' || tag === 'use') {
+              issues.push({
+                rule_id: 'VR-09', severity: 'error',
+                message: tag === 'path'
+                  ? 'Malformed or unsupported SVG path data prevents reliable page-bound validation.'
+                  : `Unsupported or malformed <${tag}> geometry prevents reliable page-bound validation.`,
+                element_id: typeof entry.node['@_id'] === 'string' ? entry.node['@_id'] : undefined,
+              });
+            }
+            continue;
+          }
+          const transformed = transformedBounds(rawBox, [...entry.ancestors, entry.node], defaultUnit, root);
           if (!transformed) {
             issues.push({
               rule_id: 'VR-09', severity: 'error',
@@ -480,10 +590,19 @@ export function validateTactileSvg(
             });
             continue;
           }
-          const box = [
-            transformed[0] * vbScale + offsetX, transformed[1] * vbScale + offsetY,
-            transformed[2] * vbScale + offsetX, transformed[3] * vbScale + offsetY,
+          const mappedBox: [number, number, number, number] = [
+            transformed[0] * scaleX + offsetX, transformed[1] * scaleY + offsetY,
+            transformed[2] * scaleX + offsetX, transformed[3] * scaleY + offsetY,
           ];
+          const box = transformedBounds(mappedBox, [root], 'px');
+          if (!box) {
+            issues.push({
+              rule_id: 'VR-09', severity: 'error',
+              message: 'Unsupported or malformed outer SVG transform prevents reliable page-bound validation.',
+              element_id: typeof entry.node['@_id'] === 'string' ? entry.node['@_id'] : undefined,
+            });
+            continue;
+          }
           if (box[0] < -0.01 || box[1] < -0.01 || box[2] > pageWidth + 0.01 || box[3] > pageHeight + 0.01) {
             issues.push({
               rule_id: 'VR-09', severity: 'error',
@@ -493,6 +612,7 @@ export function validateTactileSvg(
             });
           }
         }
+      }
       }
     }
   }
