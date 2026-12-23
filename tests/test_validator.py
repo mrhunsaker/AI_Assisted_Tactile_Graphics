@@ -379,3 +379,16 @@ def test_namespace_extraction_ignores_svg_markup_in_comments_and_quoted_gt():
         'aria-label="input > output"/>'
     )
     assert extract_root_namespaces(xml) == {"inkscape": INKSCAPE, "sodipodi": SODIPODI}
+
+def test_nonrendered_definitions_do_not_count_as_clearance_obstacles():
+    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="{INKSCAPE}" xmlns:sodipodi="{SODIPODI}" width="100mm" height="100mm" viewBox="0 0 100 100">
+      <g inkscape:groupmode="layer" inkscape:label="01_Page_Guides_NonPrinting"/>
+      <g inkscape:groupmode="layer" inkscape:label="02_Area_Textures"><defs><rect id="unused-near-label" x="12" y="9" width="10" height="4"/></defs></g>
+      <g inkscape:groupmode="layer" inkscape:label="03_Primary_Lines_And_Axes"/>
+      <g inkscape:groupmode="layer" inkscape:label="04_Lead_Lines"/>
+      <g inkscape:groupmode="layer" inkscape:label="05_Point_Symbols"/>
+      <g inkscape:groupmode="layer" inkscape:label="06_Key_Legend_Samples"/>
+      <g inkscape:groupmode="layer" inkscape:label="07_UEB_Braille_Labels"><g id="vector-label" data-braille-text="a"><circle cx="10" cy="10" r="1"/></g></g>
+    </svg>'''
+    report = validate_tactile_svg(svg)
+    assert not any(issue.rule_id == "VR-05" and issue.details and issue.details.get("against_element_id") == "unused-near-label" for issue in report.issues)
