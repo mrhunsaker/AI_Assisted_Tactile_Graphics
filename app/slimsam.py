@@ -347,7 +347,7 @@ def _braille_cells(text: str) -> list[tuple[int, ...] | None]:
         if char.isspace():
             cells.append(None)
             numeric = False
-        elif char.isdigit():
+        elif char in "0123456789":
             if not numeric:
                 cells.append((3, 4, 5, 6))  # number sign
                 numeric = True
