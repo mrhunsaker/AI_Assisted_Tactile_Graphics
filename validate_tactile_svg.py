@@ -112,11 +112,15 @@ def has_rotation_or_skew(transform: str | None) -> bool:
     if TRANSFORM_ROTATE_RE.search(transform) or TRANSFORM_SKEW_RE.search(transform):
         return True
     for m in TRANSFORM_MATRIX_RE.finditer(transform):
-        parts = [float(p) for p in re.split(r"[\s,]+", m.group(1).strip()) if p]
-        if len(parts) == 6:
-            _, b, c, _, _, _ = parts
-            if abs(b) > 1e-6 or abs(c) > 1e-6:
-                return True
+        try:
+            parts = [float(p) for p in re.split(r"[\\s,]+", m.group(1).strip()) if p]
+        except ValueError:
+            return True
+        if len(parts) != 6 or not all(math.isfinite(value) for value in parts):
+            return True
+        _, b, c, _, _, _ = parts
+        if abs(b) > 1e-6 or abs(c) > 1e-6:
+            return True
     return False
 
 def _path_coord(px: float, py: float, relative: bool, a: float, b: float) -> tuple[float, float]:
