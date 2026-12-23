@@ -465,7 +465,16 @@ export function validateTactileSvg(
   const clearanceScaleY = clearanceMapping?.scaleY ?? 1;
   const scaleClearanceBox = (box: [number, number, number, number]): [number, number, number, number] =>
     [box[0] * clearanceScaleX, box[1] * clearanceScaleY, box[2] * clearanceScaleX, box[3] * clearanceScaleY];
-  const labelEntries = labelLayer ? walkSvg(labelLayer, 'text') : [];
+  const textLabelEntries = labelLayer
+    ? walkSvg(labelLayer, 'text').map(entry => ({ ...entry, tag: 'text' as const }))
+    : [];
+  const vectorBrailleEntries = labelLayer
+    ? walkSvg(labelLayer, 'g')
+      .filter(entry => entry.node['@_data-braille-text'] !== undefined)
+      .flatMap(group => walkSvg(group.node, 'circle', group.ancestors)
+        .map(entry => ({ ...entry, tag: 'circle' as const })))
+    : [];
+  const labelEntries = [...textLabelEntries, ...vectorBrailleEntries];
   const obstacles: Array<{ node: XmlNode; ancestors: XmlNode[]; box: [number, number, number, number] }> = [];
   for (const layerName of ['03_Primary_Lines_And_Axes', '04_Lead_Lines', '05_Point_Symbols']) {
     const layer = layerMap.get(layerName);
@@ -480,7 +489,7 @@ export function validateTactileSvg(
     }
   }
   for (const label of labelEntries) {
-    const rawBox = simpleBounds(label.node, 'text', defaultUnit);
+    const rawBox = simpleBounds(label.node, label.tag, defaultUnit);
     if (!rawBox) continue;
     const rawLabelBox = transformedBounds(rawBox, [...label.ancestors, label.node], defaultUnit);
     if (!rawLabelBox) continue;
