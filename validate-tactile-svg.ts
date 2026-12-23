@@ -177,6 +177,7 @@ function pathBounds(data: string, unit: string): [number, number, number, number
       if (/^[A-Za-z]$/.test(tokens[index])) command = tokens[index++];
       if (!command) return null;
       const upper = command.toUpperCase(), relative = command !== upper;
+      if (points.length === 0 && upper !== 'M') return null;
       if (upper === 'Z') { x = sx; y = sy; add(x, y); command = ''; continue; }
       const count = arity[upper];
       if (!count || index + count > tokens.length) return null;
@@ -199,7 +200,8 @@ function pathBounds(data: string, unit: string): [number, number, number, number
         for (let j = 0; j < 4; j += 2) add(relative ? x + values[j] : values[j], relative ? y + values[j + 1] : values[j + 1]);
         x = relative ? x + values[2] : values[2]; y = relative ? y + values[3] : values[3];
       } else if (upper === 'A') {
-        const radius = 2 * Math.max(Math.abs(values[0]), Math.abs(values[1]));
+        if (values[0] < 0 || values[1] < 0 || ![0, 1].includes(values[3]) || ![0, 1].includes(values[4])) return null;
+        const radius = 2 * Math.max(values[0], values[1]);
         const endX = relative ? x + values[5] : values[5];
         const endY = relative ? y + values[6] : values[6];
         add(x - radius, y - radius);
@@ -236,6 +238,11 @@ function simpleBounds(node: XmlNode, tag: string, unit: string): [number, number
     const x = numberAttr(node, 'x', unit), y = numberAttr(node, 'y', unit);
     const text = nodeTextContent(node);
     box = [x, y - 7.112, x + Math.max(text.length, 1) * 6.223, y + 3.048];
+  } else if (tag === 'image') {
+    const x = numberAttr(node, 'x', unit), y = numberAttr(node, 'y', unit);
+    const width = toMm(node['@_width'], unit), height = toMm(node['@_height'], unit);
+    if (width === null || height === null || width < 0 || height < 0) return null;
+    box = [x, y, x + width, y + height];
   } else if (tag === 'path') {
     box = pathBounds(String(node['@_d'] ?? ''), unit);
   } else if (tag === 'polyline' || tag === 'polygon') {
@@ -484,7 +491,7 @@ export function validateTactileSvg(
   for (const layerName of ['02_Area_Textures', '03_Primary_Lines_And_Axes', '04_Lead_Lines', '05_Point_Symbols', '06_Key_Legend_Samples']) {
     const layer = layerMap.get(layerName);
     if (!layer) continue;
-    for (const tag of ['line', 'rect', 'circle', 'ellipse', 'polyline', 'polygon', 'path']) {
+    for (const tag of ['line', 'rect', 'circle', 'ellipse', 'polyline', 'polygon', 'path', 'image']) {
       for (const entry of walkSvg(layer, tag)) {
         const box = simpleBounds(entry.node, tag, defaultUnit);
         if (!box) continue;
@@ -540,10 +547,12 @@ export function validateTactileSvg(
         for (const entry of walkSvg(root, tag)) {
           const rawBox = simpleBounds(entry.node, tag, defaultUnit);
           if (!rawBox) {
-            if (tag === 'path' && String(entry.node['@_d'] ?? '').trim()) {
+            if (tag === 'path' || tag === 'image' || tag === 'use') {
               issues.push({
                 rule_id: 'VR-09', severity: 'error',
-                message: 'Malformed or unsupported SVG path data prevents reliable page-bound validation.',
+                message: tag === 'path'
+                  ? 'Malformed or unsupported SVG path data prevents reliable page-bound validation.'
+                  : `Unsupported or malformed <${tag}> geometry prevents reliable page-bound validation.`,
                 element_id: typeof entry.node['@_id'] === 'string' ? entry.node['@_id'] : undefined,
               });
             }
