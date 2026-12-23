@@ -113,7 +113,7 @@ def has_rotation_or_skew(transform: str | None) -> bool:
         return True
     for m in TRANSFORM_MATRIX_RE.finditer(transform):
         try:
-            parts = [float(p) for p in re.split(r"[\\s,]+", m.group(1).strip()) if p]
+            parts = [float(p) for p in re.split(r"[\s,]+", m.group(1).strip()) if p]
         except ValueError:
             return True
         if len(parts) != 6 or not all(math.isfinite(value) for value in parts):
