@@ -79,6 +79,44 @@ The entry point applies a narrow compatibility shim before importing NiceGUI bec
 
 For a minimal install without local OCR/CV extras, use uv sync instead of uv sync --extra vision. The app can still run, but OCR/OpenCV analysis will report unavailable. See [Installation](docs/installation.md) and [Provider configuration](docs/providers.md).
 
+## Maintainer remediation runbook
+
+The following steps are required to complete the currently proposed runtime and dependency-reproducibility remediations. They are maintainer actions; the pull requests are intentionally not merged automatically.
+
+### Verify real SlimSAM and Florence-2 inference
+
+After [the optional model-runtime test PR](https://github.com/mrhunsaker/AI_Assisted_Tactile_Graphics/pull/14) is merged:
+
+1. Open **Actions → CI** in the GitHub repository.
+2. Select **Run workflow** on the `main` branch.
+3. Enable **run_model_smoke** and start the workflow. Leave it disabled for ordinary CI runs.
+4. Confirm the **Optional SlimSAM and Florence-2 runtime smoke tests** job completes successfully. The job downloads model checkpoints and can take substantially longer than the regular test suite.
+5. If it fails, inspect the failed step's log before changing model code or dependency constraints. A successful smoke test confirms that inference executes; it does not establish segmentation quality, semantic accuracy, or tactile correctness.
+
+To run the same test locally after installing the optional dependencies:
+
+~~~bash
+uv sync --extra vision --extra semantic --extra slimsam
+TACTILE_RUN_MODEL_SMOKE=1 uv run pytest -q -s tests/test_model_smoke.py
+~~~
+
+### Generate and adopt dependency lockfiles
+
+After [the lockfile-generation workflow PR](https://github.com/mrhunsaker/AI_Assisted_Tactile_Graphics/pull/16) is merged:
+
+1. Open **Actions → Refresh dependency lockfiles**.
+2. Select **Run workflow** on the `main` branch.
+3. Wait for the workflow to open its generated lockfile pull request.
+4. Review `uv.lock` and `package-lock.json`, including transitive version changes and Python platform markers, then run the pull request's CI checks.
+5. Merge the generated lockfile PR only after that review and validation.
+
+Once both lockfiles are present on `main`, update CI in a separate reviewed change:
+- Replace Python's `pip install -e ".[dev]"` with `uv sync --locked --extra dev`; use `uv sync --locked` in the accessibility job where no development extra is required.
+- Replace each `npm install` with `npm ci`.
+- Keep optional model dependencies out of ordinary CI unless the job is specifically intended to exercise those model runtimes.
+
+Do not switch CI to locked installation before both lockfiles have been generated and merged. If dependency manifests change later, rerun **Refresh dependency lockfiles**, review its proposed update, and merge the lockfile refresh before relying on locked CI.
+
 ## Architecture at a glance
 
 ~~~mermaid
