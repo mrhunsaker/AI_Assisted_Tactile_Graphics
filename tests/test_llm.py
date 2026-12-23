@@ -38,6 +38,7 @@ def test_secondary_analysis_preview_is_bounded_before_provider_submission(tmp_pa
     class FakeStream:
         def __aiter__(self):
             async def chunks():
+                yield SimpleNamespace(choices=[])
                 yield SimpleNamespace(
                     choices=[SimpleNamespace(delta=SimpleNamespace(content='<svg xmlns="http://www.w3.org/2000/svg"/>'))]
                 )
