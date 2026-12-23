@@ -81,12 +81,12 @@ def local_tag(tag: str) -> str:
 def extract_root_namespaces(xml_text: str) -> dict[str, str]:
     """Read namespace declarations from the actual root start tag, not comments."""
     searchable = re.sub(
-        r"<!--.*?-->|<\\?.*?\\?>",
+        r"<!--.*?-->|<\?.*?\?>",
         lambda match: " " * len(match.group(0)),
         xml_text,
         flags=re.DOTALL,
     )
-    root_match = re.search(r"<svg\\b", searchable, re.IGNORECASE)
+    root_match = re.search(r"<svg\b", searchable, re.IGNORECASE)
     if root_match is None:
         return {}
     quote = None
@@ -104,7 +104,7 @@ def extract_root_namespaces(xml_text: str) -> dict[str, str]:
     if root_end is None:
         return {}
     header = xml_text[root_match.start():root_end]
-    return dict(re.findall(r'xmlns:([A-Za-z0-9_-]+)\\s*=\\s*["\\']([^"\\']+)["\\']', header))
+    return dict(re.findall(r'xmlns:([A-Za-z0-9_-]+)\s*=\s*["\']([^"\']+)["\']', header))
 
 def has_rotation_or_skew(transform: str | None) -> bool:
     if not transform:
