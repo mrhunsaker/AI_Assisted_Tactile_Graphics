@@ -57,6 +57,15 @@ TACTILE_RUN_MODEL_SMOKE=1 pytest -q tests/test_model_smoke.py
 ~~~
 
 This command downloads the model code and weights from Hugging Face on first use and runs local inference. Florence-2 currently uses Transformers `trust_remote_code=True`; review the model repository and pin a reviewed revision before using it in a controlled production environment. The smoke tests verify that inference executes, not segmentation quality or tactile correctness.
+
+## Dependency lockfiles
+
+The project uses both Python and Node dependencies. The source manifests define compatible version ranges, but reproducible installs require the generated `uv.lock` and `package-lock.json` files.
+
+To generate or refresh both lockfiles, run the **Refresh dependency lockfiles** workflow from the GitHub Actions tab. It resolves the Python project (including optional extras) with uv and the Node dependency tree with npm, then opens a pull request containing only the lockfiles. Review that PR before merging; dependency resolution may update transitive packages.
+
+After the lockfiles are merged, CI should install from them using `uv sync --locked` (with the relevant extras) and `npm ci`. Do not hand-edit lockfiles or claim an install is reproducible while either lockfile is absent.
+
 ## 4. Build documentation
 
 ~~~bash
