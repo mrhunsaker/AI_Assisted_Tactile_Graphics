@@ -399,7 +399,7 @@ def validate_tactile_svg(
     companion_text: str | None = None,
     standards: dict[str, Any] | None = None,
 ) -> ValidationReport:
-    """Validate an SVG string against BANA 2022 tactile graphics rules VR-01..VR-08."""
+    """Validate an SVG string against BANA 2022 tactile graphics rules VR-01..VR-09."""
     issues: list[ValidationIssue] = []
     version = (standards or {}).get("skill_metadata", {}).get("version", "1.0.0")
 
