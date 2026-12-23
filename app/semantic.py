@@ -164,7 +164,7 @@ def analyze_semantics(image_path: Path, ocr_labels: list[dict[str, Any]] | None 
         return {
             "status": "not_installed", "engine": "Florence-2", "regions": [],
             "review_required": True,
-            "message": f"Install the optional semantic extra to enable local region descriptions: {exc.name}.",
+            "message": f"Install the semantic extra and a PyTorch backend (`uv sync --extra semantic --extra rocm` for AMD ROCm or `uv sync --extra semantic --extra cpu` for CPU): {exc.name}.",
         }
     except Exception as exc:
         return {
