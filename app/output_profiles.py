@@ -182,9 +182,9 @@ def apply_output_calibration(svg: str, output_config: dict) -> str:
     # Inkscape layers, without double-transforming existing layer transforms.
     transform = f"translate({dx:.4f} {dy:.4f}) scale({sx:.6f} {sy:.6f})"
     opening = root.group(0)
-    existing = re.search(r'\btransform\s*=\s*"([^"]*)"', opening)
+    existing = re.search(r'\stransform\s*=\s*"([^"]*)"', opening)
     if existing is None:
-        existing = re.search(r"\btransform\s*=\s*'([^']*)'", opening)
+        existing = re.search(r"\stransform\s*=\s*'([^']*)'", opening)
     if existing:
         combined = f"{transform} {existing.group(1)}"
         opening = opening[:existing.start(1)] + combined + opening[existing.end(1):]
