@@ -466,13 +466,13 @@ export function validateTactileSvg(
   const scaleClearanceBox = (box: [number, number, number, number]): [number, number, number, number] =>
     [box[0] * clearanceScaleX, box[1] * clearanceScaleY, box[2] * clearanceScaleX, box[3] * clearanceScaleY];
   const textLabelEntries = labelLayer
-    ? walkSvg(labelLayer, 'text').map(entry => ({ ...entry, tag: 'text' as const }))
+    ? walkSvg(labelLayer, 'text').map(entry => ({ ...entry, tag: 'text' as const, labelId: typeof entry.node['@_id'] === 'string' ? entry.node['@_id'] : undefined }))
     : [];
   const vectorBrailleEntries = labelLayer
     ? walkSvg(labelLayer, 'g')
       .filter(entry => entry.node['@_data-braille-text'] !== undefined)
       .flatMap(group => walkSvg(group.node, 'circle', group.ancestors)
-        .map(entry => ({ ...entry, tag: 'circle' as const })))
+        .map(entry => ({ ...entry, tag: 'circle' as const, labelId: typeof group.node['@_id'] === 'string' ? group.node['@_id'] : undefined })))
     : [];
   const labelEntries = [...textLabelEntries, ...vectorBrailleEntries];
   const obstacles: Array<{ node: XmlNode; ancestors: XmlNode[]; box: [number, number, number, number] }> = [];
@@ -500,7 +500,7 @@ export function validateTactileSvg(
         issues.push({
           rule_id: 'VR-05', severity: 'error',
           message: `Clearance ${gap.toFixed(2)} mm is below minimum 3.175 mm (1/8 in).`,
-          element_id: typeof label.node['@_id'] === 'string' ? label.node['@_id'] : undefined,
+          element_id: label.labelId ?? (typeof label.node['@_id'] === 'string' ? label.node['@_id'] : undefined),
           details: {
             against_element_id: typeof obstacle.node['@_id'] === 'string' ? obstacle.node['@_id'] : undefined,
             gap_mm: Number(gap.toFixed(3)),
