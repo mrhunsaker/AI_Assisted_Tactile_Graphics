@@ -38,7 +38,7 @@ The implementation covers rules VR-01 through VR-09, with approximate geometry w
 | VR-02 | Top-level groups should be editable Inkscape layers with labels and not be locked | Errors |
 | VR-03 | Text and tspan content should contain only six-dot Unicode Braille pattern characters and whitespace | Errors; not a complete UEB linguistic check |
 | VR-04 | Reject textPath and rotated/skewed transforms on text and the designated UEB label layer | Errors |
-| VR-05 | Approximate label-box and vector-Braille-dot clearance against primary lines, lead lines, and point symbols, including nested affine transforms and physical viewBox mapping | Errors; selected primitive types and estimated text boxes only |
+| VR-05 | Approximate label-box and vector-Braille-dot clearance against textures, primary lines, lead lines, point symbols, and key/legend artwork, including nested affine transforms and physical viewBox mapping | Errors; selected primitive types and estimated text boxes only |
 | VR-06 | Limit the number of distinct fills/textures, line styles, and point-symbol types | Errors; counts are based on selected SVG attributes/elements |
 | VR-07 | Warn about short primary/lead lines, small circular point symbols, and small rectangular textured areas | Warnings |
 | VR-08 | Compare detected braille abbreviation tokens with a supplied companion document | Warning if no companion supplied and tokens exist; errors for missing tokens when companion text is supplied |
