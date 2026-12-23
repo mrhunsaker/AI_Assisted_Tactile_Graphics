@@ -282,3 +282,17 @@ test('applies outer SVG transforms after viewBox mapping in CSS pixels', () => {
   const report = validateTactileSvg(source);
   assert.ok(!report.issues.some((issue) => issue.rule_id === 'VR-09' && issue.element_id === 'at-right-edge'));
 });
+
+test('excludes non-rendered definitions from Braille clearance obstacles', () => {
+  const source = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="${INKSCAPE}" xmlns:sodipodi="${SODIPODI}" width="100mm" height="100mm" viewBox="0 0 100 100">
+    <g inkscape:groupmode="layer" inkscape:label="01_Page_Guides_NonPrinting"/>
+    <g inkscape:groupmode="layer" inkscape:label="02_Area_Textures"><defs><rect id="unused-near-label" x="12" y="9" width="10" height="4"/></defs></g>
+    <g inkscape:groupmode="layer" inkscape:label="03_Primary_Lines_And_Axes"/>
+    <g inkscape:groupmode="layer" inkscape:label="04_Lead_Lines"/>
+    <g inkscape:groupmode="layer" inkscape:label="05_Point_Symbols"/>
+    <g inkscape:groupmode="layer" inkscape:label="06_Key_Legend_Samples"/>
+    <g inkscape:groupmode="layer" inkscape:label="07_UEB_Braille_Labels"><g id="vector-label" data-braille-text="a"><circle cx="10" cy="10" r="1"/></g></g>
+  </svg>`;
+  const report = validateTactileSvg(source);
+  assert.ok(!report.issues.some((issue) => issue.rule_id === 'VR-05' && issue.details?.against_element_id === 'unused-near-label'));
+});
