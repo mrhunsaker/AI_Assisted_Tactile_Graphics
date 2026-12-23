@@ -21,6 +21,13 @@ def validate_svg_safety(svg_text: str) -> None:
     # UTF-8 SVG uploads may legally begin with a BOM. The upload validator
     # accepts UTF-8-SIG, so normalize the same marker before XML safety parsing.
     svg_text = svg_text.removeprefix("\ufeff")
+    # Processing instructions can attach external stylesheets before the SVG
+    # root. ElementTree discards them, so reject them before parsing rather
+    # than allowing an xml-stylesheet instruction to bypass URL checks.
+    if re.search(r"<\\?(?!xml(?:\\s|\\?>))", svg_text, flags=re.IGNORECASE):
+        raise ValueError("SVG processing instructions are not permitted.")
+    if re.search(r"<\\?xml-stylesheet\\b", svg_text, flags=re.IGNORECASE):
+        raise ValueError("External XML stylesheets are not permitted in SVG.")
     try:
         root = ElementTree.fromstring(svg_text)
     except (ElementTree.ParseError, DefusedXmlException) as exc:
