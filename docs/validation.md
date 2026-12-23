@@ -42,7 +42,7 @@ The implementation covers rules VR-01 through VR-09, with approximate geometry w
 | VR-06 | Limit the number of distinct fills/textures, line styles, and point-symbol types | Errors; counts are based on selected SVG attributes/elements |
 | VR-07 | Warn about short primary/lead lines, small circular point symbols, and small rectangular textured areas | Warnings |
 | VR-08 | Compare detected braille abbreviation tokens with a supplied companion document | Warning if no companion supplied and tokens exist; errors for missing tokens when companion text is supplied |
-| VR-09 | Check drawable element bounds against physical page dimensions after supported transforms and preserveAspectRatio/viewBox mapping | Errors; unsupported mappings are reported rather than guessed |
+| VR-09 | Check drawable element bounds, including raster images, against physical page dimensions after supported transforms and preserveAspectRatio/viewBox mapping; unresolved `<use>` geometry fails closed | Errors; unsupported mappings and geometry are reported rather than guessed |
 
 ### Geometry caveats
 
@@ -83,9 +83,10 @@ After the LLM response is extracted:
 1. The application applies the SVG safety gate.
 2. If the gate raises an error, generation fails and the unsafe output is not installed as the current SVG.
 3. If the safety gate passes, the Python structural validator runs.
-4. The report is displayed and the SVG becomes available for download even when structural errors or warnings are present.
+4. The report is displayed. Structural errors block SVG download; warnings alone do not.
+5. The candidate remains available for refinement even when structural errors prevent export.
 
-This behavior is intentional for iterative authoring: the report can guide correction. It means the user must not interpret download availability as a pass.
+This behavior supports iterative authoring without presenting an error-marked candidate as export-ready. A zero-error result is still only a static check of the implemented subset, not certification or proof of tactile readability.
 
 ## 5. Standards and human review
 
