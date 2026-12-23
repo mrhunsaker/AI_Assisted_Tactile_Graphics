@@ -116,10 +116,18 @@ def build_output_config(
     if not (pitch + 2 * radius < cell_pitch <= 12.0):
         raise ValueError("Braille cell pitch must exceed the dot pitch plus dot diameter and be at most 12 mm.")
     braille_sizes = device["braille_font_sizes_mm"]
-    if braille_sizes and float(index_braille_size_mm) not in braille_sizes:
-        raise ValueError(
-            f"Index Basic-D V5 braille size must be one of {braille_sizes} mm."
-        )
+    index_size = None
+    if braille_sizes:
+        try:
+            index_size = float(index_braille_size_mm)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(
+                f"Index Basic-D V5 braille size must be one of {braille_sizes} mm."
+            ) from exc
+        if not math.isfinite(index_size) or index_size not in braille_sizes:
+            raise ValueError(
+                f"Index Basic-D V5 braille size must be one of {braille_sizes} mm."
+            )
     return {
         "paper_size": paper_size,
         "paper_label": paper["label"],
@@ -141,7 +149,7 @@ def build_output_config(
         "device_description": device["description"],
         "coordinate_resolution_mm": device["coordinate_resolution_mm"],
         "minimum_graphic_dot_spacing_mm": device["minimum_graphic_dot_spacing_mm"],
-        "index_braille_size_mm": float(index_braille_size_mm) if device_profile == "index_basic_d_v5" else None,
+        "index_braille_size_mm": index_size,
         "viewplus_braille_standard": viewplus_braille_standard if device_profile == "viewplus_delta" else None,
         "production_note": (
             "SVG dimensions describe the physical sheet. Driver settings, feed alignment, "
