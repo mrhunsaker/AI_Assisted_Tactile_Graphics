@@ -58,7 +58,7 @@ The first semantic run downloads the Florence-2 Base FT model and its Transforme
 To enable the optional SlimSAM route, install its separate inference dependencies as well:
 
 ~~~bash
-uv sync --extra vision --extra rocm --extra slimsam
+uv sync --extra vision --extra rocm --extra semantic --extra slimsam
 ~~~
 
 The model checkpoint is fetched from Hugging Face and cached locally on the first **Run SlimSAM Conversion** button press, not during installation, startup, upload, or the default LLM workflow. The conversion runs locally after the checkpoint is available. The SVG's braille is a preliminary uncontracted English character mapping (letters, digits, and limited punctuation), not a complete UEB translator; verify and correct it with a qualified braille transcriber before production.
