@@ -227,5 +227,5 @@ test('checks vector Braille dots against nearby artwork', () => {
     <g inkscape:groupmode="layer" inkscape:label="07_UEB_Braille_Labels"><g id="vector-label" data-braille-text="a"><circle cx="10" cy="10" r="1"/></g></g>
   </svg>`;
   const report = validateTactileSvg(source);
-  assert.ok(report.issues.some((issue) => issue.rule_id === 'VR-05' && issue.element_id === 'vector-label' && issue.details?.against_element_id === 'near-vector-braille'));
+  assert.ok(report.issues.some((issue) => issue.rule_id === 'VR-05' && issue.element_id === 'vector-label' && issue.details?.against_element_id === 'near-vector-braille'), JSON.stringify(report.issues));
 });
