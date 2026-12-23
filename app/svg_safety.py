@@ -60,7 +60,9 @@ def validate_svg_safety(svg_text: str) -> None:
         for raw_name, value in element.attrib.items():
             name = raw_name.split("}")[-1].lower()
             normalized = value.strip().lower()
-            if name == "base":\n                raise ValueError("SVG xml:base references are not permitted.")\n            if name.startswith("on"):
+            if name == "base":
+                raise ValueError("SVG xml:base references are not permitted.")
+            if name.startswith("on"):
                 raise ValueError(f"SVG event-handler attribute {raw_name!r} is not permitted.")
             if name in {"href", "src"} and normalized and not normalized.startswith("#"):
                 raise ValueError("External SVG resource references are not permitted.")
