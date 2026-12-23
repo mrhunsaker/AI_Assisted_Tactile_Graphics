@@ -559,6 +559,13 @@ export function validateTactileSvg(
         issues.push({ rule_id: 'VR-09', severity: 'error', message: 'SVG preserveAspectRatio or viewBox mapping is unsupported; physical page bounds cannot be verified.' });
       } else {
       const { scaleX, scaleY, offsetX, offsetY } = mapping;
+      for (const nested of walkSvg(root, 'svg')) {
+        issues.push({
+          rule_id: 'VR-09', severity: 'error',
+          message: 'Nested SVG viewports are unsupported by static page-bound validation.',
+          element_id: typeof nested.node['@_id'] === 'string' ? nested.node['@_id'] : undefined,
+        });
+      }
       for (const tag of ['path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'image', 'use']) {
         for (const entry of walkSvg(root, tag)) {
           const rawBox = simpleBounds(entry.node, tag, defaultUnit);
