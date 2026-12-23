@@ -643,6 +643,14 @@ def validate_tactile_svg(
                 bb = transformed_bbox(el)
                 if bb:
                     label_boxes.append((el.get("id"), bb))
+            elif local_tag(el.tag) == "g" and el.get("data-braille-text") is not None:
+                # SlimSAM exports Braille as editable vector dots rather than
+                # <text>. Treat each dot as label geometry for clearance checks.
+                for dot in el.iter():
+                    if local_tag(dot.tag) == "circle":
+                        bb = transformed_bbox(dot)
+                        if bb:
+                            label_boxes.append((el.get("id"), bb))
 
     for l_name in ("03_Primary_Lines_And_Axes", "04_Lead_Lines", "05_Point_Symbols"):
         layer = layer_labels.get(l_name)
