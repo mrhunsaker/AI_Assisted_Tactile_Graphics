@@ -143,7 +143,7 @@ async def generate_svg(
         )
 
     if analysis_preview_path and analysis_preview_path.is_file():
-        preview_bytes = analysis_preview_path.read_bytes()
+        preview_bytes, preview_mime = prepare_provider_image(analysis_preview_path)
         preview_encoded = base64.b64encode(preview_bytes).decode("ascii")
         content.append({
             "type": "text",
@@ -152,7 +152,7 @@ async def generate_svg(
         })
         content.append({
             "type": "image_url",
-            "image_url": {"url": f"data:image/png;base64,{preview_encoded}"},
+            "image_url": {"url": f"data:{preview_mime};base64,{preview_encoded}"},
         })
 
     if on_prompt:
