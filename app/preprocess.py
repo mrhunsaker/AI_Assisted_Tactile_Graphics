@@ -6,6 +6,7 @@ geometric analysis, and RapidOCR runs TactiDiagram's PaddleOCR model family loca
 from __future__ import annotations
 
 import json
+import math
 import threading
 from pathlib import Path
 from typing import Any
@@ -53,24 +54,34 @@ def _get_paddle_engine():
 
 
 def _paddle_labels(boxes, texts, scores) -> list[dict[str, Any]]:
-    """Convert RapidOCR quadrilateral line detections to stable JSON label records."""
+    """Convert valid RapidOCR quadrilaterals without discarding other detections."""
     labels = []
     if boxes is None or texts is None or scores is None:
         return labels
     for box, raw_text, raw_score in zip(boxes, texts, scores):
-        text = " ".join(str(raw_text).split())
+        text = " ".join(str(raw_text or "").split())
         if not text:
             continue
-        points = [(float(point[0]), float(point[1])) for point in box]
-        left = max(0, round(min(point[0] for point in points)))
-        top = max(0, round(min(point[1] for point in points)))
-        right = round(max(point[0] for point in points))
-        bottom = round(max(point[1] for point in points))
+        try:
+            points = [(float(point[0]), float(point[1])) for point in box]
+            confidence = float(raw_score)
+            if len(points) != 4 or not math.isfinite(confidence) or not 0 <= confidence <= 1:
+                continue
+            if not all(math.isfinite(value) for point in points for value in point):
+                continue
+            left = max(0, round(min(point[0] for point in points)))
+            top = max(0, round(min(point[1] for point in points)))
+            right = round(max(point[0] for point in points))
+            bottom = round(max(point[1] for point in points))
+        except (IndexError, TypeError, ValueError, OverflowError):
+            continue
+        if right <= left or bottom <= top:
+            continue
         labels.append({
             "text": text[:240],
-            "confidence": round(float(raw_score) * 100, 1),
+            "confidence": round(confidence * 100, 1),
             "x": left, "y": top,
-            "width": max(0, right - left), "height": max(0, bottom - top),
+            "width": right - left, "height": bottom - top,
             "quad": [[round(x, 1), round(y, 1)] for x, y in points],
         })
     labels.sort(key=lambda label: (label["y"], label["x"]))
