@@ -228,3 +228,30 @@ def test_arc_path_geometry_participates_in_page_bounds():
 def test_ellipse_geometry_has_a_physical_bounding_box():
     ellipse = ET.fromstring('<ellipse cx="10" cy="12" rx="4" ry="6"/>')
     assert approx_bbox(ellipse, "mm") == (6, 6, 14, 18)
+
+def test_preserve_aspect_ratio_none_uses_independent_page_scales():
+    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="{INKSCAPE}" xmlns:sodipodi="{SODIPODI}" width="100mm" height="100mm" viewBox="0 0 100 50" preserveAspectRatio="none">
+      <g inkscape:groupmode="layer" inkscape:label="01_Page_Guides_NonPrinting"/>
+      <g inkscape:groupmode="layer" inkscape:label="02_Area_Textures"><rect id="negative-y" x="10" y="-10" width="10" height="10"/></g>
+      <g inkscape:groupmode="layer" inkscape:label="03_Primary_Lines_And_Axes"/>
+      <g inkscape:groupmode="layer" inkscape:label="04_Lead_Lines"/>
+      <g inkscape:groupmode="layer" inkscape:label="05_Point_Symbols"/>
+      <g inkscape:groupmode="layer" inkscape:label="06_Key_Legend_Samples"/>
+      <g inkscape:groupmode="layer" inkscape:label="07_UEB_Braille_Labels"/>
+    </svg>'''
+    report = validate_tactile_svg(svg)
+    assert any(issue.rule_id == "VR-09" and issue.element_id == "negative-y" for issue in report.issues)
+
+
+def test_unsupported_preserve_aspect_ratio_is_reported():
+    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="{INKSCAPE}" xmlns:sodipodi="{SODIPODI}" width="100mm" height="100mm" viewBox="0 0 100 50" preserveAspectRatio="bogus">
+      <g inkscape:groupmode="layer" inkscape:label="01_Page_Guides_NonPrinting"/>
+      <g inkscape:groupmode="layer" inkscape:label="02_Area_Textures"/>
+      <g inkscape:groupmode="layer" inkscape:label="03_Primary_Lines_And_Axes"/>
+      <g inkscape:groupmode="layer" inkscape:label="04_Lead_Lines"/>
+      <g inkscape:groupmode="layer" inkscape:label="05_Point_Symbols"/>
+      <g inkscape:groupmode="layer" inkscape:label="06_Key_Legend_Samples"/>
+      <g inkscape:groupmode="layer" inkscape:label="07_UEB_Braille_Labels"/>
+    </svg>'''
+    report = validate_tactile_svg(svg)
+    assert any(issue.rule_id == "VR-09" and "preserveAspectRatio" in issue.message for issue in report.issues)
