@@ -444,11 +444,13 @@ def validate_tactile_svg(
 
     width_attr = root.get("width", "")
     height_attr = root.get("height", "")
-    w_match = LENGTH_RE.match(width_attr)
-    default_unit = (w_match.group(2) if w_match and w_match.group(2) else "mm").lower()
-    page_width_mm = to_mm(width_attr, default_unit)
-    page_height_mm = to_mm(height_attr, default_unit)
     viewbox_raw = root.get("viewBox") or root.get("viewbox")
+    # Unitless geometry is expressed in viewBox user units when a viewBox is
+    # present, and in CSS px otherwise. Physical root dimensions use CSS px
+    # as their unitless default regardless of the geometry coordinate system.
+    default_unit = "mm" if viewbox_raw else "px"
+    page_width_mm = to_mm(width_attr, "px")
+    page_height_mm = to_mm(height_attr, "px")
     if page_width_mm is None or page_height_mm is None or page_width_mm <= 0 or page_height_mm <= 0:
         issues.append(ValidationIssue(
             "VR-09", "error", "SVG must declare positive physical width and height to validate page bounds."
