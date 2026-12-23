@@ -1,6 +1,6 @@
 """
 Standalone & importable validator for BANA 2022 / NLS Spec 800 tactile SVG files.
-Targets Python 3.14+ (uses native lazy annotations, no __future__ import needed).
+Targets Python 3.12 and uses standard runtime-evaluated type annotations.
 """
 
 import argparse
