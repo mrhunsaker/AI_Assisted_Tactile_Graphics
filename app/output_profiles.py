@@ -208,10 +208,13 @@ def apply_output_calibration(svg: str, output_config: dict) -> str:
     if root_end is None or closing.start() <= root_end:
         raise ValueError("Cannot apply calibration: malformed SVG root element.")
 
-    # SVG 2 permits transform on the root <svg>. Applying it once here covers
-    # every rendered descendant, including direct root children and nested
-    # Inkscape layers, without double-transforming existing layer transforms.
-    transform = f"translate({dx:.4f} {dy:.4f}) scale({sx:.6f} {sy:.6f})"
+    # The transform on the outermost <svg> is conceptually outside its
+    # viewBox transform and uses the initial CSS-pixel coordinate system.
+    # Convert user-entered physical millimetres to CSS px (96 px per inch).
+    # Applying the transform at the root then calibrates every descendant once.
+    dx_px = dx * 96.0 / 25.4
+    dy_px = dy * 96.0 / 25.4
+    transform = f"translate({dx_px:.4f} {dy_px:.4f}) scale({sx:.6f} {sy:.6f})"
     opening = svg[root_start:root_end]
     existing = re.search(r'\stransform\s*=\s*"([^"]*)"', opening)
     if existing is None:
