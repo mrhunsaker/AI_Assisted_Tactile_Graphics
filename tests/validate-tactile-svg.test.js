@@ -296,3 +296,8 @@ test('excludes non-rendered definitions from Braille clearance obstacles', () =>
   const report = validateTactileSvg(source);
   assert.ok(!report.issues.some((issue) => issue.rule_id === 'VR-05' && issue.details?.against_element_id === 'unused-near-label'));
 });
+
+test('fails closed on nested SVG viewports', () => {
+  const report = validateTactileSvg(fullSvg('<svg id="nested-viewport" x="90" y="90" width="20" height="20" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>'));
+  assert.ok(report.issues.some((issue) => issue.rule_id === 'VR-09' && issue.element_id === 'nested-viewport' && issue.message.includes('Nested SVG viewports')));
+});
