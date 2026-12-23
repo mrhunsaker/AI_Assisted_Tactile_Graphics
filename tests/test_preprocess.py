@@ -117,3 +117,22 @@ def test_opencv_runtime_failure_does_not_skip_ocr(tmp_path: Path, monkeypatch):
     assert result["report"]["computer_vision"]["status"] == "unavailable"
     assert "cv failure" in result["report"]["computer_vision"]["message"]
     assert result["preview_path"].is_file()
+
+def test_malformed_ocr_detection_does_not_discard_valid_labels():
+    boxes = [
+        [[1, 2], [float("nan"), 2], [5, 8], [1, 8]],
+        [[10, 10], [30, 10], [30, 20], [10, 20]],
+        [[1, 1], [2, 2]],
+    ]
+    labels = _paddle_labels(boxes, ["bad coordinate", "valid label", "bad shape"], [0.9, 0.95, 0.8])
+    assert [item["text"] for item in labels] == ["valid label"]
+    assert labels[0]["confidence"] == 95.0
+
+
+def test_invalid_ocr_confidence_is_skipped_without_affecting_other_detections():
+    boxes = [
+        [[1, 1], [8, 1], [8, 8], [1, 8]],
+        [[10, 10], [30, 10], [30, 20], [10, 20]],
+    ]
+    labels = _paddle_labels(boxes, ["invalid score", "valid score"], [float("inf"), 0.75])
+    assert [item["text"] for item in labels] == ["valid score"]
