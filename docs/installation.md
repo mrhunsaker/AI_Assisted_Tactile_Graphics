@@ -52,6 +52,14 @@ The `rocm` extra selects the PyTorch ROCm 6.3 wheel index and ROCm Triton packag
 
 For CPU-only inference, replace `--extra rocm` with `--extra cpu`. The application detects ROCm through `torch.version.hip`; ROCm uses PyTorch's legacy `torch.cuda` namespace and `cuda` device string, but NVIDIA CUDA builds are never selected. ROCm also requires a compatible AMD GPU, Linux host, and matching AMD driver/runtime; the Python wheel does not install the host driver stack.
 
+After installing the ROCm extra, verify that the installed PyTorch build is actually ROCm-enabled:
+
+~~~bash
+uv run python -c 'import torch; print("HIP runtime:", torch.version.hip); print("AMD GPU available:", torch.cuda.is_available())'
+~~~
+
+`torch.version.hip` should report the ROCm runtime version and GPU availability should be `True`. PyTorch retains the `torch.cuda` API name for ROCm; the HIP version is what distinguishes this AMD build from NVIDIA CUDA.
+
 ## 4. Configure the environment
 
 Edit .env. Example for local Ollama:
