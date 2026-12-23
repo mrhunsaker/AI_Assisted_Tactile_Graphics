@@ -53,3 +53,25 @@ def test_non_declaration_processing_instructions_are_rejected():
     svg = '<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"><?custom run?></svg>'
     with pytest.raises(ValueError, match="processing instructions"):
         validate_svg_safety(svg)
+
+@pytest.mark.parametrize(
+    "style",
+    [
+        r"fill:u\\72l(https://example.com/remote.svg#paint)",
+        "fill:u/**/rl(https://example.com/remote.svg#paint)",
+    ],
+)
+def test_obfuscated_external_css_urls_are_rejected(style):
+    svg = f'<svg xmlns="http://www.w3.org/2000/svg"><rect style="{style}"/></svg>'
+    with pytest.raises(ValueError, match="External CSS"):
+        validate_svg_safety(svg)
+
+
+def test_xml_base_cannot_rebase_local_fragment_references():
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" '
+        'xml:base="https://example.com/remote.svg">'
+        '<use href="#local-shape"/></svg>'
+    )
+    with pytest.raises(ValueError, match="xml:base"):
+        validate_svg_safety(svg)
