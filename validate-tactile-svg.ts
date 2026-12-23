@@ -299,7 +299,7 @@ function viewBoxMapping(
 ): ViewBoxMapping | null {
   if (!viewBox) return { scaleX: 1, scaleY: 1, offsetX: 0, offsetY: 0 };
   if (viewBox.length !== 4 || !viewBox.every(Number.isFinite) || viewBox[2] <= 0 || viewBox[3] <= 0) return null;
-  let parts = preserveAspectRatio.trim().split(/\\s+/).filter(Boolean);
+  let parts = preserveAspectRatio.trim().split(/\s+/).filter(Boolean);
   if (parts[0]?.toLowerCase() === 'defer') parts = parts.slice(1);
   const alignment = parts[0] ?? 'xMidYMid';
   const mode = (parts[1] ?? 'meet').toLowerCase();
