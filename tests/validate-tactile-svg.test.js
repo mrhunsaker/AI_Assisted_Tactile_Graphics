@@ -306,3 +306,18 @@ test('fails closed on unsupported percentage image coordinates', () => {
   const report = validateTactileSvg(fullSvg('<image id="percentage-image" x="50%" y="0" width="10" height="10" href="#placeholder"/>'));
   assert.ok(report.issues.some((issue) => issue.rule_id === 'VR-09' && issue.element_id === 'percentage-image'));
 });
+
+test('reports malformed text matrix transforms without throwing', () => {
+  const source = `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="${INKSCAPE}" xmlns:sodipodi="${SODIPODI}" width="100mm" height="100mm" viewBox="0 0 100 100">
+    <g inkscape:groupmode="layer" inkscape:label="01_Page_Guides_NonPrinting"/>
+    <g inkscape:groupmode="layer" inkscape:label="02_Area_Textures"/>
+    <g inkscape:groupmode="layer" inkscape:label="03_Primary_Lines_And_Axes"/>
+    <g inkscape:groupmode="layer" inkscape:label="04_Lead_Lines"/>
+    <g inkscape:groupmode="layer" inkscape:label="05_Point_Symbols"/>
+    <g inkscape:groupmode="layer" inkscape:label="06_Key_Legend_Samples"/>
+    <g inkscape:groupmode="layer" inkscape:label="07_UEB_Braille_Labels"><text id="bad-matrix" x="10" y="10" transform="matrix(a,0,0,1,0,0)">⠁</text></g>
+  </svg>`;
+  const report = validateTactileSvg(source);
+  assert.ok(report.issues.some((issue) => issue.rule_id === 'VR-04' && issue.element_id === 'bad-matrix'));
+  assert.ok(report.issues.some((issue) => issue.rule_id === 'VR-09' && issue.element_id === 'bad-matrix'));
+});
