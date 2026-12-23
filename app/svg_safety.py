@@ -26,6 +26,18 @@ def _normalize_css(value: str) -> str:
     return re.sub(r"\\([0-9a-fA-F]{1,6})\s?|\\(.)", decode_escape, value).lower()
 
 
+def _css_has_dynamic_geometry(value: str) -> bool:
+    """Detect CSS transforms/animations that bypass static geometry validation."""
+    normalized = _normalize_css(value)
+    return bool(
+        re.search(
+            r"(?:^|[;{}])\\s*(?:transform(?:-origin|-box)?|animation(?:-[\\w-]+)?|transition(?:-[\\w-]+)?)\\s*:",
+            normalized,
+        )
+        or re.search(r"@(?:-[\\w]+-)?keyframes\\b", normalized)
+    )
+
+
 def _external_css_urls(value: str) -> bool:
     normalized = _normalize_css(value)
     for part in normalized.split("url(")[1:]:
@@ -68,6 +80,8 @@ def validate_svg_safety(svg_text: str) -> None:
             normalized = value.strip().lower()
             if name == "base":
                 raise ValueError("SVG xml:base references are not permitted.")
+            if name == "style" and _css_has_dynamic_geometry(value):
+                raise ValueError("CSS transforms and animations are not permitted in SVG.")
             if name.startswith("on"):
                 raise ValueError(f"SVG event-handler attribute {raw_name!r} is not permitted.")
             if name in {"href", "src"} and normalized and not normalized.startswith("#"):
@@ -80,5 +94,7 @@ def validate_svg_safety(svg_text: str) -> None:
             style_text = _normalize_css(element.text)
             if "@import" in style_text:
                 raise ValueError("External CSS imports are not permitted in SVG.")
+            if _css_has_dynamic_geometry(style_text):
+                raise ValueError("CSS transforms and animations are not permitted in SVG.")
             if _external_css_urls(style_text):
                 raise ValueError("External CSS url() references are not permitted in SVG.")
