@@ -111,10 +111,12 @@ def _sample_path_points(data: str) -> list[tuple[float, float]]:
     envelope around their endpoints. Unsupported or malformed path data
     returns an empty list rather than claiming a trustworthy bounding box.
     """
-    tokens = re.findall(
-        r"[AaCcHhLlMmQqSsTtVvZz]|[-+]?(?:\d*\.\d+|\d+\.?\d*)(?:[eE][-+]?\d+)?",
-        data,
+    token_pattern = re.compile(
+        r"[AaCcHhLlMmQqSsTtVvZz]|[-+]?(?:\\d*\\.\\d+|\\d+\\.?\\d*)(?:[eE][-+]?\\d+)?"
     )
+    tokens = token_pattern.findall(data)
+    if re.sub(token_pattern, "", data).strip(" ,\\t\\r\\n"):
+        return []
     points: list[tuple[float, float]] = []
     i = 0
     command: str | None = None
@@ -495,6 +497,12 @@ def validate_tactile_svg(
                     continue
                 bbox = approx_bbox(element, default_unit)
                 if bbox is None:
+                    if local_tag(element.tag) == "path" and element.get("d", "").strip():
+                        issues.append(ValidationIssue(
+                            "VR-09", "error",
+                            "Malformed or unsupported SVG path data prevents reliable page-bound validation.",
+                            element_id=element.get("id"),
+                        ))
                     continue
                 transformed = _apply_svg_transforms(bbox, ancestors, default_unit)
                 if transformed is None:
