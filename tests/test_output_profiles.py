@@ -71,7 +71,7 @@ def test_manual_calibration_preserves_top_level_layer_structure():
     )
     calibrated = apply_output_calibration(svg, config)
     assert 'id="manual-output-calibration"' not in calibrated
-    assert 'translate(1.5000 -0.5000) scale(0.980000 1.010000)' in calibrated
+    assert 'translate(5.6693 -1.8898) scale(0.980000 1.010000)' in calibrated
     assert calibrated.count('inkscape:groupmode="layer"') == 1
     assert calibrated.index('transform="translate') < calibrated.index('<g id="layer-one"')
     assert 'transform="translate' not in calibrated[calibrated.index('<g id="layer-one"'):]
@@ -191,7 +191,7 @@ def test_calibration_does_not_treat_data_transform_as_svg_transform():
         build_output_config(calibration_offset_x_mm=2.0),
     )
     assert 'data-transform="keep-me"' in calibrated
-    assert 'transform="translate(2.0000 0.0000) scale(1.000000 1.000000)"' in calibrated
+    assert 'transform="translate(7.5591 0.0000) scale(1.000000 1.000000)"' in calibrated
 
 def test_calibration_ignores_svg_markup_inside_xml_comments():
     svg = (
@@ -204,7 +204,7 @@ def test_calibration_ignores_svg_markup_inside_xml_comments():
         build_output_config(calibration_offset_y_mm=1.0),
     )
     assert '<!-- Example only: <svg data-transform="comment"/> -->' in calibrated
-    assert calibrated.count('transform="translate(0.0000 1.0000) scale(1.000000 1.000000)"') == 1
+    assert calibrated.count('transform="translate(0.0000 3.7795) scale(1.000000 1.000000)"') == 1
 
 def test_calibration_preserves_greater_than_inside_quoted_root_attribute():
     svg = (
@@ -216,10 +216,18 @@ def test_calibration_preserves_greater_than_inside_quoted_root_attribute():
         build_output_config(calibration_offset_x_mm=1.0),
     )
     assert 'aria-label="input > output"' in calibrated
-    assert calibrated.count('transform="translate(1.0000 0.0000) scale(1.000000 1.000000)"') == 1
+    assert calibrated.count('transform="translate(3.7795 0.0000) scale(1.000000 1.000000)"') == 1
 
 
 @pytest.mark.parametrize("value", [None, "not-a-number", float("nan"), float("inf")])
 def test_invalid_index_braille_size_types_and_nonfinite_values_raise_value_error(value):
     with pytest.raises(ValueError, match="Index Basic-D V5"):
         build_output_config(device_profile="index_basic_d_v5", index_braille_size_mm=value)
+
+
+def test_calibration_offsets_are_converted_from_mm_to_outer_svg_css_pixels():
+    svg = '<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100"><rect width="10" height="10"/></svg>'
+    calibrated = apply_output_calibration(
+        svg, build_output_config(calibration_offset_x_mm=2.54, calibration_offset_y_mm=1.27)
+    )
+    assert 'translate(9.6000 4.8000) scale(1.000000 1.000000)' in calibrated
