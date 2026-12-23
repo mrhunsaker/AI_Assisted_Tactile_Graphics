@@ -316,3 +316,62 @@ def test_braille_placement_avoids_component_mask_bounds():
 def test_non_ascii_digit_is_reported_as_unsupported_braille_input():
     with pytest.raises(ValueError, match="Unsupported Braille character"):
         _braille_cells("x²")
+
+
+def test_slimsAM_model_loader_selects_cpu_and_caches_checkpoint(monkeypatch):
+    import sys
+    from types import ModuleType, SimpleNamespace
+
+    from app import slimsam
+
+    calls = {"processor": 0, "model": 0, "eval": 0}
+
+    class FakeModel:
+        def to(self, device):
+            assert device == "cpu"
+            return self
+
+        def eval(self):
+            calls["eval"] += 1
+
+    class FakeLoader:
+        @staticmethod
+        def from_pretrained(model_id):
+            assert model_id == slimsam.MODEL_ID
+            calls["processor" if self is FakeProcessor else "model"] += 1
+            return FakeProcessor() if self is FakeProcessor else FakeModel()
+
+    class FakeProcessor:
+        pass
+
+    class FakeSamModel:
+        @staticmethod
+        def from_pretrained(model_id):
+            assert model_id == slimsam.MODEL_ID
+            calls["model"] += 1
+            return FakeModel()
+
+    class FakeSamProcessor:
+        @staticmethod
+        def from_pretrained(model_id):
+            assert model_id == slimsam.MODEL_ID
+            calls["processor"] += 1
+            return FakeProcessor()
+
+    torch = ModuleType("torch")
+    torch.cuda = SimpleNamespace(is_available=lambda: False)
+    torch.backends = SimpleNamespace(mps=SimpleNamespace(is_available=lambda: False))
+    torch.device = lambda name: name
+    transformers = ModuleType("transformers")
+    transformers.SamModel = FakeSamModel
+    transformers.SamProcessor = FakeSamProcessor
+    monkeypatch.setitem(sys.modules, "torch", torch)
+    monkeypatch.setitem(sys.modules, "transformers", transformers)
+    monkeypatch.setattr(slimsam, "_MODEL", None)
+
+    first = slimsam._load_model()
+    second = slimsam._load_model()
+
+    assert first is second
+    assert first[3] == "cpu"
+    assert calls == {"processor": 1, "model": 1, "eval": 1}
