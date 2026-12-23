@@ -255,3 +255,30 @@ def test_unsupported_preserve_aspect_ratio_is_reported():
     </svg>'''
     report = validate_tactile_svg(svg)
     assert any(issue.rule_id == "VR-09" and "preserveAspectRatio" in issue.message for issue in report.issues)
+
+def test_viewbox_coordinates_are_independent_of_physical_page_units():
+    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="{INKSCAPE}" xmlns:sodipodi="{SODIPODI}" width="4in" height="4in" viewBox="0 0 1000 1000">
+      <g inkscape:groupmode="layer" inkscape:label="01_Page_Guides_NonPrinting"/>
+      <g inkscape:groupmode="layer" inkscape:label="02_Area_Textures"><rect id="inside-page" x="400" y="400" width="100" height="100"/></g>
+      <g inkscape:groupmode="layer" inkscape:label="03_Primary_Lines_And_Axes"/>
+      <g inkscape:groupmode="layer" inkscape:label="04_Lead_Lines"/>
+      <g inkscape:groupmode="layer" inkscape:label="05_Point_Symbols"/>
+      <g inkscape:groupmode="layer" inkscape:label="06_Key_Legend_Samples"/>
+      <g inkscape:groupmode="layer" inkscape:label="07_UEB_Braille_Labels"/>
+    </svg>'''
+    report = validate_tactile_svg(svg)
+    assert not any(issue.rule_id == "VR-09" and issue.element_id == "inside-page" for issue in report.issues)
+
+
+def test_no_viewbox_unitless_geometry_uses_css_pixels():
+    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="{INKSCAPE}" xmlns:sodipodi="{SODIPODI}" width="100mm" height="100mm">
+      <g inkscape:groupmode="layer" inkscape:label="01_Page_Guides_NonPrinting"/>
+      <g inkscape:groupmode="layer" inkscape:label="02_Area_Textures"><rect id="css-pixel-geometry" x="200" y="10" width="10" height="10"/></g>
+      <g inkscape:groupmode="layer" inkscape:label="03_Primary_Lines_And_Axes"/>
+      <g inkscape:groupmode="layer" inkscape:label="04_Lead_Lines"/>
+      <g inkscape:groupmode="layer" inkscape:label="05_Point_Symbols"/>
+      <g inkscape:groupmode="layer" inkscape:label="06_Key_Legend_Samples"/>
+      <g inkscape:groupmode="layer" inkscape:label="07_UEB_Braille_Labels"/>
+    </svg>'''
+    report = validate_tactile_svg(svg)
+    assert not any(issue.rule_id == "VR-09" and issue.element_id == "css-pixel-geometry" for issue in report.issues)
