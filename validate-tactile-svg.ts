@@ -388,8 +388,9 @@ export function validateTactileSvg(
     issues.push({ rule_id: 'VR-01', severity: 'error', message: `Missing or invalid xmlns:sodipodi (expected ${SODIPODI_NS}).` });
   }
 
-  const widthMatch = LENGTH_RE.exec(String(root['@_width'] ?? ''));
-  const defaultUnit = (widthMatch?.[2] ?? 'mm').toLowerCase();
+  // Unitless geometry is expressed in viewBox user units when a viewBox
+  // exists, and in CSS px otherwise. Root dimensions default to CSS px.
+  const defaultUnit = String(root['@_viewBox'] ?? '').trim() ? 'mm' : 'px';
 
   // VR-02: Inkscape layer editability
   const layers = asArray(root.g as XmlNode | XmlNode[] | undefined);
@@ -446,8 +447,8 @@ export function validateTactileSvg(
   }
 
   // VR-05: minimum label-to-obstacle clearance, including nested groups and transforms.
-  const clearancePageWidth = toMm(root['@_width'], defaultUnit);
-  const clearancePageHeight = toMm(root['@_height'], defaultUnit);
+  const clearancePageWidth = toMm(root['@_width'], 'px');
+  const clearancePageHeight = toMm(root['@_height'], 'px');
   const clearanceViewBox = String(root['@_viewBox'] ?? '').trim();
   const clearanceViewBoxValues = clearanceViewBox ? clearanceViewBox.split(/[\s,]+/).map(Number) : null;
   const clearanceMapping = clearancePageWidth !== null && clearancePageHeight !== null
@@ -499,8 +500,8 @@ export function validateTactileSvg(
   }
 
   // VR-09: physical page bounds after nested affine transforms and viewBox mapping.
-  const pageWidth = toMm(root['@_width'], defaultUnit);
-  const pageHeight = toMm(root['@_height'], defaultUnit);
+  const pageWidth = toMm(root['@_width'], 'px');
+  const pageHeight = toMm(root['@_height'], 'px');
   const viewBoxRaw = String(root['@_viewBox'] ?? '');
   const viewBox = viewBoxRaw.trim() ? viewBoxRaw.trim().split(/[\s,]+/).map(Number) : null;
   if (pageWidth === null || pageHeight === null || pageWidth <= 0 || pageHeight <= 0) {
