@@ -15,11 +15,6 @@ def select_torch_device(torch: Any):
     if hip_version and accelerator is not None and accelerator.is_available():
         return torch.device("cuda")
 
-    backends = getattr(torch, "backends", None)
-    mps = getattr(backends, "mps", None)
-    if mps is not None and mps.is_available():
-        return torch.device("mps")
-
     return torch.device("cpu")
 
 
