@@ -370,3 +370,12 @@ def test_outer_svg_transform_is_applied_after_viewbox_mapping_in_css_pixels():
     </svg>'''
     report = validate_tactile_svg(svg)
     assert not any(issue.rule_id == "VR-09" and issue.element_id == "at-right-edge" for issue in report.issues)
+
+
+def test_namespace_extraction_ignores_svg_markup_in_comments_and_quoted_gt():
+    xml = (
+        '<!-- Example: <svg xmlns:inkscape="wrong" xmlns:sodipodi="wrong"/> -->'
+        f'<svg xmlns:inkscape="{INKSCAPE}" xmlns:sodipodi="{SODIPODI}" '
+        'aria-label="input > output"/>'
+    )
+    assert extract_root_namespaces(xml) == {"inkscape": INKSCAPE, "sodipodi": SODIPODI}
