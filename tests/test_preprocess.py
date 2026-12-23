@@ -136,3 +136,30 @@ def test_invalid_ocr_confidence_is_skipped_without_affecting_other_detections():
     ]
     labels = _paddle_labels(boxes, ["invalid score", "valid score"], [float("inf"), 0.75])
     assert [item["text"] for item in labels] == ["valid score"]
+
+
+def test_shared_paddleocr_inference_is_serialized_across_threads(tmp_path, monkeypatch):
+    import threading
+    import time
+    from types import SimpleNamespace
+
+    from app import preprocess
+
+    state = {"active": 0, "maximum": 0}
+    guard = threading.Lock()
+
+    class FakeEngine:
+        def __call__(self, _path):
+            with guard:
+                state["active"] += 1
+                state["maximum"] = max(state["maximum"], state["active"])
+            time.sleep(0.02)
+            with guard:
+                state["active"] -= 1
+            return SimpleNamespace(boxes=None, txts=None, scores=None)
+
+    monkeypatch.setattr(preprocess, "_get_paddle_engine", lambda: FakeEngine())
+    with __import__("concurrent.futures").futures.ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(lambda _: preprocess.run_paddle_ocr(tmp_path / "unused.png"), range(8)))
+
+    assert state["maximum"] == 1
