@@ -469,10 +469,9 @@ export function validateTactileSvg(
     ? walkSvg(labelLayer, 'text').map(entry => ({ ...entry, tag: 'text' as const, labelId: typeof entry.node['@_id'] === 'string' ? entry.node['@_id'] : undefined }))
     : [];
   const vectorBrailleEntries = labelLayer
-    ? walkSvg(labelLayer, 'circle')
-      .filter(entry => entry.ancestors.some(ancestor => ancestor['@_data-braille-text'] !== undefined))
-      .map(entry => {
-        const group = [...entry.ancestors].reverse().find(ancestor => ancestor['@_data-braille-text'] !== undefined);
+    ? walkSvg(labelLayer, 'circle').map(entry => {
+        const group = [...entry.ancestors].reverse().find(ancestor =>
+          typeof ancestor['@_id'] === 'string' || ancestor['@_data-braille-text'] !== undefined);
         return {
           ...entry,
           tag: 'circle' as const,
