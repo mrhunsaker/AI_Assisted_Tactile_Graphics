@@ -533,8 +533,8 @@ def validate_tactile_svg(
                     continue
                 bbox = approx_bbox(element, default_unit)
                 if bbox is None:
-                    if local_tag(element.tag) in {"path", "image", "use"}:
-                        tag_name = local_tag(element.tag)
+                    tag_name = local_tag(element.tag)
+                    if (tag_name == "path" and element.get("d", "").strip()) or tag_name in {"image", "use"}:
                         message = (
                             "Malformed or unsupported SVG path data prevents reliable page-bound validation."
                             if tag_name == "path"
