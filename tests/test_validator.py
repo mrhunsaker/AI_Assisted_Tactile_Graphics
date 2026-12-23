@@ -415,3 +415,25 @@ def test_malformed_text_matrix_transform_is_reported_without_crashing():
     report = validate_tactile_svg(svg)
     assert any(issue.rule_id == "VR-04" and issue.element_id == "bad-matrix" for issue in report.issues)
     assert any(issue.rule_id == "VR-09" and issue.element_id == "bad-matrix" for issue in report.issues)
+
+
+def test_vr06_ignores_non_shape_fills_to_match_node_validator():
+    svg = f\'''<svg xmlns="http://www.w3.org/2000/svg"
+      xmlns:inkscape="{INKSCAPE}" xmlns:sodipodi="{SODIPODI}"
+      width="100mm" height="100mm" viewBox="0 0 100 100">
+      <g inkscape:groupmode="layer" inkscape:label="01_Page_Guides_NonPrinting"/>
+      <g inkscape:groupmode="layer" inkscape:label="02_Area_Textures">
+        <g fill="#111111"><text fill="#222222">metadata fill</text></g>
+        <g fill="#333333"><ellipse fill="#444444" cx="20" cy="20" rx="5" ry="5"/></g>
+      </g>
+      <g inkscape:groupmode="layer" inkscape:label="03_Primary_Lines_And_Axes"/>
+      <g inkscape:groupmode="layer" inkscape:label="04_Lead_Lines"/>
+      <g inkscape:groupmode="layer" inkscape:label="05_Point_Symbols"/>
+      <g inkscape:groupmode="layer" inkscape:label="06_Key_Legend_Samples"/>
+      <g inkscape:groupmode="layer" inkscape:label="07_UEB_Braille_Labels"/>
+    </svg>\'''
+    report = validate_tactile_svg(svg)
+    assert not any(
+        issue.rule_id == "VR-06" and "Too many area textures" in issue.message
+        for issue in report.issues
+    )
