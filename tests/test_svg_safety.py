@@ -57,7 +57,7 @@ def test_non_declaration_processing_instructions_are_rejected():
 @pytest.mark.parametrize(
     "style",
     [
-        r"fill:u\\72l(https://example.com/remote.svg#paint)",
+        r"fill:u\72l(https://example.com/remote.svg#paint)",
         "fill:u/**/rl(https://example.com/remote.svg#paint)",
     ],
 )
