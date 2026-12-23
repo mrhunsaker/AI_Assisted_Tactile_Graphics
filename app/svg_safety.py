@@ -9,8 +9,25 @@ from defusedxml.common import DefusedXmlException
 ACTIVE_ELEMENTS = {"script", "foreignobject", "iframe", "object", "embed", "audio", "video", "animate", "animatemotion", "animatetransform", "set"}
 
 
+def _normalize_css(value: str) -> str:
+    """Normalize CSS comments and escapes before checking resource syntax."""
+    value = re.sub(r"/\\*.*?\\*/", "", value, flags=re.DOTALL)
+
+    def decode_escape(match: re.Match[str]) -> str:
+        codepoint = match.group(1)
+        if codepoint:
+            try:
+                value = int(codepoint, 16)
+                return chr(value) if 0 < value <= 0x10FFFF else "\\ufffd"
+            except ValueError:
+                return "\\ufffd"
+        return match.group(2) or ""
+
+    return re.sub(r"\\\\([0-9a-fA-F]{1,6})\\s?|\\\\(.)", decode_escape, value).lower()
+
+
 def _external_css_urls(value: str) -> bool:
-    normalized = value.lower()
+    normalized = _normalize_css(value)
     for part in normalized.split("url(")[1:]:
         target = part.split(")", 1)[0].strip().strip("'\\\"")
         if not target.startswith("#"):
@@ -43,7 +60,7 @@ def validate_svg_safety(svg_text: str) -> None:
         for raw_name, value in element.attrib.items():
             name = raw_name.split("}")[-1].lower()
             normalized = value.strip().lower()
-            if name.startswith("on"):
+            if name == "base":\n                raise ValueError("SVG xml:base references are not permitted.")\n            if name.startswith("on"):
                 raise ValueError(f"SVG event-handler attribute {raw_name!r} is not permitted.")
             if name in {"href", "src"} and normalized and not normalized.startswith("#"):
                 raise ValueError("External SVG resource references are not permitted.")
@@ -52,7 +69,7 @@ def validate_svg_safety(svg_text: str) -> None:
             if _external_css_urls(normalized):
                 raise ValueError("External CSS url() references are not permitted in SVG.")
         if tag == "style" and element.text:
-            style_text = element.text.lower()
+            style_text = _normalize_css(element.text)
             if "@import" in style_text:
                 raise ValueError("External CSS imports are not permitted in SVG.")
             if _external_css_urls(style_text):
