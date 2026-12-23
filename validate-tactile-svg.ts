@@ -164,7 +164,9 @@ function numberAttr(node: XmlNode, name: string, unit: string): number {
 }
 
 function pathBounds(data: string, unit: string): [number, number, number, number] | null {
-  const tokens = data.match(/[AaCcHhLlMmQqSsTtVvZz]|[-+]?(?:\d*\.\d+|\d+\.?\d*)(?:[eE][-+]?\d+)?/g) ?? [];
+  const tokenPattern = /[AaCcHhLlMmQqSsTtVvZz]|[-+]?(?:\d*\.\d+|\d+\.?\d*)(?:[eE][-+]?\d+)?/g;
+  const tokens = data.match(tokenPattern) ?? [];
+  if (data.replace(tokenPattern, '').replace(/[\s,]/g, '').length > 0) return null;
   const factor = toMm('1', unit) ?? 1;
   const points: Array<[number, number]> = [];
   const arity: Record<string, number> = { M: 2, L: 2, H: 1, V: 1, C: 6, S: 4, Q: 4, T: 2, A: 7 };
@@ -523,7 +525,16 @@ export function validateTactileSvg(
       for (const tag of ['path', 'rect', 'circle', 'ellipse', 'line', 'polyline', 'polygon', 'text', 'image', 'use']) {
         for (const entry of walkSvg(root, tag)) {
           const rawBox = simpleBounds(entry.node, tag, defaultUnit);
-          if (!rawBox) continue;
+          if (!rawBox) {
+            if (tag === 'path' && String(entry.node['@_d'] ?? '').trim()) {
+              issues.push({
+                rule_id: 'VR-09', severity: 'error',
+                message: 'Malformed or unsupported SVG path data prevents reliable page-bound validation.',
+                element_id: typeof entry.node['@_id'] === 'string' ? entry.node['@_id'] : undefined,
+              });
+            }
+            continue;
+          }
           const transformed = transformedBounds(rawBox, [...entry.ancestors, entry.node], defaultUnit);
           if (!transformed) {
             issues.push({
