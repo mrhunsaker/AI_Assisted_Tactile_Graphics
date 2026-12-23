@@ -429,7 +429,10 @@ def studio() -> None:
             state["analysis_report"]["semantic"] = result
             show_analysis()
             await log(f"STAGE: Semantic analysis {result.get('status', 'finished')}.")
-            announce("Semantic suggestions are ready for review. Verify every description against the original.")
+            announce(
+                result.get("message")
+                or f"Local semantic analysis finished with status: {result.get('status', 'unknown')}."
+            )
         except Exception as exc:
             state["analysis_report"]["semantic"] = {
                 "status": "unavailable", "regions": [], "review_required": True,
