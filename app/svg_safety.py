@@ -6,7 +6,7 @@ import re
 from defusedxml import ElementTree
 from defusedxml.common import DefusedXmlException
 
-ACTIVE_ELEMENTS = {"script", "foreignobject", "iframe", "object", "embed", "audio", "video", "animate", "animatemotion", "animatetransform", "set"}
+ACTIVE_ELEMENTS = {"script", "foreignobject", "iframe", "object", "embed", "audio", "video", "animate", "animatecolor", "animatemotion", "animatetransform", "discard", "set"}
 
 
 def _normalize_css(value: str) -> str:
