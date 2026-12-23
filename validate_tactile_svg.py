@@ -658,6 +658,16 @@ def validate_tactile_svg(
     label_boxes: list[tuple[str | None, tuple[float, float, float, float]]] = []
     obstacle_boxes: list[tuple[str | None, tuple[float, float, float, float]]] = []
     parent_map = {child: parent for parent in root.iter() for child in parent}
+    non_rendered_containers = {"defs", "clipPath", "mask", "marker", "pattern", "symbol"}
+
+    def inside_non_rendered_container(element: ET.Element) -> bool:
+        parent = parent_map.get(element)
+        while parent is not None:
+            if local_tag(parent.tag) in non_rendered_containers:
+                return True
+            parent = parent_map.get(parent)
+        return False
+
     clearance_mapping = (
         _viewbox_mapping(
             vb, page_width_mm, page_height_mm,
@@ -688,6 +698,8 @@ def validate_tactile_svg(
 
     if label_layer is not None:
         for el in label_layer.iter():
+            if inside_non_rendered_container(el):
+                continue
             if local_tag(el.tag) == "text":
                 bb = transformed_bbox(el)
                 if bb:
@@ -712,6 +724,8 @@ def validate_tactile_svg(
         if layer is None:
             continue
         for el in layer.iter():
+            if inside_non_rendered_container(el):
+                continue
             bb = transformed_bbox(el)
             if bb:
                 obstacle_boxes.append((el.get("id"), bb))
