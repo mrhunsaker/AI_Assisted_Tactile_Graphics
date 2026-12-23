@@ -418,7 +418,7 @@ def test_malformed_text_matrix_transform_is_reported_without_crashing():
 
 
 def test_vr06_ignores_non_shape_fills_to_match_node_validator():
-    svg = f\'''<svg xmlns="http://www.w3.org/2000/svg"
+    svg = f'''<svg xmlns="http://www.w3.org/2000/svg"
       xmlns:inkscape="{INKSCAPE}" xmlns:sodipodi="{SODIPODI}"
       width="100mm" height="100mm" viewBox="0 0 100 100">
       <g inkscape:groupmode="layer" inkscape:label="01_Page_Guides_NonPrinting"/>
@@ -431,7 +431,7 @@ def test_vr06_ignores_non_shape_fills_to_match_node_validator():
       <g inkscape:groupmode="layer" inkscape:label="05_Point_Symbols"/>
       <g inkscape:groupmode="layer" inkscape:label="06_Key_Legend_Samples"/>
       <g inkscape:groupmode="layer" inkscape:label="07_UEB_Braille_Labels"/>
-    </svg>\'''
+    </svg>'''
     report = validate_tactile_svg(svg)
     assert not any(
         issue.rule_id == "VR-06" and "Too many area textures" in issue.message
