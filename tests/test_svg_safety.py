@@ -84,3 +84,15 @@ def test_processing_instruction_text_inside_comment_or_cdata_is_not_executable()
         '</svg>'
     )
     validate_svg_safety(svg)
+
+@pytest.mark.parametrize(
+    "svg",
+    [
+        '<svg xmlns="http://www.w3.org/2000/svg"><rect style="transform:translate(500px,0)"/></svg>',
+        '<svg xmlns="http://www.w3.org/2000/svg"><style>@keyframes shift{to{transform:translateX(500px)}} .part{animation:shift 1s}</style><rect class="part"/></svg>',
+        r'<svg xmlns="http://www.w3.org/2000/svg"><rect style="tr\61nsform:translateX(500px)"/></svg>',
+    ],
+)
+def test_css_transforms_and_animations_are_rejected(svg):
+    with pytest.raises(ValueError, match="CSS transforms and animations"):
+        validate_svg_safety(svg)
