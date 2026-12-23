@@ -133,16 +133,24 @@ function collectTextNodes(
   }
 }
 
-function walkSvg(node: unknown, tag: string, ancestors: XmlNode[] = [], out: Array<{ node: XmlNode; ancestors: XmlNode[] }> = []): Array<{ node: XmlNode; ancestors: XmlNode[] }> {
+function walkSvg(
+  node: unknown,
+  tag: string,
+  ancestors: XmlNode[] = [],
+  out: Array<{ node: XmlNode; ancestors: XmlNode[] }> = [],
+  insideDefinition = false,
+): Array<{ node: XmlNode; ancestors: XmlNode[] }> {
   if (node === null || typeof node !== 'object') return out;
   const obj = node as XmlNode;
+  const nonRenderedContainers = new Set(['defs', 'clipPath', 'mask', 'marker', 'pattern', 'symbol']);
   for (const [key, value] of Object.entries(obj)) {
     if (key.startsWith('@_') || key === '#text') continue;
+    const excluded = insideDefinition || nonRenderedContainers.has(key);
     for (const child of asArray(value)) {
-      if (key === tag && child !== null && typeof child === 'object') {
+      if (!excluded && key === tag && child !== null && typeof child === 'object') {
         out.push({ node: child as XmlNode, ancestors: [...ancestors, obj] });
       }
-      walkSvg(child, tag, [...ancestors, obj], out);
+      walkSvg(child, tag, [...ancestors, obj], out, excluded);
     }
   }
   return out;
