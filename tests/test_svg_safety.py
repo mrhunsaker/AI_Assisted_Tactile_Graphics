@@ -38,3 +38,18 @@ def test_smil_animation_elements_are_rejected(tag):
     svg = f'<svg xmlns="http://www.w3.org/2000/svg"><rect width="10" height="10"><{tag} attributeName="href" to="https://example.com"/></rect></svg>'
     with pytest.raises(ValueError, match="Active SVG"):
         validate_svg_safety(svg)
+
+def test_external_xml_stylesheet_processing_instruction_is_rejected():
+    svg = (
+        '<?xml version="1.0"?>'
+        '<?xml-stylesheet type="text/css" href="https://example.com/style.css"?>'
+        '<svg xmlns="http://www.w3.org/2000/svg"/>'
+    )
+    with pytest.raises(ValueError, match="External XML stylesheets"):
+        validate_svg_safety(svg)
+
+
+def test_non_declaration_processing_instructions_are_rejected():
+    svg = '<?xml version="1.0"?><svg xmlns="http://www.w3.org/2000/svg"><?custom run?></svg>'
+    with pytest.raises(ValueError, match="processing instructions"):
+        validate_svg_safety(svg)
