@@ -301,3 +301,8 @@ test('fails closed on nested SVG viewports', () => {
   const report = validateTactileSvg(fullSvg('<svg id="nested-viewport" x="90" y="90" width="20" height="20" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>'));
   assert.ok(report.issues.some((issue) => issue.rule_id === 'VR-09' && issue.element_id === 'nested-viewport' && issue.message.includes('Nested SVG viewports')));
 });
+
+test('fails closed on unsupported percentage image coordinates', () => {
+  const report = validateTactileSvg(fullSvg('<image id="percentage-image" x="50%" y="0" width="10" height="10" href="#placeholder"/>'));
+  assert.ok(report.issues.some((issue) => issue.rule_id === 'VR-09' && issue.element_id === 'percentage-image'));
+});
