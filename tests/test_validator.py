@@ -313,3 +313,47 @@ def test_vector_braille_dots_are_checked_for_label_clearance():
         and issue.details["against_element_id"] == "near-vector-braille"
         for issue in report.issues
     )
+
+def _svg_with_layers(content=""):
+    names = [
+        "01_Page_Guides_NonPrinting", "02_Area_Textures",
+        "03_Primary_Lines_And_Axes", "04_Lead_Lines",
+        "05_Point_Symbols", "06_Key_Legend_Samples",
+        "07_UEB_Braille_Labels",
+    ]
+    layers = "".join(
+        f'<g inkscape:groupmode="layer" inkscape:label="{name}">'
+        f'{content if name == "02_Area_Textures" else ""}</g>'
+        for name in names
+    )
+    return (
+        f'<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="{INKSCAPE}" '
+        f'xmlns:sodipodi="{SODIPODI}" width="100mm" height="100mm" viewBox="0 0 100 100">'
+        f'{layers}</svg>'
+    )
+
+
+def test_image_geometry_is_checked_against_physical_page_bounds():
+    report = validate_tactile_svg(_svg_with_layers('<image id="off-page-image" x="90" y="10" width="20" height="20" href="#placeholder"/>'))
+    assert any(issue.rule_id == "VR-09" and issue.element_id == "off-page-image" for issue in report.issues)
+
+
+def test_use_geometry_fails_closed_when_referenced_bounds_are_not_resolved():
+    report = validate_tactile_svg(_svg_with_layers('<use id="unresolved-use" href="#shape" x="90" y="10"/>'))
+    assert any(issue.rule_id == "VR-09" and issue.element_id == "unresolved-use" and "<use>" in issue.message for issue in report.issues)
+
+
+def test_unused_definition_geometry_is_not_treated_as_rendered_page_content():
+    svg = _svg_with_layers().replace("</svg>", '<defs><rect id="unused-off-page" x="150" y="0" width="10" height="10"/></defs></svg>')
+    report = validate_tactile_svg(svg)
+    assert not any(issue.rule_id == "VR-09" and issue.element_id == "unused-off-page" for issue in report.issues)
+
+
+def test_arc_path_with_invalid_flags_is_unverifiable():
+    report = validate_tactile_svg(_svg_with_layers('<path id="bad-arc" d="M 1 1 A 10 10 0 2 0 50 50"/>'))
+    assert any(issue.rule_id == "VR-09" and issue.element_id == "bad-arc" for issue in report.issues)
+
+
+def test_path_must_begin_with_moveto():
+    report = validate_tactile_svg(_svg_with_layers('<path id="bad-start" d="L 10 10"/>'))
+    assert any(issue.rule_id == "VR-09" and issue.element_id == "bad-start" for issue in report.issues)
