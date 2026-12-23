@@ -180,3 +180,15 @@ def test_calibration_applies_to_root_level_artwork_and_layers_once():
     assert calibrated.count('transform="translate(0.0000 0.0000) scale(0.980000 1.000000)"') == 1
     assert 'id="direct-path"' in calibrated and 'id="direct-circle"' in calibrated
     assert 'id="layer" transform="translate(2 3)"' in calibrated
+
+def test_calibration_does_not_treat_data_transform_as_svg_transform():
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" data-transform="keep-me" '
+        'width="100mm" height="100mm"><rect width="10" height="10"/></svg>'
+    )
+    calibrated = apply_output_calibration(
+        svg,
+        build_output_config(calibration_offset_x_mm=2.0),
+    )
+    assert 'data-transform="keep-me"' in calibrated
+    assert 'transform="translate(2.0000 0.0000) scale(1.000000 1.000000)"' in calibrated
