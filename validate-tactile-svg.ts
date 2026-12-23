@@ -71,7 +71,7 @@ function hasRotationOrSkew(transform: unknown): boolean {
   if (/rotate\s*\(/i.test(transform) || /skew[xy]\s*\(/i.test(transform)) return true;
   const matrixMatch = /matrix\s*\(\s*([^)]+)\s*\)/i.exec(transform);
   if (matrixMatch) {
-    const nums = matrixMatch[1].trim().split(/[\\s,]+/).map(Number);
+    const nums = matrixMatch[1].trim().split(/[\s,]+/).map(Number);
     if (nums.length !== 6 || !nums.every(Number.isFinite)) return true;
     if (Math.abs(nums[1]) > 1e-6 || Math.abs(nums[2]) > 1e-6) return true;
   }
