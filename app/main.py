@@ -472,11 +472,14 @@ def studio() -> None:
             state["preprocessing"] = False
             if state["cleanup_pending"]:
                 shutil.rmtree(work_dir, ignore_errors=True)
-            if state["original"] is not None:
-                generate_button.enable()
-            if state["analysis_image"] is not None:
-                slimsam_button.enable()
-                semantic_button.enable()
+            else:
+                # The client may disconnect while the worker thread is running.
+                # Do not send component updates to a closed NiceGUI client.
+                if state["original"] is not None:
+                    generate_button.enable()
+                if state["analysis_image"] is not None:
+                    slimsam_button.enable()
+                    semantic_button.enable()
 
     async def on_upload(event) -> None:
         if state["busy"] or state["preprocessing"]:

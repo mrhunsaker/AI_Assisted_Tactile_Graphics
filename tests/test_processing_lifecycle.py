@@ -84,3 +84,16 @@ def test_llm_and_slimsam_exports_are_gated_by_structural_validation():
     assert source.count("can_download_svg(state[\"svg\"], state[\"svg_valid\"])") >= 4
     assert "Structural validation errors block SVG download." in source
     assert "SVG download is disabled." in source
+
+
+def test_semantic_disconnect_skips_client_component_updates():
+    source = (Path(__file__).resolve().parents[1] / "app" / "main.py").read_text(
+        encoding="utf-8"
+    )
+    semantic = source.split("    async def run_semantic()", 1)[1].split(
+        "    async def on_upload", 1
+    )[0]
+    finalizer = semantic.rsplit("finally:", 1)[1]
+    assert 'if state["cleanup_pending"]:' in finalizer
+    assert finalizer.index("else:") < finalizer.index("generate_button.enable()")
+    assert "semantic_button.enable()" in finalizer

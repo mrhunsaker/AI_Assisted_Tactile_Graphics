@@ -3,6 +3,12 @@ on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      run_model_smoke:
+        description: "Download optional SlimSAM and Florence-2 checkpoints and run real inference smoke tests"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -51,3 +57,21 @@ jobs:
       - run: npm install
       - run: npx playwright install --with-deps chromium
       - run: npm run test:a11y
+
+  optional-model-smoke:
+    name: Optional SlimSAM and Florence-2 runtime smoke tests
+    if: github.event_name == 'workflow_dispatch' && inputs.run_model_smoke
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+      - run: python -m pip install --upgrade pip
+      - run: pip install -e ".[dev,slimsam,semantic]"
+      - name: Download checkpoints and run real inference
+        env:
+          TACTILE_RUN_MODEL_SMOKE: "1"
+        run: pytest -q -s tests/test_model_smoke.py
