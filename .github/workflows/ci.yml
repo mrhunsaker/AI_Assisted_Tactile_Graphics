@@ -29,6 +29,16 @@ jobs:
       - run: pytest -q
       - run: ruff check app validate_tactile_svg.py tests
 
+  dependency-resolution:
+    name: Resolve CPU and AMD ROCm dependency graphs
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - run: uv lock --dry-run
+
   node:
     name: Node XML validator checks
     runs-on: ubuntu-latest
