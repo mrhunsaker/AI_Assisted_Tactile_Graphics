@@ -469,10 +469,16 @@ export function validateTactileSvg(
     ? walkSvg(labelLayer, 'text').map(entry => ({ ...entry, tag: 'text' as const, labelId: typeof entry.node['@_id'] === 'string' ? entry.node['@_id'] : undefined }))
     : [];
   const vectorBrailleEntries = labelLayer
-    ? walkSvg(labelLayer, 'g')
-      .filter(entry => entry.node['@_data-braille-text'] !== undefined)
-      .flatMap(group => walkSvg(group.node, 'circle', group.ancestors)
-        .map(entry => ({ ...entry, tag: 'circle' as const, labelId: typeof group.node['@_id'] === 'string' ? group.node['@_id'] : undefined })))
+    ? walkSvg(labelLayer, 'circle')
+      .filter(entry => entry.ancestors.some(ancestor => ancestor['@_data-braille-text'] !== undefined))
+      .map(entry => {
+        const group = [...entry.ancestors].reverse().find(ancestor => ancestor['@_data-braille-text'] !== undefined);
+        return {
+          ...entry,
+          tag: 'circle' as const,
+          labelId: typeof group?.['@_id'] === 'string' ? group['@_id'] : undefined,
+        };
+      })
     : [];
   const labelEntries = [...textLabelEntries, ...vectorBrailleEntries];
   const obstacles: Array<{ node: XmlNode; ancestors: XmlNode[]; box: [number, number, number, number] }> = [];
