@@ -126,13 +126,13 @@ The request contains:
 - The optional edge-analysis preview as a PNG image attachment.
 - The previous generated SVG during refinement.
 
-The provider response is streamed into the progress panel. The app extracts SVG markup from the response, then applies the SVG safety gate. If the gate passes, the Python structural validator runs and the result is shown. Structural errors and warnings are reported but do not, by themselves, disable download.
+The provider response is streamed into the progress panel. The app extracts SVG markup from the response, then applies the SVG safety gate. If the gate passes, the Python structural validator runs and the result is shown. Structural errors disable SVG download until a corrected candidate passes; warnings remain visible but do not automatically block download.
 
 A refinement request keeps the original upload as the source of truth and includes the previous generated SVG as a separate reference. It does not replace the original source file.
 
 ## 5. Export decision
 
-- The generated SVG download becomes available after the response passes the SVG safety gate and the structural report is produced.
+- The generated SVG download becomes available only after the response passes the SVG safety gate and the structural validator reports zero errors.
 - The companion worksheet is generated from accepted, non-empty OCR labels.
 - The worksheet contains source text, confidence, analysis-image coordinates, and blank transcription fields.
 - The worksheet is a draft for a qualified transcriber. It is not a braille transcription and is not ready for embossing.
@@ -151,6 +151,6 @@ A refinement request keeps the original upload as the source of truth and includ
 | Provider lacks vision for raster | Generation fails | Choose a vision model or use an explicitly supported text-only workflow for SVG |
 | Provider request fails | Error is logged; prior output remains | Check provider credentials, model ID, network and provider status |
 | Generated SVG fails safety gate | Output is rejected | Retry with instructions/provider output that avoids active/external SVG content |
-| Structural validation reports errors | Report is displayed; download remains available | Correct in Inkscape and rerun validator; obtain expert review |
+| Structural validation reports errors | Report is displayed; SVG download is disabled | Refine the candidate until errors are resolved, then review in Inkscape and obtain expert review |
 
 The local OCR benchmark is described in [Preprocessing and OCR](preprocessing.md). It should be run on representative, manually transcribed sample images before drawing conclusions about OCR quality.
