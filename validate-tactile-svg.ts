@@ -476,7 +476,7 @@ export function validateTactileSvg(
     : [];
   const labelEntries = [...textLabelEntries, ...vectorBrailleEntries];
   const obstacles: Array<{ node: XmlNode; ancestors: XmlNode[]; box: [number, number, number, number] }> = [];
-  for (const layerName of ['03_Primary_Lines_And_Axes', '04_Lead_Lines', '05_Point_Symbols']) {
+  for (const layerName of ['02_Area_Textures', '03_Primary_Lines_And_Axes', '04_Lead_Lines', '05_Point_Symbols', '06_Key_Legend_Samples']) {
     const layer = layerMap.get(layerName);
     if (!layer) continue;
     for (const tag of ['line', 'rect', 'circle', 'ellipse', 'polyline', 'polygon', 'path']) {
