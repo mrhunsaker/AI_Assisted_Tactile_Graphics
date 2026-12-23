@@ -20,6 +20,7 @@ PAGE_HEIGHT_MM = 279.4
 PAGE_MARGIN_MM = 10.0
 _MODEL = None
 _MODEL_LOCK = threading.Lock()
+_INFERENCE_LOCK = threading.Lock()
 
 # Uncontracted English Grade 1 alphabet. Braille is emitted as vector dots, not
 # font glyphs, so the result does not depend on a particular braille font.
@@ -663,10 +664,6 @@ def generate_slimsam_svg(
         )
 
     torch_module, processor, model, device = _load_model()
-    inputs = processor(images=image, return_tensors="pt")
-    pixel_values = inputs["pixel_values"].to(device)
-    with torch_module.inference_mode():
-        embeddings = model.get_image_embeddings(pixel_values)
 
     foreground = np.asarray(image, dtype=np.int16)
     border = np.concatenate((foreground[0], foreground[-1], foreground[:, 0], foreground[:, -1]), axis=0)
@@ -676,21 +673,29 @@ def generate_slimsam_svg(
         foreground_mask, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (5, 5))
     )
 
+    # A single cached model/processor/device is shared by all NiceGUI clients.
+    # Serialize inference to avoid concurrent accelerator memory spikes and
+    # non-reentrant model/processor calls across independent browser sessions.
     masks = []
-    for label in labels:
-        points = label.get("prompt_points", [])
-        if not points:
-            masks.append(None)
-            continue
-        mask, _score = _select_mask(
-            torch_module, processor, model, device, image, embeddings, points
-        )
-        if mask is not None:
-            mask = np.logical_and(mask, foreground_mask.astype(bool))
-            mask = _exclude_label_and_leader_pixels(mask, label, cv2)
-            if not mask.any():
-                mask = None
-        masks.append(mask)
+    with _INFERENCE_LOCK:
+        inputs = processor(images=image, return_tensors="pt")
+        pixel_values = inputs["pixel_values"].to(device)
+        with torch_module.inference_mode():
+            embeddings = model.get_image_embeddings(pixel_values)
+        for label in labels:
+            points = label.get("prompt_points", [])
+            if not points:
+                masks.append(None)
+                continue
+            mask, _score = _select_mask(
+                torch_module, processor, model, device, image, embeddings, points
+            )
+            if mask is not None:
+                mask = np.logical_and(mask, foreground_mask.astype(bool))
+                mask = _exclude_label_and_leader_pixels(mask, label, cv2)
+                if not mask.any():
+                    mask = None
+            masks.append(mask)
 
     if not any(mask is not None for mask in masks):
         raise ValueError("SlimSAM returned no usable part masks after area and foreground filtering.")
