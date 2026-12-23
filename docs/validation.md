@@ -17,7 +17,7 @@ The application parses SVG with defusedxml and rejects:
 - non-fragment href/src references;
 - JavaScript and HTML data URL patterns;
 - CSS url() references that do not point to a local fragment, including URLs obfuscated with CSS escapes or comments;
-- CSS @import rules and external xml-stylesheet processing instructions.
+- CSS @import rules, CSS transforms/animations, and external xml-stylesheet processing instructions.
 
 
 This is a conservative allow/reject gate, not a full sanitizer. It does not rewrite the SVG, normalize all CSS, or guarantee safety against every renderer-specific feature. Inspect files before opening them in desktop software. The standalone Python and Node validators do not replace this application safety gate.
