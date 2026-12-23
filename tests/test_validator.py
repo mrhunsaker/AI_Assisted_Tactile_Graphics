@@ -397,3 +397,7 @@ def test_nested_svg_viewports_fail_closed_for_page_bounds():
     svg = _svg_with_layers('<svg id="nested-viewport" x="90" y="90" width="20" height="20" viewBox="0 0 10 10"><rect width="10" height="10"/></svg>')
     report = validate_tactile_svg(svg)
     assert any(issue.rule_id == "VR-09" and issue.element_id == "nested-viewport" and "Nested SVG viewports" in issue.message for issue in report.issues)
+
+def test_image_percentage_coordinates_fail_closed():
+    report = validate_tactile_svg(_svg_with_layers('<image id="percentage-image" x="50%" y="0" width="10" height="10" href="#placeholder"/>'))
+    assert any(issue.rule_id == "VR-09" and issue.element_id == "percentage-image" for issue in report.issues)
