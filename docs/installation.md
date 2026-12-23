@@ -4,7 +4,7 @@
 
 | Requirement | Version / detail |
 |---|---|
-| Python | 3.14 or newer |
+| Python | 3.12.x for the configured ROCm 6.3 PyTorch wheels |
 | Node.js | 24 or newer, only for Node validator/tests |
 | LLM provider | Ollama, OpenAI, Anthropic, Gemini, or OpenRouter |
 | Browser | Modern browser with JavaScript enabled |
@@ -20,7 +20,7 @@ cd AI_Assisted_Tactile_Graphics
 python -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip
-pip install -e '.[vision]'
+uv sync --extra vision --extra rocm
 cp .env.template .env
 ~~~
 
@@ -29,16 +29,16 @@ If you only need the UI and do not want local OCR/OpenCV, install the base proje
 For development and tests:
 
 ~~~bash
-pip install -e '.[dev]'
+uv sync --extra dev --extra vision --extra rocm
 ~~~
 
 For optional local Florence-2 semantic region analysis:
 
 ~~~bash
-uv sync --extra vision --extra semantic
+uv sync --extra vision --extra rocm --extra semantic
 ~~~
 
-or `pip install -e '.[vision,semantic]'`. The first explicit semantic-analysis run downloads the Florence-2 model and its Transformers implementation from Hugging Face. Transformers loads the model repository's custom code with `trust_remote_code=True`; this is a local code-execution trust boundary. Semantic inference itself runs locally and does not send the image to the configured LLM provider. See [Semantic diagram understanding](semantic-understanding.md).
+For CPU-only inference, use `uv sync --extra vision --extra cpu --extra semantic` instead. Do not install generic PyPI PyTorch wheels for AMD GPU use. The first explicit semantic-analysis run downloads the Florence-2 model and its Transformers implementation from Hugging Face. Transformers loads the model repository's custom code with `trust_remote_code=True`; this is a local code-execution trust boundary. Semantic inference itself runs locally and does not send the image to the configured LLM provider. See [Semantic diagram understanding](semantic-understanding.md).
 
 For the documentation toolchain:
 
@@ -46,7 +46,7 @@ For the documentation toolchain:
 pip install -e '.[docs]'
 ~~~
 
-## 3. Configure the environment
+## 3. AMD ROCm and CPU-only model runtimes\n\nThe `rocm` extra selects the PyTorch ROCm 6.3 wheel index and ROCm Triton package on Linux. It is mutually exclusive with the `cpu` extra. Use Python 3.12.x for this wheel set. Install local model dependencies together with the selected backend, for example `uv sync --extra vision --extra rocm --extra semantic --extra slimsam`.\n\nFor CPU-only inference, replace `--extra rocm` with `--extra cpu`. The application detects ROCm through `torch.version.hip`; ROCm uses PyTorch's legacy `torch.cuda` namespace and `cuda` device string, but NVIDIA CUDA builds are never selected. ROCm also requires a compatible AMD GPU, Linux host, and matching AMD driver/runtime; the Python wheel does not install the host driver stack.\n\n## 4. Configure the environment
 
 Edit .env. Example for local Ollama:
 
@@ -63,7 +63,7 @@ For OpenAI, Anthropic, Gemini, or OpenRouter, set LLM_PROVIDER, LLM_MODEL, and t
 
 Do not commit .env. The application loads it through python-dotenv. Environment variables supplied by the process environment may also be used.
 
-## 4. Start the application
+## 5. Start the application
 
 ~~~bash
 uv run tactile-diagram-generator
@@ -71,13 +71,13 @@ uv run tactile-diagram-generator
 
 Open http://127.0.0.1:7572. HOST and PORT can be changed through environment variables. The default bind address is localhost. The configured provider/model is displayed in the page header.
 
-## 5. First-run OCR setup
+## 6. First-run OCR setup
 
 The first raster analysis initializes RapidOCR. The model files may be downloaded to the RapidOCR cache on first use, so initial startup can require network access. Later runs reuse the initialized engine in the application process and the cached model files. OCR inference runs locally through ONNX Runtime; the OCR image is not sent to a hosted OCR service.
 
 If the runtime cannot load the package, ONNX Runtime, model files, or inference, the report records the OCR failure and generation may continue using the original figure and other available analysis.
 
-## 6. Build and preview documentation
+## 7. Build and preview documentation
 
 ~~~bash
 mkdocs serve
@@ -88,7 +88,7 @@ zensical build
 
 The repository maintains MkDocs and Zensical configurations. GitHub Actions validates the documentation builds; the Zensical site is configured for GitHub Pages deployment from main.
 
-## 7. Troubleshooting
+## 8. Troubleshooting
 
 | Symptom | Checks |
 |---|---|
@@ -104,7 +104,7 @@ The repository maintains MkDocs and Zensical configurations. GitHub Actions vali
 | Node tests fail | Use Node.js 24+, then run npm install and npm test |
 | Documentation build fails | Install the docs extra and run the build command for the failing configuration |
 
-## 8. Deployment and privacy
+## 9. Deployment and privacy
 
 The application has no built-in login, authorization, multi-tenant project store, TLS termination, or durable storage. The default host is 127.0.0.1 for local use. Do not expose the server to the internet or an untrusted LAN without adding authentication, TLS, reverse-proxy hardening, request controls, and operational monitoring.
 
