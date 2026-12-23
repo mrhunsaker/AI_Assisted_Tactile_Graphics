@@ -775,6 +775,10 @@ def validate_tactile_svg(
 
     if (tex_layer := layer_labels.get("02_Area_Textures")) is not None:
         for el in tex_layer.iter():
+            # Match the Node validator: only rendered area-shape elements
+            # contribute to texture variety, not group/text metadata fills.
+            if local_tag(el.tag) not in {"rect", "path", "polygon", "circle"}:
+                continue
             fill = el.get("fill")
             if fill and fill != "none":
                 textures_used.add(fill)
