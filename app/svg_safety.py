@@ -11,19 +11,19 @@ ACTIVE_ELEMENTS = {"script", "foreignobject", "iframe", "object", "embed", "audi
 
 def _normalize_css(value: str) -> str:
     """Normalize CSS comments and escapes before checking resource syntax."""
-    value = re.sub(r"/\\*.*?\\*/", "", value, flags=re.DOTALL)
+    value = re.sub(r"/\*.*?\*/", "", value, flags=re.DOTALL)
 
     def decode_escape(match: re.Match[str]) -> str:
         codepoint = match.group(1)
         if codepoint:
             try:
-                value = int(codepoint, 16)
-                return chr(value) if 0 < value <= 0x10FFFF else "\\ufffd"
+                number = int(codepoint, 16)
+                return chr(number) if 0 < number <= 0x10FFFF else "\ufffd"
             except ValueError:
-                return "\\ufffd"
+                return "\ufffd"
         return match.group(2) or ""
 
-    return re.sub(r"\\\\([0-9a-fA-F]{1,6})\\s?|\\\\(.)", decode_escape, value).lower()
+    return re.sub(r"\\([0-9a-fA-F]{1,6})\s?|\\(.)", decode_escape, value).lower()
 
 
 def _external_css_urls(value: str) -> bool:
