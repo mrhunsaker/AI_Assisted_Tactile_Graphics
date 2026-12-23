@@ -652,7 +652,7 @@ def validate_tactile_svg(
                         if bb:
                             label_boxes.append((el.get("id"), bb))
 
-    for l_name in ("03_Primary_Lines_And_Axes", "04_Lead_Lines", "05_Point_Symbols"):
+    for l_name in ("02_Area_Textures", "03_Primary_Lines_And_Axes", "04_Lead_Lines", "05_Point_Symbols", "06_Key_Legend_Samples"):
         layer = layer_labels.get(l_name)
         if layer is None:
             continue
