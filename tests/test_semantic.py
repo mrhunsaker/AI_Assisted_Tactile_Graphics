@@ -55,3 +55,50 @@ def test_region_limit_counts_only_valid_normalized_regions():
 
     assert len(regions) == _MAX_REGIONS
     assert regions[-1]["description"] == f"region {_MAX_REGIONS - 1}"
+
+
+def test_florence_inference_pipeline_runs_with_mocked_runtime(tmp_path, monkeypatch):
+    import sys
+    from contextlib import nullcontext
+    from types import ModuleType, SimpleNamespace
+
+    from PIL import Image
+
+    from app import semantic
+
+    source = tmp_path / "source.png"
+    Image.new("RGB", (40, 30), "white").save(source)
+
+    class FakeProcessor:
+        def __call__(self, **kwargs):
+            assert kwargs["text"] == semantic.TASK
+            return {"input_ids": "ids", "pixel_values": "pixels"}
+
+        def batch_decode(self, _generated, **_kwargs):
+            return ["decoded"]
+
+        def post_process_generation(self, _decoded, **_kwargs):
+            return {
+                semantic.TASK: {
+                    "labels": ["region"],
+                    "bboxes": [[2, 3, 20, 18]],
+                }
+            }
+
+    class FakeModel:
+        def generate(self, **kwargs):
+            assert kwargs["input_ids"] == "ids"
+            assert kwargs["pixel_values"] == "pixels"
+            return ["generated"]
+
+    torch = ModuleType("torch")
+    torch.inference_mode = nullcontext
+    monkeypatch.setitem(sys.modules, "torch", torch)
+    monkeypatch.setattr(semantic, "_load_model", lambda: (FakeProcessor(), FakeModel()))
+
+    result = semantic.analyze_semantics(source)
+
+    assert result["status"] == "complete"
+    assert result["regions"][0]["description"] == "region"
+    assert result["image_dimensions"] == {"width": 40, "height": 30}
+    assert result["review_required"] is True
