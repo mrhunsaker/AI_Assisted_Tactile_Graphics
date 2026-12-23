@@ -600,12 +600,15 @@ def validate_tactile_svg(
     label_boxes: list[tuple[str | None, tuple[float, float, float, float]]] = []
     obstacle_boxes: list[tuple[str | None, tuple[float, float, float, float]]] = []
     parent_map = {child: parent for parent in root.iter() for child in parent}
-    viewbox_scale = 1.0
-    if (
-        page_width_mm is not None and page_height_mm is not None and viewbox_raw
-        and vb and len(vb) == 4 and vb[2] > 0 and vb[3] > 0
-    ):
-        viewbox_scale = min(page_width_mm / vb[2], page_height_mm / vb[3])
+    clearance_mapping = (
+        _viewbox_mapping(
+            vb, page_width_mm, page_height_mm,
+            root.get("preserveAspectRatio", "xMidYMid meet"),
+        )
+        if page_width_mm is not None and page_height_mm is not None
+        else None
+    ) or (1.0, 1.0, 0.0, 0.0)
+    clearance_scale_x, clearance_scale_y = clearance_mapping[:2]
 
     def transformed_bbox(element: ET.Element) -> tuple[float, float, float, float] | None:
         bbox = approx_bbox(element, default_unit)
@@ -619,7 +622,10 @@ def validate_tactile_svg(
         transformed = _apply_svg_transforms(bbox, ancestors, default_unit)
         if transformed is None:
             return None
-        return tuple(value * viewbox_scale for value in transformed)
+        return tuple(
+            value * (clearance_scale_x if index % 2 == 0 else clearance_scale_y)
+            for index, value in enumerate(transformed)
+        )
 
     if label_layer is not None:
         for el in label_layer.iter():
