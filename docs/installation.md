@@ -46,7 +46,13 @@ For the documentation toolchain:
 pip install -e '.[docs]'
 ~~~
 
-## 3. AMD ROCm and CPU-only model runtimes\n\nThe `rocm` extra selects the PyTorch ROCm 6.3 wheel index and ROCm Triton package on Linux. It is mutually exclusive with the `cpu` extra. Use Python 3.12.x for this wheel set. Install local model dependencies together with the selected backend, for example `uv sync --extra vision --extra rocm --extra semantic --extra slimsam`.\n\nFor CPU-only inference, replace `--extra rocm` with `--extra cpu`. The application detects ROCm through `torch.version.hip`; ROCm uses PyTorch's legacy `torch.cuda` namespace and `cuda` device string, but NVIDIA CUDA builds are never selected. ROCm also requires a compatible AMD GPU, Linux host, and matching AMD driver/runtime; the Python wheel does not install the host driver stack.\n\n## 4. Configure the environment
+## 3. AMD ROCm and CPU-only model runtimes
+
+The `rocm` extra selects the PyTorch ROCm 6.3 wheel index and ROCm Triton package on Linux. It is mutually exclusive with the `cpu` extra. Use Python 3.12.x for this wheel set. Install local model dependencies together with the selected backend, for example `uv sync --extra vision --extra rocm --extra semantic --extra slimsam`.
+
+For CPU-only inference, replace `--extra rocm` with `--extra cpu`. The application detects ROCm through `torch.version.hip`; ROCm uses PyTorch's legacy `torch.cuda` namespace and `cuda` device string, but NVIDIA CUDA builds are never selected. ROCm also requires a compatible AMD GPU, Linux host, and matching AMD driver/runtime; the Python wheel does not install the host driver stack.
+
+## 4. Configure the environment
 
 Edit .env. Example for local Ollama:
 
