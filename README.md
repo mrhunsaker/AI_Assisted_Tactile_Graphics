@@ -26,14 +26,14 @@ A local-first NiceGUI studio for creating, inspecting, refining, and exporting I
 
 ## Quick start
 
-Requirements: Python 3.14+, [uv](https://docs.astral.sh/uv/), a configured LLM provider, and (for the full local OCR/CV workflow) the optional vision dependencies.
+Requirements: Python 3.12.x, [uv](https://docs.astral.sh/uv/), a configured LLM provider, and (for the full local OCR/CV workflow) the optional vision dependencies.
 
 ~~~bash
 git clone https://github.com/mrhunsaker/AI_Assisted_Tactile_Graphics.git
 cd AI_Assisted_Tactile_Graphics
 
 # Synchronize the environment, including local OCR and CV support.
-uv sync --extra vision
+uv sync --extra vision --extra rocm
 
 # Configure provider/model credentials and options.
 cp .env.template .env
@@ -45,10 +45,10 @@ uv run tactile-diagram-generator
 
 The console command is declared in the project metadata. The first uv run synchronizes the project environment and invokes the installed entry point. The NiceGUI server starts at http://127.0.0.1:7572 unless HOST/PORT are changed in .env.
 
-To enable optional local semantic analysis, install its separate inference dependencies:
+The optional model runtimes use **AMD ROCm 6.3 on Linux**. The `rocm` extra selects ROCm-enabled PyTorch and ROCm Triton wheels; it is mutually exclusive with the `cpu` extra. PyTorch exposes ROCm through its legacy `torch.cuda` API, but this application checks `torch.version.hip` and will never select an NVIDIA CUDA build. On a machine without supported AMD ROCm hardware, use `uv sync --extra vision --extra cpu` for CPU inference.\n\nTo enable optional local semantic analysis, install its separate inference dependencies:
 
 ~~~bash
-uv sync --extra vision --extra semantic
+uv sync --extra vision --extra rocm --extra semantic
 ~~~
 
 The first semantic run downloads the Florence-2 Base FT model and its Transformers implementation from Hugging Face. Model code is loaded with Transformers' trust_remote_code option, so this feature should only be enabled when that code-execution trust boundary is acceptable. Inference runs on the local host; the semantic stage does not send the source image to the configured LLM provider. See [Semantic diagram understanding](docs/semantic-understanding.md).
@@ -56,7 +56,7 @@ The first semantic run downloads the Florence-2 Base FT model and its Transforme
 To enable the optional SlimSAM route, install its separate inference dependencies as well:
 
 ~~~bash
-uv sync --extra vision --extra slimsam
+uv sync --extra vision --extra rocm --extra slimsam
 ~~~
 
 The model checkpoint is fetched from Hugging Face and cached locally on the first **Run SlimSAM Conversion** button press, not during installation, startup, upload, or the default LLM workflow. The conversion runs locally after the checkpoint is available. The SVG's braille is a preliminary uncontracted English character mapping (letters, digits, and limited punctuation), not a complete UEB translator; verify and correct it with a qualified braille transcriber before production.
@@ -96,7 +96,7 @@ After [the optional model-runtime test PR](https://github.com/mrhunsaker/AI_Assi
 To run the same test locally after installing the optional dependencies:
 
 ~~~bash
-uv sync --extra vision --extra semantic --extra slimsam
+uv sync --extra vision --extra rocm --extra semantic --extra slimsam
 TACTILE_RUN_MODEL_SMOKE=1 uv run pytest -q -s tests/test_model_smoke.py
 ~~~
 
