@@ -205,3 +205,15 @@ def test_calibration_ignores_svg_markup_inside_xml_comments():
     )
     assert '<!-- Example only: <svg data-transform="comment"/> -->' in calibrated
     assert calibrated.count('transform="translate(0.0000 1.0000) scale(1.000000 1.000000)"') == 1
+
+def test_calibration_preserves_greater_than_inside_quoted_root_attribute():
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg" aria-label="input > output" '
+        'width="100mm" height="100mm"><rect width="10" height="10"/></svg>'
+    )
+    calibrated = apply_output_calibration(
+        svg,
+        build_output_config(calibration_offset_x_mm=1.0),
+    )
+    assert 'aria-label="input > output"' in calibrated
+    assert calibrated.count('transform="translate(1.0000 0.0000) scale(1.000000 1.000000)"') == 1
