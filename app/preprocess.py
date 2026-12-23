@@ -19,6 +19,7 @@ MAX_ANALYSIS_PIXELS = 40_000_000
 
 _PADDLE_ENGINE = None
 _PADDLE_ENGINE_LOCK = threading.Lock()
+_PADDLE_INFERENCE_LOCK = threading.Lock()
 
 
 def _get_paddle_engine():
@@ -91,7 +92,8 @@ def _paddle_labels(boxes, texts, scores) -> list[dict[str, Any]]:
 def run_paddle_ocr(normalized_path: Path) -> dict[str, Any]:
     """Run TactiDiagram's PaddleOCR detector/English recognizer model pairing."""
     try:
-        result = _get_paddle_engine()(str(normalized_path))
+        with _PADDLE_INFERENCE_LOCK:
+            result = _get_paddle_engine()(str(normalized_path))
         labels = _paddle_labels(
             getattr(result, "boxes", None),
             getattr(result, "txts", None),
