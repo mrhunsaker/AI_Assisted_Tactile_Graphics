@@ -65,3 +65,22 @@ def test_deferred_cleanup_precedes_client_bound_updates_in_all_finalizers():
         assert finalizer.index('if state["cleanup_pending"]:') < finalizer.index(
             "output_frame.props" if "output_frame.props" in finalizer else "generate_button.enable"
         )
+
+
+def test_svg_download_requires_a_candidate_and_successful_validation():
+    from app.lifecycle import can_download_svg
+
+    assert can_download_svg("<svg/>", True)
+    assert not can_download_svg(None, True)
+    assert not can_download_svg("", True)
+    assert not can_download_svg("<svg/>", False)
+
+
+def test_llm_and_slimsam_exports_are_gated_by_structural_validation():
+    source = (Path(__file__).resolve().parents[1] / "app" / "main.py").read_text(
+        encoding="utf-8"
+    )
+    assert source.count('state["svg_valid"] = report.valid') == 2
+    assert source.count("can_download_svg(state[\"svg\"], state[\"svg_valid\"])") >= 4
+    assert "Structural validation errors block SVG download." in source
+    assert "SVG download is disabled." in source
