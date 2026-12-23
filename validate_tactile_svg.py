@@ -346,6 +346,45 @@ def _apply_svg_transforms(
     xs, ys = zip(*points)
     return (min(xs), min(ys), max(xs), max(ys))
 
+def _viewbox_mapping(
+    viewbox: list[float] | None,
+    page_width_mm: float,
+    page_height_mm: float,
+    preserve_aspect_ratio: str = "xMidYMid meet",
+) -> tuple[float, float, float, float] | None:
+    """Return x/y scale and offsets from viewBox user units to physical mm."""
+    if viewbox is None:
+        return 1.0, 1.0, 0.0, 0.0
+    if len(viewbox) != 4 or not all(math.isfinite(value) for value in viewbox) or viewbox[2] <= 0 or viewbox[3] <= 0:
+        return None
+    parts = preserve_aspect_ratio.split()
+    if parts and parts[0].lower() == "defer":
+        parts = parts[1:]
+    alignment = parts[0] if parts else "xMidYMid"
+    mode = parts[1].lower() if len(parts) > 1 else "meet"
+    if alignment == "none":
+        if len(parts) > 1:
+            return None
+        sx, sy = page_width_mm / viewbox[2], page_height_mm / viewbox[3]
+        return sx, sy, -viewbox[0] * sx, -viewbox[1] * sy
+    if alignment not in {
+        "xMinYMin", "xMidYMin", "xMaxYMin",
+        "xMinYMid", "xMidYMid", "xMaxYMid",
+        "xMinYMax", "xMidYMax", "xMaxYMax",
+    } or mode not in {"meet", "slice"} or len(parts) > 2:
+        return None
+    scale = (
+        min(page_width_mm / viewbox[2], page_height_mm / viewbox[3])
+        if mode == "meet"
+        else max(page_width_mm / viewbox[2], page_height_mm / viewbox[3])
+    )
+    extra_x = page_width_mm - viewbox[2] * scale
+    extra_y = page_height_mm - viewbox[3] * scale
+    x_factor = {"Min": 0.0, "Mid": 0.5, "Max": 1.0}[alignment[1:4]]
+    y_factor = {"Min": 0.0, "Mid": 0.5, "Max": 1.0}[alignment[5:8]]
+    return scale, scale, extra_x * x_factor - viewbox[0] * scale, extra_y * y_factor - viewbox[1] * scale
+
+
 def bbox_gap(a: tuple[float, float, float, float], b: tuple[float, float, float, float]) -> float:
     dx = max(a[0] - b[2], b[0] - a[2], 0.0)
     dy = max(a[1] - b[3], b[1] - a[3], 0.0)
@@ -422,12 +461,19 @@ def validate_tactile_svg(
         if vb and (len(vb) != 4 or vb[2] <= 0 or vb[3] <= 0):
             issues.append(ValidationIssue("VR-09", "error", "SVG viewBox is malformed; physical page bounds cannot be verified."))
         else:
-            if vb:
-                scale = min(page_width_mm / vb[2], page_height_mm / vb[3])
-                offset_x = (page_width_mm - vb[2] * scale) / 2 - vb[0] * scale
-                offset_y = (page_height_mm - vb[3] * scale) / 2 - vb[1] * scale
-            else:
-                scale, offset_x, offset_y = 1.0, 0.0, 0.0
+            mapping = _viewbox_mapping(
+                vb,
+                page_width_mm,
+                page_height_mm,
+                root.get("preserveAspectRatio", "xMidYMid meet"),
+            )
+            if mapping is None:
+                issues.append(ValidationIssue(
+                    "VR-09", "error",
+                    "SVG preserveAspectRatio or viewBox mapping is unsupported; physical page bounds cannot be verified.",
+                ))
+                mapping = (1.0, 1.0, 0.0, 0.0)
+            scale_x, scale_y, offset_x, offset_y = mapping
             parent_map = {child: parent for parent in root.iter() for child in parent}
             excluded = {"defs", "clipPath", "mask", "marker", "pattern", "symbol"}
             drawable = {"path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "text", "image", "use"}
@@ -457,7 +503,8 @@ def validate_tactile_svg(
                     ))
                     continue
                 transformed = tuple(
-                    value * scale + (offset_x if i % 2 == 0 else offset_y)
+                    value * (scale_x if i % 2 == 0 else scale_y)
+                    + (offset_x if i % 2 == 0 else offset_y)
                     for i, value in enumerate(transformed)
                 )
                 if (
