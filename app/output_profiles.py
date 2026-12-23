@@ -180,16 +180,31 @@ def apply_output_calibration(svg: str, output_config: dict) -> str:
         svg,
         flags=re.DOTALL,
     )
-    root = re.search(r"<svg\b[^>]*>", searchable, flags=re.IGNORECASE)
+    root_match = re.search(r"<svg\b", searchable, flags=re.IGNORECASE)
     closing = re.search(r"</svg\s*>\s*$", searchable, flags=re.IGNORECASE)
-    if root is None or closing is None or closing.start() <= root.end():
+    if root_match is None or closing is None:
+        raise ValueError("Cannot apply calibration: malformed SVG root element.")
+    root_start = root_match.start()
+    quote = None
+    root_end = None
+    for index in range(root_match.end(), len(svg)):
+        char = svg[index]
+        if quote:
+            if char == quote:
+                quote = None
+        elif char in {"'", '"'}:
+            quote = char
+        elif char == ">":
+            root_end = index + 1
+            break
+    if root_end is None or closing.start() <= root_end:
         raise ValueError("Cannot apply calibration: malformed SVG root element.")
 
     # SVG 2 permits transform on the root <svg>. Applying it once here covers
     # every rendered descendant, including direct root children and nested
     # Inkscape layers, without double-transforming existing layer transforms.
     transform = f"translate({dx:.4f} {dy:.4f}) scale({sx:.6f} {sy:.6f})"
-    opening = root.group(0)
+    opening = svg[root_start:root_end]
     existing = re.search(r'\stransform\s*=\s*"([^"]*)"', opening)
     if existing is None:
         existing = re.search(r"\stransform\s*=\s*'([^']*)'", opening)
@@ -198,4 +213,4 @@ def apply_output_calibration(svg: str, output_config: dict) -> str:
         opening = opening[:existing.start(1)] + combined + opening[existing.end(1):]
     else:
         opening = opening[:-1] + f' transform="{transform}">'
-    return svg[:root.start()] + opening + svg[root.end():]
+    return svg[:root_start] + opening + svg[root_end:]
