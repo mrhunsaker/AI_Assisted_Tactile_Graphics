@@ -229,3 +229,42 @@ test('checks vector Braille dots against nearby artwork', () => {
   const report = validateTactileSvg(source);
   assert.ok(report.issues.some((issue) => issue.rule_id === 'VR-05' && issue.element_id === 'vector-label' && issue.details?.against_element_id === 'near-vector-braille'), JSON.stringify(report.issues));
 });
+
+function fullSvg(textureContent = '') {
+  const names = [
+    '01_Page_Guides_NonPrinting', '02_Area_Textures',
+    '03_Primary_Lines_And_Axes', '04_Lead_Lines',
+    '05_Point_Symbols', '06_Key_Legend_Samples',
+    '07_UEB_Braille_Labels',
+  ];
+  const layers = names.map((name) =>
+    `<g inkscape:groupmode="layer" inkscape:label="${name}">${name === '02_Area_Textures' ? textureContent : ''}</g>`
+  ).join('');
+  return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="${INKSCAPE}" xmlns:sodipodi="${SODIPODI}" width="100mm" height="100mm" viewBox="0 0 100 100">${layers}</svg>`;
+}
+
+test('checks image geometry against physical page bounds', () => {
+  const report = validateTactileSvg(fullSvg('<image id="off-page-image" x="90" y="10" width="20" height="20" href="#placeholder"/>'));
+  assert.ok(report.issues.some((issue) => issue.rule_id === 'VR-09' && issue.element_id === 'off-page-image'));
+});
+
+test('fails closed on unresolved use geometry', () => {
+  const report = validateTactileSvg(fullSvg('<use id="unresolved-use" href="#shape" x="90" y="10"/>'));
+  assert.ok(report.issues.some((issue) => issue.rule_id === 'VR-09' && issue.element_id === 'unresolved-use' && issue.message.includes('<use>')));
+});
+
+test('ignores unused definition geometry for rendered page bounds', () => {
+  const source = fullSvg().replace('</svg>', '<defs><rect id="unused-off-page" x="150" y="0" width="10" height="10"/></defs></svg>');
+  const report = validateTactileSvg(source);
+  assert.ok(!report.issues.some((issue) => issue.rule_id === 'VR-09' && issue.element_id === 'unused-off-page'));
+});
+
+test('rejects invalid arc flags as unverifiable geometry', () => {
+  const report = validateTactileSvg(fullSvg('<path id="bad-arc" d="M 1 1 A 10 10 0 2 0 50 50"/>'));
+  assert.ok(report.issues.some((issue) => issue.rule_id === 'VR-09' && issue.element_id === 'bad-arc'));
+});
+
+test('requires path geometry to begin with moveto', () => {
+  const report = validateTactileSvg(fullSvg('<path id="bad-start" d="L 10 10"/>'));
+  assert.ok(report.issues.some((issue) => issue.rule_id === 'VR-09' && issue.element_id === 'bad-start'));
+});
