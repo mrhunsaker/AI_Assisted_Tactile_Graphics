@@ -75,3 +75,12 @@ def test_xml_base_cannot_rebase_local_fragment_references():
     )
     with pytest.raises(ValueError, match="xml:base"):
         validate_svg_safety(svg)
+
+def test_processing_instruction_text_inside_comment_or_cdata_is_not_executable():
+    svg = (
+        '<svg xmlns="http://www.w3.org/2000/svg">'
+        '<!-- <?custom ignored?> -->'
+        '<text><![CDATA[<?custom literal text?>]]></text>'
+        '</svg>'
+    )
+    validate_svg_safety(svg)
