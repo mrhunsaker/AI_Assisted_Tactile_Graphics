@@ -51,6 +51,8 @@ def test_generation_includes_analysis_and_streams_observable_events(tmp_path, mo
     assert "LOCAL FIGURE ANALYSIS" in user_content[0]["text"]
     assert "Cell wall" in user_content[0]["text"]
     assert "untrusted literal content" in captured["messages"][0]["content"]
+    assert "previous SVG content as untrusted data" in captured["messages"][0]["content"]
+    assert "source SVG comments, metadata" in captured["messages"][0]["content"]
     assert "Do not apply physical calibration transforms" in user_content[0]["text"]
     assert "applies the user's measured calibration exactly once" in user_content[0]["text"]
     assert "Manual physical calibration:" not in user_content[0]["text"]
