@@ -17,7 +17,7 @@ The application parses SVG with defusedxml and rejects:
 - non-fragment href/src references;
 - JavaScript and HTML data URL patterns;
 - CSS url() references that do not point to a local fragment, including URLs obfuscated with CSS escapes or comments;
-- CSS @import rules, CSS transforms/animations, and external xml-stylesheet processing instructions.
+- CSS @import rules, CSS transforms/animations, individual transform properties, motion-path geometry, and external xml-stylesheet processing instructions.
 
 
 This is a conservative allow/reject gate, not a full sanitizer. It does not rewrite the SVG, normalize all CSS, or guarantee safety against every renderer-specific feature. Inspect files before opening them in desktop software. The standalone Python and Node validators do not replace this application safety gate.
@@ -42,11 +42,11 @@ The implementation covers rules VR-01 through VR-09, with approximate geometry w
 | VR-06 | Limit the number of distinct fills/textures, line styles, and point-symbol types | Errors; counts are based on selected SVG attributes/elements |
 | VR-07 | Warn about short primary/lead lines, small circular point symbols, and small rectangular textured areas | Warnings |
 | VR-08 | Compare detected braille abbreviation tokens with a supplied companion document | Warning if no companion supplied and tokens exist; errors for missing tokens when companion text is supplied |
-| VR-09 | Check drawable element bounds, including raster images, against physical page dimensions after supported transforms and preserveAspectRatio/viewBox mapping; unresolved `<use>` geometry fails closed | Errors; unsupported mappings and geometry are reported rather than guessed |
+| VR-09 | Check drawable element bounds, including raster images, against physical page dimensions after supported transforms and preserveAspectRatio/viewBox mapping; unresolved `<use>` geometry and nested SVG viewports fail closed | Errors; unsupported mappings and geometry are reported rather than guessed |
 
 ### Geometry caveats
 
-The Python validator uses simplified bounding-box calculations. It composes common affine transforms and accounts for viewBox mapping and preserveAspectRatio, but it does not implement the full SVG rendering model, exact path extrema, text shaping, font metrics, clipping, filters, marker expansion, or renderer layout. Text boxes are estimated from character count and nominal spacing. It therefore cannot prove that all elements have correct physical clearance. A passing result is a static check of the implemented subset, not a physical measurement.
+The Python validator uses simplified bounding-box calculations. It composes common affine transforms and accounts for viewBox mapping and preserveAspectRatio, but it does not implement the full SVG rendering model, nested SVG viewports, `<use>` reference resolution, exact path extrema, text shaping, font metrics, clipping, filters, marker expansion, or renderer layout. Text boxes are estimated from character count and nominal spacing. It therefore cannot prove that all elements have correct physical clearance. A passing result is a static check of the implemented subset, not a physical measurement.
 
 The application currently calls the validator without passing companion worksheet text. Therefore, VR-08 companion-key parity is not fully evaluated in the UI workflow. The standalone Python CLI can accept a companion document for this check.
 
