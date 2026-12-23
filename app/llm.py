@@ -180,7 +180,11 @@ async def generate_svg(
     parts: list[str] = []
     pending = ""
     async for chunk in stream:
-        delta = getattr(chunk.choices[0], "delta", None)
+        choices = getattr(chunk, "choices", None) or []
+        if not choices:
+            # Some compatible providers emit a final usage-only chunk.
+            continue
+        delta = getattr(choices[0], "delta", None)
         value = getattr(delta, "content", None)
         if isinstance(value, str) and value:
             parts.append(value)
