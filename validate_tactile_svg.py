@@ -423,6 +423,12 @@ def _viewbox_mapping(
     return scale, scale, extra_x * x_factor - viewbox[0] * scale, extra_y * y_factor - viewbox[1] * scale
 
 
+def _ancestor_chain(element: ET.Element | None, parent_map: dict[ET.Element, ET.Element]):
+    while element is not None:
+        yield element
+        element = parent_map.get(element)
+
+
 def bbox_gap(a: tuple[float, float, float, float], b: tuple[float, float, float, float]) -> float:
     dx = max(a[0] - b[2], b[0] - a[2], 0.0)
     dy = max(a[1] - b[3], b[1] - a[3], 0.0)
@@ -517,6 +523,20 @@ def validate_tactile_svg(
             parent_map = {child: parent for parent in root.iter() for child in parent}
             excluded = {"defs", "clipPath", "mask", "marker", "pattern", "symbol"}
             drawable = {"path", "rect", "circle", "ellipse", "line", "polyline", "polygon", "text", "image", "use"}
+            for nested_svg in root.iter():
+                if nested_svg is root or local_tag(nested_svg.tag) != "svg":
+                    continue
+                parent = parent_map.get(nested_svg)
+                if any(
+                    local_tag(ancestor.tag) in excluded
+                    for ancestor in _ancestor_chain(parent, parent_map)
+                ):
+                    continue
+                issues.append(ValidationIssue(
+                    "VR-09", "error",
+                    "Nested SVG viewports are unsupported by static page-bound validation.",
+                    element_id=nested_svg.get("id"),
+                ))
             for element in root.iter():
                 if local_tag(element.tag) not in drawable:
                     continue
