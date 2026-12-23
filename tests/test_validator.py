@@ -357,3 +357,16 @@ def test_arc_path_with_invalid_flags_is_unverifiable():
 def test_path_must_begin_with_moveto():
     report = validate_tactile_svg(_svg_with_layers('<path id="bad-start" d="L 10 10"/>'))
     assert any(issue.rule_id == "VR-09" and issue.element_id == "bad-start" for issue in report.issues)
+
+def test_outer_svg_transform_is_applied_after_viewbox_mapping_in_css_pixels():
+    svg = f'''<svg xmlns="http://www.w3.org/2000/svg" xmlns:inkscape="{INKSCAPE}" xmlns:sodipodi="{SODIPODI}" width="100mm" height="100mm" viewBox="0 0 100 100" transform="translate(3.7795 0)">
+      <g inkscape:groupmode="layer" inkscape:label="01_Page_Guides_NonPrinting"/>
+      <g inkscape:groupmode="layer" inkscape:label="02_Area_Textures"><rect id="at-right-edge" x="98" y="10" width="1" height="1"/></g>
+      <g inkscape:groupmode="layer" inkscape:label="03_Primary_Lines_And_Axes"/>
+      <g inkscape:groupmode="layer" inkscape:label="04_Lead_Lines"/>
+      <g inkscape:groupmode="layer" inkscape:label="05_Point_Symbols"/>
+      <g inkscape:groupmode="layer" inkscape:label="06_Key_Legend_Samples"/>
+      <g inkscape:groupmode="layer" inkscape:label="07_UEB_Braille_Labels"/>
+    </svg>'''
+    report = validate_tactile_svg(svg)
+    assert not any(issue.rule_id == "VR-09" and issue.element_id == "at-right-edge" for issue in report.issues)
