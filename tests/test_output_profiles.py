@@ -231,3 +231,12 @@ def test_calibration_offsets_are_converted_from_mm_to_outer_svg_css_pixels():
         svg, build_output_config(calibration_offset_x_mm=2.54, calibration_offset_y_mm=1.27)
     )
     assert 'translate(9.6000 4.8000) scale(1.000000 1.000000)' in calibrated
+
+
+def test_calibration_supports_self_closing_svg_root():
+    svg = '<svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm"/>'
+    calibrated = apply_output_calibration(
+        svg, build_output_config(calibration_offset_x_mm=1.0)
+    )
+    assert calibrated.endswith('/>')
+    assert 'transform="translate(3.7795 0.0000) scale(1.000000 1.000000)"/>' in calibrated
