@@ -31,10 +31,10 @@ def _css_has_dynamic_geometry(value: str) -> bool:
     normalized = _normalize_css(value)
     return bool(
         re.search(
-            r"(?:^|[;{}])\\s*(?:transform(?:-origin|-box)?|animation(?:-[\\w-]+)?|transition(?:-[\\w-]+)?)\\s*:",
+            r"(?:^|[;{}])\s*(?:transform(?:-origin|-box)?|animation(?:-[\w-]+)?|transition(?:-[\w-]+)?)\s*:",
             normalized,
         )
-        or re.search(r"@(?:-[\\w]+-)?keyframes\\b", normalized)
+        or re.search(r"@(?:-[\w]+-)?keyframes\b", normalized)
     )
 
 
