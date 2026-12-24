@@ -124,12 +124,12 @@ flowchart TD
     R --> Q{Explicitly run semantic analysis?}
     Q -->|Yes| F[Local Florence-2 region captions and approximate boxes]
     F --> H[Unverified suggestions and geometric OCR overlap hints]
-    Q -->|No| G[Prompt and image assembly]
-    H --> G
+    Q -->|No| ROUTE{Choose output route}
+    H --> ROUTE
     T -->|SVG| S[SVG XML and active-content checks]
-    S --> G
-    G --> ROUTE{Choose output route}
-    ROUTE -->|LLM| L[Configured LLM provider]
+    S --> ROUTE
+    ROUTE -->|LLM| G[Prompt and image assembly]
+    G --> L[Configured LLM provider]
     ROUTE -->|SlimSAM, raster only| M[Local point-prompted segmentation]
     L --> X[Generated SVG]
     M --> X

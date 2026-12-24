@@ -26,11 +26,12 @@ flowchart TD
     E --> F{Run optional semantic analysis?}
     F -->|Yes| G[Local Florence-2 region descriptions and approximate boxes]
     G --> H[Unverified review hints]
-    H --> I[Assemble source and prompt]
-    F -->|No| I
-    D --> I
+    H --> ROUTE{Choose output route}
+    F -->|No| ROUTE
+    D --> ROUTE
+    ROUTE -->|LLM| I[Assemble source and prompt]
     I --> J[LLM generates SVG]
-    I -->|Explicit raster-only route| S[SlimSAM point-prompted segmentation]
+    ROUTE -->|Raster only: SlimSAM| S[Local point-prompted segmentation]
     S --> K[Safety gate]
     J --> K
     K --> L[Structural report]

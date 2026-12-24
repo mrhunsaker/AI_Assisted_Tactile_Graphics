@@ -125,7 +125,7 @@ sequenceDiagram
 
 If semantic analysis has been run, its unverified descriptions and approximate boxes are also present in the local analysis JSON. They are advisory only and should not be treated as authoritative component names.
 
-The request contains:
+For the LLM route, the provider request contains:
 - System instructions for generating a new standalone, Inkscape-editable SVG.
 - Original filename and user instructions.
 - Local analysis JSON, including the OCR report and accepted OCR labels.
