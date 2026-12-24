@@ -14,6 +14,7 @@ from PIL import Image
 from app.torch_device import select_torch_device
 
 MODEL_ID = "microsoft/Florence-2-base-ft"
+MODEL_REVISION = "f6c1a25888ffc1d945ee8a1a77ac833c7303d46e"
 TASK = "<DENSE_REGION_CAPTION>"
 _MAX_REGIONS = 100
 
@@ -46,12 +47,13 @@ def _load_model():
                 with patch("transformers.dynamic_module_utils.get_imports", without_optional_flash_attention):
                     model = AutoModelForCausalLM.from_pretrained(
                         MODEL_ID,
+                        revision=MODEL_REVISION,
                         trust_remote_code=True,
                         torch_dtype=torch.float32,
                         attn_implementation="sdpa",
                     )
                     processor = AutoProcessor.from_pretrained(
-                        MODEL_ID, trust_remote_code=True
+                        MODEL_ID, revision=MODEL_REVISION, trust_remote_code=True
                     )
                 device = select_torch_device(torch)
                 model.to(device)

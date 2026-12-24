@@ -339,15 +339,17 @@ def test_slimsAM_model_loader_selects_cpu_and_caches_checkpoint(monkeypatch):
 
     class FakeSamModel:
         @staticmethod
-        def from_pretrained(model_id):
+        def from_pretrained(model_id, *, revision):
             assert model_id == slimsam.MODEL_ID
+            assert revision == slimsam.MODEL_REVISION
             calls["model"] += 1
             return FakeModel()
 
     class FakeSamProcessor:
         @staticmethod
-        def from_pretrained(model_id):
+        def from_pretrained(model_id, *, revision):
             assert model_id == slimsam.MODEL_ID
+            assert revision == slimsam.MODEL_REVISION
             calls["processor"] += 1
             return FakeProcessor()
 

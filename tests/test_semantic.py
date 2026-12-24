@@ -108,3 +108,51 @@ def test_florence_inference_pipeline_runs_with_mocked_runtime(tmp_path, monkeypa
     assert result["regions"][0]["description"] == "region"
     assert result["image_dimensions"] == {"width": 40, "height": 30}
     assert result["review_required"] is True
+
+
+def test_florence_loader_pins_model_and_processor_to_reviewed_revision(monkeypatch):
+    import sys
+    from types import ModuleType, SimpleNamespace
+    from unittest.mock import patch
+
+    from app import semantic
+
+    calls = []
+
+    class FakeModel:
+        def to(self, _device):
+            return self
+
+        def eval(self):
+            return None
+
+    class FakeLoader:
+        @staticmethod
+        def from_pretrained(model_id, **kwargs):
+            calls.append((model_id, kwargs))
+            if len(calls) == 1:
+                return FakeModel()
+            return object()
+
+    torch = ModuleType("torch")
+    torch.float32 = "float32"
+    transformers = ModuleType("transformers")
+    transformers.AutoModelForCausalLM = FakeLoader
+    transformers.AutoProcessor = FakeLoader
+    dynamic = ModuleType("transformers.dynamic_module_utils")
+    dynamic.get_imports = lambda _filename: []
+    transformers.dynamic_module_utils = dynamic
+    monkeypatch.setitem(sys.modules, "torch", torch)
+    monkeypatch.setitem(sys.modules, "transformers", transformers)
+    monkeypatch.setitem(sys.modules, "transformers.dynamic_module_utils", dynamic)
+    monkeypatch.setattr(semantic, "select_torch_device", lambda _torch: "cpu")
+    monkeypatch.setattr(semantic, "_MODEL", None)
+    monkeypatch.setattr(semantic, "_PROCESSOR", None)
+    monkeypatch.setattr("transformers.dynamic_module_utils.get_imports", lambda _filename: [])
+
+    with patch("transformers.dynamic_module_utils.get_imports", lambda _filename: []):
+        semantic._load_model()
+
+    assert len(calls) == 2
+    assert all(model_id == semantic.MODEL_ID for model_id, _ in calls)
+    assert all(kwargs["revision"] == semantic.MODEL_REVISION for _, kwargs in calls)
