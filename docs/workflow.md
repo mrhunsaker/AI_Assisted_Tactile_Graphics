@@ -93,6 +93,7 @@ sequenceDiagram
     participant UI as Studio
     participant Build as Prompt / image preparation
     participant Sem as Optional local Florence-2
+    participant SAM as Optional local SlimSAM
     participant Provider as LLM provider
     participant Gate as SVG safety and validator
 
@@ -101,12 +102,19 @@ sequenceDiagram
         UI->>Sem: Normalized image and reviewed OCR boxes
         Sem-->>UI: Unverified region captions, boxes and overlap hints
     end
-    Reviewer->>UI: Generate with instructions
-    UI->>Build: Source + report (including optional semantic data) + reviewed labels + guidance
-    Build->>Build: Prepare JPEG derivative if raster
-    Build->>Provider: Send request and image attachment(s)
-    Provider-->>UI: Streamed response and progress
-    UI->>Gate: Extracted SVG
+    alt LLM generation or refinement
+        Reviewer->>UI: Generate with instructions / refine
+        UI->>Build: Source + report + reviewed labels + guidance
+        Build->>Build: Prepare JPEG derivative if raster
+        Build->>Provider: Send request and image attachment(s)
+        Provider-->>UI: Streamed response and progress
+        UI->>Gate: Extracted SVG
+    else Explicit SlimSAM conversion for raster input
+        Reviewer->>UI: Run SlimSAM Conversion
+        UI->>SAM: Normalized raster + reviewed labels + point prompts
+        SAM-->>UI: Locally generated SVG geometry
+        UI->>Gate: SlimSAM SVG
+    end
     Gate->>Gate: Active-content safety check
     Gate->>Gate: Structural validation
     Gate-->>UI: Report and safe SVG
@@ -117,7 +125,7 @@ sequenceDiagram
 
 If semantic analysis has been run, its unverified descriptions and approximate boxes are also present in the local analysis JSON. They are advisory only and should not be treated as authoritative component names.
 
-The request contains:
+For the LLM route, the provider request contains:
 - System instructions for generating a new standalone, Inkscape-editable SVG.
 - Original filename and user instructions.
 - Local analysis JSON, including the OCR report and accepted OCR labels.
@@ -126,13 +134,13 @@ The request contains:
 - The optional edge-analysis preview as a PNG image attachment.
 - The previous generated SVG during refinement.
 
-The provider response is streamed into the progress panel. The app extracts SVG markup from the response, then applies the SVG safety gate. If the gate passes, the Python structural validator runs and the result is shown. Structural errors disable SVG download until a corrected candidate passes; warnings remain visible but do not automatically block download.
+The LLM response is streamed into the progress panel and its SVG markup is extracted. The separate SlimSAM route performs segmentation locally after explicit user activation and assembles an SVG without calling the LLM provider. Both routes then apply the same SVG safety gate and Python structural validator. Structural errors disable SVG download until a corrected candidate passes; warnings remain visible but do not automatically block download.
 
 A refinement request keeps the original upload as the source of truth and includes the previous generated SVG as a separate reference. It does not replace the original source file.
 
 ## 5. Export decision
 
-- The generated SVG download becomes available only after the response passes the SVG safety gate and the structural validator reports zero errors.
+- The SVG download becomes available only after output from either route passes the SVG safety gate and the structural validator reports zero errors.
 - The companion worksheet is generated from accepted, non-empty OCR labels.
 - The worksheet contains source text, confidence, analysis-image coordinates, and blank transcription fields.
 - The worksheet is a draft for a qualified transcriber. It is not a braille transcription and is not ready for embossing.

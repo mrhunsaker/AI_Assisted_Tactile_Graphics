@@ -15,7 +15,10 @@ flowchart LR
     Main --> Pre[app/preprocess.py]
     Main --> Sem[app/semantic.py]
     Sem --> Florence[Florence-2 Base FT]
+    Main --> SlimSAM[app/slimsam.py]
+    SlimSAM --> SAM[SlimSAM / Transformers SAM]
     Florence --> Torch[Transformers and PyTorch]
+    SAM --> Torch
     Pre --> Pillow[Pillow]
     Pre -. optional .-> CV[OpenCV and NumPy]
     Pre --> Rapid[RapidOCR]
@@ -30,7 +33,7 @@ flowchart LR
     Bench[app/ocr_benchmark.py] --> Pre
     Standards[prompts/*.json] --> LLM
     Standards --> PyValidator
-    Node[validate-tactile-graphics.ts] --> XML[fast-xml-parser]
+    Node[validate-tactile-svg.ts] --> XML[fast-xml-parser]
 ~~~
 
 ### Component responsibilities
@@ -41,11 +44,12 @@ flowchart LR
 | app/config.py | Reads provider, model, host and port settings | Does not manage secrets beyond environment loading |
 | app/preprocess.py | Pillow normalization, optional OpenCV geometry, PaddleOCR execution and report creation | Best-effort analysis; source upload is not modified |
 | app/semantic.py | Lazy Florence-2 dense-region captioning, bounding-box normalization and tentative OCR overlap hints | Explicit opt-in only; results are unverified and do not create labels |
+| app/slimsam.py | Explicit local SlimSAM point-prompted segmentation and editable SVG assembly | Loaded only after the user selects the SlimSAM action; model inference is local |
 | app/llm.py | Provider image derivative, prompt assembly, LiteLLM streaming and SVG extraction | Does not certify the generated SVG |
 | app/svg_safety.py | Rejects selected active SVG content and external references | Conservative gate, not a sanitizer |
 | app/validator.py | Re-exports the Python validator API | Thin adapter |
 | validate_tactile_svg.py | Standalone Python structural and approximate geometry checks | Machine-checkable subset only |
-| validate-tactile-graphics.ts | Node XML-oriented validator | Different rule coverage from Python |
+| validate-tactile-svg.ts | Node XML-oriented validator | Different rule coverage from Python |
 | app/companion.py | Creates a transcription-review worksheet from accepted labels | Does not transcribe braille |
 | app/ocr_benchmark.py | Evaluates OCR text overlap on a local labelled manifest | No localization or production-quality metric |
 
@@ -58,6 +62,7 @@ sequenceDiagram
     participant Prep as preprocess.py
     participant OCR as RapidOCR / ONNX
     participant Sem as semantic.py / Florence-2
+    participant SAM as slimsam.py / SlimSAM
     participant LLM as llm.py / LiteLLM
     participant Model as Configured provider
     participant Safe as SVG safety
@@ -84,12 +89,18 @@ sequenceDiagram
         UI->>UI: Parse XML and apply SVG safety gate
         UI->>UI: Retain SVG as vector text; skip raster OCR
     end
-    User->>UI: Generate or refine
-    UI->>LLM: Original, analysis, accepted labels, guidance, instructions
-    LLM->>LLM: Prepare bounded raster derivative if needed
-    LLM->>Model: Stream request
-    Model-->>LLM: Streaming text / SVG response
-    LLM-->>UI: Extract SVG markup
+    alt LLM generation or refinement
+        User->>UI: Generate or refine
+        UI->>LLM: Original, analysis, accepted labels, guidance, instructions
+        LLM->>LLM: Prepare bounded raster derivative if needed
+        LLM->>Model: Stream request
+        Model-->>LLM: Streaming text / SVG response
+        LLM-->>UI: Extract SVG markup
+    else Explicit SlimSAM conversion for raster input
+        User->>UI: Run SlimSAM Conversion
+        UI->>SAM: Normalized image, reviewed labels, point prompts
+        SAM-->>UI: Locally generated SVG geometry
+    end
     UI->>Safe: Reject unsafe active content / references
     Safe-->>UI: Safe to continue or raise error
     UI->>Val: Structural validation
@@ -127,6 +138,9 @@ stateDiagram-v2
     SemanticAnalysis --> Ready: Suggestions or reported error
     SemanticAnalysis --> ReadyWithOutput: Suggestions or error; prior output retained
     Ready --> Generating: Generate
+    Ready --> SlimSAMConversion: Run SlimSAM Conversion
+    SlimSAMConversion --> ReadyWithOutput: SVG returned
+    SlimSAMConversion --> Ready: Model / safety error
     Generating --> ReadyWithOutput: Safe SVG returned
     Generating --> Ready: Provider / safety error
     ReadyWithOutput --> Refining: Refine
@@ -175,8 +189,8 @@ The provider derivative is EXIF-corrected, converted to RGB, transparent pixels 
 - Provider text-only model with raster input: generation fails explicitly when LLM_SUPPORTS_VISION is false.
 - Provider error or malformed response: error is logged; no new SVG is committed to session state.
 - SVG safety rejection: generation is rejected before the structural report and download are updated.
-- Structural validation findings: displayed as a report. Structural errors do not automatically prevent the SVG download; human review is still required.
+- Structural validation findings: displayed as a report. Structural errors disable SVG download for both generation routes; the candidate remains available for refinement or inspection. Warnings alone do not block download.
 
 ## 8. Operational security
 
-The default host is 127.0.0.1. The application does not implement authentication, authorization, CSRF policy, tenant isolation beyond per-page state, or durable audit storage. Do not bind it to a public interface or shared network without adding appropriate authentication, TLS, request limits, and deployment hardening. See [Security](https://github.com/mrhunsaker/AI_Assisted_Tactile_Graphics/blob/main/SECURITY.md).
+The default bind address is 127.0.0.1 and the default port is 7572. The application does not implement authentication, authorization, CSRF policy, tenant isolation beyond per-page state, or durable audit storage. Do not bind it to a public interface or shared network without adding appropriate authentication, TLS, request limits, and deployment hardening. See [Security](https://github.com/mrhunsaker/AI_Assisted_Tactile_Graphics/blob/main/SECURITY.md).
