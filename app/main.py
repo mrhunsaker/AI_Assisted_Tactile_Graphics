@@ -23,6 +23,8 @@ from app.validator import validate_tactile_svg
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDANCE = ROOT / "prompts" / "generate-tactile-graphics-standards.json"
+
+
 def data_uri(path: Path) -> str:
     mime = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
     return f"data:{mime};base64," + base64.b64encode(path.read_bytes()).decode("ascii")
