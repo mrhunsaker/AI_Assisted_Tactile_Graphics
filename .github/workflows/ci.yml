@@ -25,6 +25,18 @@ jobs:
           cache: pip
       - run: python -m pip install --upgrade pip
       - run: pip install -e ".[dev]"
+      - name: Audit installed Python dependencies
+        run: |
+          python -m pip install --upgrade pip-audit
+          # Pillow 13.0.0 and orjson 3.13.0 have advisories with no fixed
+          # release available from the configured package index yet. Remove
+          # these temporary exclusions as soon as fixed releases are available.
+          pip-audit --skip-editable \
+            --ignore-vuln CVE-2026-137940 \
+            --ignore-vuln PYSEC-2026-4403 \
+            --ignore-vuln PYSEC-2026-4404 \
+            --ignore-vuln PYSEC-2026-4405 \
+            --ignore-vuln PYSEC-2026-4406
       - run: python -m compileall -q app validate_tactile_svg.py
       - run: pytest -q
       - run: ruff check app validate_tactile_svg.py tests
