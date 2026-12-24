@@ -17,7 +17,7 @@ from PIL import Image, ImageOps
 from app.torch_device import select_torch_device
 
 MODEL_ID = "Zigeng/SlimSAM-uniform-77"
-MODEL_REVISION = "79c09c1"
+MODEL_REVISION = "79c09c1ce6b4ae51f00634ed171d9b8e888f6911"
 PAGE_WIDTH_MM = 215.9
 PAGE_HEIGHT_MM = 279.4
 PAGE_MARGIN_MM = 10.0
