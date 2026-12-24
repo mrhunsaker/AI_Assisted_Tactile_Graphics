@@ -32,6 +32,7 @@ nav:
   - User Guide: user-guide.md
   - Local Figure Preprocessing: preprocessing.md
   - Semantic Diagram Understanding: semantic-understanding.md
+  - SlimSAM Conversion: slimsam.md
   - Providers: providers.md
   - SVG Safety and Validation: validation.md
   - Accessibility: accessibility.md
