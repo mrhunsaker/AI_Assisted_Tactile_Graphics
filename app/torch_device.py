@@ -5,7 +5,7 @@ from typing import Any
 
 
 def select_torch_device(torch: Any):
-    """Select ROCm on AMD, then Apple MPS, otherwise CPU.
+    """Select an available AMD ROCm accelerator, otherwise CPU.
 
     ROCm builds use PyTorch historical torch.cuda API and the cuda device
     string. torch.version.hip distinguishes AMD ROCm from NVIDIA CUDA.

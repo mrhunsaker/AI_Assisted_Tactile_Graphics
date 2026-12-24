@@ -88,11 +88,18 @@ def studio() -> None:
 
     ui.context.client.on_disconnect(cleanup_workspace)
 
+    class ClientDisconnected(Exception):
+        """Stop an operation when its browser client disconnects."""
+
     def announce(message: str) -> None:
+        if state["cleanup_pending"]:
+            return
         status.text = message
         status.update()
 
     def report_error(message: str) -> None:
+        if state["cleanup_pending"]:
+            return
         error_status.text = message
         error_status.update()
         announce("An error needs attention. See the error message below the controls.")
@@ -116,10 +123,14 @@ def studio() -> None:
         )
 
     async def log(message: str) -> None:
+        if state["cleanup_pending"]:
+            raise ClientDisconnected
         updated = (progress.text or "") + ("" if not progress.text else "\n") + str(message)
         progress.text = updated[-60000:]
         progress.update()
         await asyncio.sleep(0)
+        if state["cleanup_pending"]:
+            raise ClientDisconnected
 
     def show_original(path: Path) -> None:
         original_frame.clear()
@@ -252,6 +263,8 @@ def studio() -> None:
                 output_config=output_config,
                 on_prompt=lambda value: set_prompt_preview(value),
             )
+            if state["cleanup_pending"]:
+                raise ClientDisconnected
             svg = apply_output_calibration(svg, output_config)
             await log("STAGE: Applied user physical calibration; running structural SVG validation…")
             validate_svg_safety(svg)
@@ -292,6 +305,8 @@ def studio() -> None:
             succeeded = True
             await log("STAGE: SVG validation complete.")
             await log("COMPLETE: Generation finished. Structural checks are not BANA certification.")
+        except ClientDisconnected:
+            pass
         except Exception as exc:
             await log(f"ERROR: {type(exc).__name__}: {exc}")
             report_error("Generation failed. Check the processing log, then verify provider credentials and connectivity.")
@@ -301,137 +316,143 @@ def studio() -> None:
             # deferred workspace data before touching any client-bound elements.
             if state["cleanup_pending"]:
                 shutil.rmtree(work_dir, ignore_errors=True)
-            output_frame.props('aria-busy="false"')
-            announce(operation_status_message(
-                "Generation", succeeded, state["svg"] is not None
-            ))
-            if succeeded:
-                status.text = (
-                    f"Generation finished. Iteration {state['iteration']} is ready."
-                    if state["svg_valid"]
-                    else f"Generation finished with structural validation errors. Iteration {state['iteration']} is available for refinement; SVG download is disabled."
-                )
-                status.update()
-            if state["original"] is not None and not state["preprocessing"]:
-                generate_button.enable()
             else:
-                generate_button.disable()
-            if state["analysis_image"] is not None and not state["preprocessing"]:
-                slimsam_button.enable()
-                semantic_button.enable()
-            else:
-                slimsam_button.disable()
-                semantic_button.disable()
-            if state["svg"] is not None:
-                refine_button.enable()
-            else:
-                refine_button.disable()
-            if can_download_svg(state["svg"], state["svg_valid"]):
-                download_button.enable()
-            else:
-                download_button.disable()
+                else:
+                output_frame.props('aria-busy="false"')
+                    announce(operation_status_message(
+                        "Generation", succeeded, state["svg"] is not None
+                    ))
+                    if succeeded:
+                        status.text = (
+                            f"Generation finished. Iteration {state['iteration']} is ready."
+                            if state["svg_valid"]
+                            else f"Generation finished with structural validation errors. Iteration {state['iteration']} is available for refinement; SVG download is disabled."
+                        )
+                        status.update()
+                    if state["original"] is not None and not state["preprocessing"]:
+                        generate_button.enable()
+                    else:
+                        generate_button.disable()
+                    if state["analysis_image"] is not None and not state["preprocessing"]:
+                        slimsam_button.enable()
+                        semantic_button.enable()
+                    else:
+                        slimsam_button.disable()
+                        semantic_button.disable()
+                    if state["svg"] is not None:
+                        refine_button.enable()
+                    else:
+                        refine_button.disable()
+                    if can_download_svg(state["svg"], state["svg_valid"]):
+                        download_button.enable()
+                    else:
+                        download_button.disable()
 
-    async def generate_slimsam() -> None:
-        """Run the optional local segmentation route only after explicit button activation."""
-        if state["busy"] or state["preprocessing"]:
-            announce("Wait for the current processing step to finish.")
-            return
-        if state["analysis_image"] is None:
-            report_error("SlimSAM requires a raster source and completed local preprocessing.")
-            return
-        state["busy"] = True
-        output_frame.props('aria-busy="true"')
-        announce("Running the explicitly requested SlimSAM conversion.")
-        error_status.text = ""
-        error_status.update()
-        generate_button.disable()
-        slimsam_button.disable()
-        semantic_button.disable()
-        refine_button.disable()
-        progress.text = ""
-        progress.update()
-        succeeded = False
-        try:
-            await log("STAGE: Explicit SlimSAM conversion requested; loading the optional model now…")
-            output_config = current_output_config()
-            reviewed = [
-                {key: value for key, value in label.items() if key != "accepted"}
-                for label in state["reviewed_labels"]
-                if label.get("accepted") and label.get("text", "").strip()
-            ]
-            svg = await asyncio.to_thread(
-                generate_slimsam_svg,
-                state["analysis_image"],
-                state["analysis_report"],
-                reviewed,
-                output_config,
-            )
-            svg = apply_output_calibration(svg, output_config)
-            await log("STAGE: SlimSAM masks converted; user physical calibration applied.")
-            validate_svg_safety(svg)
-            guidance = json.loads(GUIDANCE.read_text(encoding="utf-8"))
-            report = validate_tactile_svg(
-                svg, svg_name=f"slimsam-{state['iteration'] + 1}.svg", standards=guidance
-            )
-            state["companion"] = build_companion_worksheet(
-                source_name=state["name"],
-                figure_number=state["iteration"] + 1,
-                labels=[label for label in state["reviewed_labels"] if label.get("accepted") and label.get("text", "").strip()],
-            )
-            state["iteration"] += 1
-            state["svg"] = svg
-            state["svg_valid"] = report.valid
-            (work_dir / f"slimsam-{state['iteration']}.svg").write_text(svg, encoding="utf-8")
-            show_svg(svg)
-            validation.clear()
-            with validation:
-                ui.label("Structural validation").classes("text-subtitle1").props(
-                    'role="heading" aria-level="3"'
+        async def generate_slimsam() -> None:
+            """Run the optional local segmentation route only after explicit button activation."""
+            if state["busy"] or state["preprocessing"]:
+                announce("Wait for the current processing step to finish.")
+                return
+            if state["analysis_image"] is None:
+                report_error("SlimSAM requires a raster source and completed local preprocessing.")
+                return
+            state["busy"] = True
+            output_frame.props('aria-busy="true"')
+            announce("Running the explicitly requested SlimSAM conversion.")
+            error_status.text = ""
+            error_status.update()
+            generate_button.disable()
+            slimsam_button.disable()
+            semantic_button.disable()
+            refine_button.disable()
+            progress.text = ""
+            progress.update()
+            succeeded = False
+            try:
+                await log("STAGE: Explicit SlimSAM conversion requested; loading the optional model now…")
+                output_config = current_output_config()
+                reviewed = [
+                    {key: value for key, value in label.items() if key != "accepted"}
+                    for label in state["reviewed_labels"]
+                    if label.get("accepted") and label.get("text", "").strip()
+                ]
+                svg = await asyncio.to_thread(
+                    generate_slimsam_svg,
+                    state["analysis_image"],
+                    state["analysis_report"],
+                    reviewed,
+                    output_config,
                 )
-                ui.badge(
-                    "No detected errors" if report.valid else "Errors detected",
-                    color="positive" if report.valid else "negative",
+                if state["cleanup_pending"]:
+                    raise ClientDisconnected
+                svg = apply_output_calibration(svg, output_config)
+                await log("STAGE: SlimSAM masks converted; user physical calibration applied.")
+                validate_svg_safety(svg)
+                guidance = json.loads(GUIDANCE.read_text(encoding="utf-8"))
+                report = validate_tactile_svg(
+                    svg, svg_name=f"slimsam-{state['iteration'] + 1}.svg", standards=guidance
                 )
-                ui.label(f"{report.error_count} errors · {report.warning_count} warnings")
-                ui.code(json.dumps(report.to_dict(), indent=2), language="json").classes("w-full")
-            if can_download_svg(state["svg"], state["svg_valid"]):
-                download_button.enable()
-            else:
-                download_button.disable()
-                await log("WARNING: Structural validation errors block SVG download. Refine the candidate and validate again.")
-            companion_button.enable()
-            refine_button.enable()
-            succeeded = True
-            await log("COMPLETE: SlimSAM conversion finished. Verify every mask, print label, braille cell, and physical proof.")
-        except Exception as exc:
-            await log(f"ERROR: {type(exc).__name__}: {exc}")
-            report_error("SlimSAM conversion failed. Check the processing log and model availability.")
-        finally:
-            state["busy"] = False
-            if state["cleanup_pending"]:
-                shutil.rmtree(work_dir, ignore_errors=True)
-            output_frame.props('aria-busy="false"')
-            announce(operation_status_message(
-                "SlimSAM conversion", succeeded, state["svg"] is not None
-            ))
-            if succeeded:
-                status.text = (
-                    f"SlimSAM conversion finished. Iteration {state['iteration']} is ready."
-                    if state["svg_valid"]
-                    else f"SlimSAM conversion finished with structural validation errors. Iteration {state['iteration']} is available for refinement; SVG download is disabled."
+                state["companion"] = build_companion_worksheet(
+                    source_name=state["name"],
+                    figure_number=state["iteration"] + 1,
+                    labels=[label for label in state["reviewed_labels"] if label.get("accepted") and label.get("text", "").strip()],
                 )
-                status.update()
-            if state["original"] is not None and not state["preprocessing"]:
-                generate_button.enable()
-            if state["analysis_image"] is not None and not state["preprocessing"]:
-                slimsam_button.enable()
-                semantic_button.enable()
-            if state["svg"] is not None:
+                state["iteration"] += 1
+                state["svg"] = svg
+                state["svg_valid"] = report.valid
+                (work_dir / f"slimsam-{state['iteration']}.svg").write_text(svg, encoding="utf-8")
+                show_svg(svg)
+                validation.clear()
+                with validation:
+                    ui.label("Structural validation").classes("text-subtitle1").props(
+                        'role="heading" aria-level="3"'
+                    )
+                    ui.badge(
+                        "No detected errors" if report.valid else "Errors detected",
+                        color="positive" if report.valid else "negative",
+                    )
+                    ui.label(f"{report.error_count} errors · {report.warning_count} warnings")
+                    ui.code(json.dumps(report.to_dict(), indent=2), language="json").classes("w-full")
+                if can_download_svg(state["svg"], state["svg_valid"]):
+                    download_button.enable()
+                else:
+                    download_button.disable()
+                    await log("WARNING: Structural validation errors block SVG download. Refine the candidate and validate again.")
+                companion_button.enable()
                 refine_button.enable()
-            if can_download_svg(state["svg"], state["svg_valid"]):
-                download_button.enable()
-            else:
-                download_button.disable()
+                succeeded = True
+                await log("COMPLETE: SlimSAM conversion finished. Verify every mask, print label, braille cell, and physical proof.")
+            except ClientDisconnected:
+                pass
+            except Exception as exc:
+                await log(f"ERROR: {type(exc).__name__}: {exc}")
+                report_error("SlimSAM conversion failed. Check the processing log and model availability.")
+            finally:
+                state["busy"] = False
+                if state["cleanup_pending"]:
+                    shutil.rmtree(work_dir, ignore_errors=True)
+                output_frame.props('aria-busy="false"')
+                announce(operation_status_message(
+                    "SlimSAM conversion", succeeded, state["svg"] is not None
+                ))
+                if succeeded:
+                    status.text = (
+                        f"SlimSAM conversion finished. Iteration {state['iteration']} is ready."
+                        if state["svg_valid"]
+                        else f"SlimSAM conversion finished with structural validation errors. Iteration {state['iteration']} is available for refinement; SVG download is disabled."
+                    )
+                    status.update()
+                if state["original"] is not None and not state["preprocessing"]:
+                    generate_button.enable()
+                if state["analysis_image"] is not None and not state["preprocessing"]:
+                    slimsam_button.enable()
+                    semantic_button.enable()
+                if state["svg"] is not None:
+                    refine_button.enable()
+                if can_download_svg(state["svg"], state["svg_valid"]):
+                    download_button.enable()
+                else:
+                    download_button.disable()
 
     async def run_semantic() -> None:
         if state["busy"] or state["preprocessing"] or state["semantic_busy"]:
@@ -452,6 +473,8 @@ def studio() -> None:
                 state["analysis_image"],
                 [label for label in state["reviewed_labels"] if label.get("accepted", True)],
             )
+            if state["cleanup_pending"]:
+                raise ClientDisconnected
             state["analysis_report"]["semantic"] = result
             show_analysis()
             await log(f"STAGE: Semantic analysis {result.get('status', 'finished')}.")
@@ -459,6 +482,8 @@ def studio() -> None:
                 result.get("message")
                 or f"Local semantic analysis finished with status: {result.get('status', 'unknown')}."
             )
+        except ClientDisconnected:
+            pass
         except Exception as exc:
             state["analysis_report"]["semantic"] = {
                 "status": "unavailable", "regions": [], "review_required": True,
@@ -497,6 +522,8 @@ def studio() -> None:
                 report_error("Supported formats: JPG, BMP, PNG, and SVG.")
                 return
             raw = await event.file.read()
+            if state["cleanup_pending"]:
+                raise ClientDisconnected
             if len(raw) > MAX_UPLOAD_BYTES:
                 report_error("The upload exceeds the 20 MB limit.")
                 return
@@ -536,6 +563,8 @@ def studio() -> None:
             await log("STAGE: Running local figure preprocessing…")
             try:
                 result = await asyncio.to_thread(analyze_figure, path, work_dir / "analysis")
+                if state["cleanup_pending"]:
+                    raise ClientDisconnected
                 state["analysis_report"] = result["report"]
                 state["analysis_preview"] = result["preview_path"]
                 state["analysis_image"] = result["normalized_path"]
@@ -558,20 +587,23 @@ def studio() -> None:
                 show_analysis()
                 await log(f"WARNING: Local preprocessing unavailable ({type(exc).__name__}); original remains usable.")
                 announce("Upload accepted, but local preprocessing is unavailable. The original can still be used for generation.")
+        except ClientDisconnected:
+            pass
         finally:
             state["preprocessing"] = False
             if state["cleanup_pending"]:
                 shutil.rmtree(work_dir, ignore_errors=True)
-            if state["original"] is not None:
-                generate_button.enable()
             else:
-                generate_button.disable()
-            if state["analysis_image"] is not None:
-                slimsam_button.enable()
-                semantic_button.enable()
-            else:
-                slimsam_button.disable()
-                semantic_button.disable()
+                if state["original"] is not None:
+                    generate_button.enable()
+                else:
+                    generate_button.disable()
+                if state["analysis_image"] is not None:
+                    slimsam_button.enable()
+                    semantic_button.enable()
+                else:
+                    slimsam_button.disable()
+                    semantic_button.disable()
 
     prompt_preview = None
 
