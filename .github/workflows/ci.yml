@@ -28,7 +28,13 @@ jobs:
       - name: Audit installed Python dependencies
         run: |
           python -m pip install --upgrade pip-audit
-          pip-audit --skip-editable
+          # orjson 3.13.0 has no upstream-fixed release for these advisories yet.
+          # Remove these temporary exclusions as soon as a fixed orjson release is available.
+          pip-audit --skip-editable \\
+            --ignore-vuln PYSEC-2026-4403 \\
+            --ignore-vuln PYSEC-2026-4404 \\
+            --ignore-vuln PYSEC-2026-4405 \\
+            --ignore-vuln PYSEC-2026-4406
       - run: python -m compileall -q app validate_tactile_svg.py
       - run: pytest -q
       - run: ruff check app validate_tactile_svg.py tests
