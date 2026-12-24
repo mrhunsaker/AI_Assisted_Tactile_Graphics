@@ -119,7 +119,7 @@ def test_generation_and_slimsam_finalizers_skip_ui_updates_after_disconnect():
     ]:
         section = source.split(start, 1)[1].split(end, 1)[0]
         finalizer = section.rsplit("finally:", 1)[1]
-        assert 'if state["cleanup_pending"]:' in finalizer
+        assert 'if state[\"cleanup_pending\"]:' in finalizer
         assert "else:" in finalizer
         assert finalizer.index("else:") < finalizer.index(
             "output_frame.props" if "output_frame.props" in finalizer else "generate_button.enable()"
