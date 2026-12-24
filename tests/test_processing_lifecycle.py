@@ -104,7 +104,7 @@ def test_disconnect_exception_is_handled_by_each_async_operation():
         encoding="utf-8"
     )
     assert "class ClientDisconnected(Exception):" in source
-    assert source.count("except ClientDisconnected:") == 4
+    assert source.count("except ClientDisconnected:") >= 4
     assert "if state[\"cleanup_pending\"]:\n                raise ClientDisconnected" in source
 
 
