@@ -25,6 +25,10 @@ jobs:
           cache: pip
       - run: python -m pip install --upgrade pip
       - run: pip install -e ".[dev]"
+      - name: Audit installed Python dependencies
+        run: |
+          python -m pip install --upgrade pip-audit
+          pip-audit --skip-editable
       - run: python -m compileall -q app validate_tactile_svg.py
       - run: pytest -q
       - run: ruff check app validate_tactile_svg.py tests
