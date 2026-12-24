@@ -61,7 +61,7 @@ def studio() -> None:
     .q-btn.bg-positive{background:var(--ctp-mantle)!important;color:var(--ctp-text)!important;border:1px solid var(--ctp-green)!important}
     .q-badge.bg-positive{background:var(--ctp-mantle)!important;color:var(--ctp-text)!important;border:1px solid var(--ctp-green)!important}
     .q-badge.bg-negative{background:var(--ctp-red)!important;color:#ffffff!important}
-    .q-uploader__header{background:var(--ctp-mauve)!important;color:var(--ctp-base)!important}
+    .q-uploader__header{display:none!important}
     .q-uploader__header .q-btn,.q-uploader__header .q-uploader__subtitle{color:var(--ctp-base)!important}
     .preview{width:100%;height:420px;object-fit:contain;background:var(--ctp-crust);border:1px dashed var(--ctp-overlay0);border-radius:10px}
     .progress{height:29vh;min-height:180px;max-height:420px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;background:var(--ctp-mantle);color:var(--ctp-text);border:1px solid var(--ctp-surface0);padding:12px;border-radius:10px;font:13px/1.5 monospace}
@@ -736,9 +736,6 @@ def studio() -> None:
                         const input = root.querySelector('input[type="file"]');
                         if (input) input.click();
                     }}""",
-                )
-                ui.add_head_html(
-                    f"""<style>#c{uploader.id} .q-uploader__header {{ display: none !important; }}</style>"""
                 )
                 analysis_frame = ui.column().props(
                     'role="region" aria-label="Local figure analysis findings"'
