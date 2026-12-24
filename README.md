@@ -53,7 +53,7 @@ To enable optional local semantic analysis, install its separate inference depen
 uv sync --extra vision --extra rocm --extra semantic
 ~~~
 
-The first semantic run downloads the Florence-2 Base FT model and its Transformers implementation from Hugging Face at a pinned repository revision. Model code is loaded with Transformers' trust_remote_code option, so this feature should only be enabled when that code-execution trust boundary is acceptable. Inference runs on the local host; the semantic stage does not send the source image to the configured LLM provider. See [Semantic diagram understanding](docs/semantic-understanding.md).
+The first semantic run downloads the Florence-2 Base FT model and its Transformers implementation from Hugging Face at the immutable revision `f6c1a25888ffc1d945ee8a1a77ac833c7303d46e`. Model code is loaded with Transformers' trust_remote_code option, so this feature should only be enabled when that code-execution trust boundary is acceptable. Inference runs on the local host; the semantic stage does not send the source image to the configured LLM provider. See [Semantic diagram understanding](docs/semantic-understanding.md).
 
 To enable the optional SlimSAM route, install its separate inference dependencies as well:
 
@@ -61,7 +61,7 @@ To enable the optional SlimSAM route, install its separate inference dependencie
 uv sync --extra vision --extra rocm --extra semantic --extra slimsam
 ~~~
 
-The model checkpoint is fetched from Hugging Face at a pinned repository revision and cached locally on the first **Run SlimSAM Conversion** button press, not during installation, startup, upload, or the default LLM workflow. The conversion runs locally after the checkpoint is available. The SVG's braille is a preliminary uncontracted English character mapping (letters, digits, and limited punctuation), not a complete UEB translator; verify and correct it with a qualified braille transcriber before production.
+The model checkpoint is fetched from Hugging Face at the immutable revision `79c09c1ce6b4ae51f00634ed171d9b8e888f6911` and cached locally on the first **Run SlimSAM Conversion** button press, not during installation, startup, upload, or the default LLM workflow. The conversion runs locally after the checkpoint is available. The SVG's braille is a preliminary uncontracted English character mapping (letters, digits, and limited punctuation), not a complete UEB translator; verify and correct it with a qualified braille transcriber before production.
 
 ## Output page and embosser profiles
 
@@ -77,49 +77,40 @@ The 11.5 × 11 inch page is within the published paper-width limits of both devi
 
 These profiles guide SVG page geometry and generation instructions; they do not install printer drivers or control embosser firmware. Braille spacing, paper feed/form settings, dot height, line spacing, and minimum clearances must still be set in the manufacturer's software and verified with a physical proof on the actual stock. In particular, nominal positioning DPI must not be mistaken for physical dot density.
 
-The entry point applies a narrow compatibility shim before importing NiceGUI because the vbuild dependency still references pkgutil.find_loader, removed in Python 3.14. Running uv run app/main.py bypasses this entry point and is not the supported launch command.
+Use the installed console entry point (`uv run tactile-diagram-generator`) to start the app. It performs the project startup compatibility setup before importing NiceGUI; invoking `uv run app/main.py` directly bypasses that entry point and is not the supported launch command.
 
 For a minimal install without local OCR/CV extras, use uv sync instead of uv sync --extra vision. The app can still run, but OCR/OpenCV analysis will report unavailable. See [Installation](docs/installation.md) and [Provider configuration](docs/providers.md).
 
-## Maintainer remediation runbook
+## Optional model validation and dependency reproducibility
 
-The following steps are required to complete the currently proposed runtime and dependency-reproducibility remediations. They are maintainer actions; the pull requests are intentionally not merged automatically.
+The default CI suite uses CPU-only test doubles for model-loading unit tests. Real checkpoint inference is deliberately opt-in because it downloads model weights and requires additional memory and runtime dependencies.
 
-### Verify real SlimSAM and Florence-2 inference
-
-After [the optional model-runtime test PR](https://github.com/mrhunsaker/AI_Assisted_Tactile_Graphics/pull/14) is merged:
-
-1. Open **Actions → CI** in the GitHub repository.
-2. Select **Run workflow** on the `main` branch.
-3. Enable **run_model_smoke** and start the workflow. Leave it disabled for ordinary CI runs.
-4. Confirm the **Optional SlimSAM and Florence-2 runtime smoke tests** job completes successfully. The job downloads model checkpoints and can take substantially longer than the regular test suite.
-5. If it fails, inspect the failed step's log before changing model code or dependency constraints. A successful CPU smoke test confirms that inference executes; it does not establish segmentation quality, semantic accuracy, or tactile correctness.
-
-For actual AMD hardware validation, register a Linux x64 self-hosted GitHub Actions runner with the custom label `amd-rocm`, a compatible AMD GPU, and the ROCm 6.3 host runtime/driver. Then run **Actions → CI** on `main`, enable **run_rocm_model_smoke**, and confirm the **AMD ROCm SlimSAM and Florence-2 hardware smoke tests** job completes. This job asserts `torch.version.hip` is present and `torch.cuda.is_available()` is true before downloading checkpoints and running inference. It remains opt-in and will not run on GitHub-hosted CPU runners.
-
-To run the same test locally after installing the optional dependencies:
+### Run the real model smoke tests on CPU
 
 ~~~bash
-uv sync --extra vision --extra rocm --extra semantic --extra slimsam
+uv sync --extra dev --extra cpu --extra slimsam --extra semantic
 TACTILE_RUN_MODEL_SMOKE=1 uv run pytest -q -s tests/test_model_smoke.py
 ~~~
 
-### Generate and adopt dependency lockfiles
+The CI workflow exposes the same test through **Actions → CI → Run workflow → run_model_smoke**. This verifies that the pinned SlimSAM and Florence-2 checkpoints load and execute; it does not measure segmentation quality, semantic accuracy, tactile readability, or standards compliance.
 
-After [the lockfile-generation workflow PR](https://github.com/mrhunsaker/AI_Assisted_Tactile_Graphics/pull/16) is merged:
+### Validate inference on AMD ROCm hardware
 
-1. Open **Actions → Refresh dependency lockfiles**.
-2. Select **Run workflow** on the `main` branch.
-3. Wait for the workflow to open its generated lockfile pull request.
-4. Review `uv.lock` and `package-lock.json`, including transitive version changes and Python platform markers, then run the pull request's CI checks.
-5. Merge the generated lockfile PR only after that review and validation.
+For local AMD GPU inference, use Linux, a compatible AMD GPU, the ROCm 6.3 host driver/runtime, and the ROCm extra:
 
-Once both lockfiles are present on `main`, update CI in a separate reviewed change:
-- Replace Python's `pip install -e ".[dev]"` with `uv sync --locked --extra dev`; use `uv sync --locked` in the accessibility job where no development extra is required.
-- Replace each `npm install` with `npm ci`.
-- Keep optional model dependencies out of ordinary CI unless the job is specifically intended to exercise those model runtimes.
+~~~bash
+uv sync --extra dev --extra rocm --extra slimsam --extra semantic
+uv run python -c 'import torch; print("HIP:", torch.version.hip); print("GPU available:", torch.cuda.is_available()); assert torch.version.hip and torch.cuda.is_available()'
+TACTILE_RUN_MODEL_SMOKE=1 uv run pytest -q -s tests/test_model_smoke.py
+~~~
 
-Do not switch CI to locked installation before both lockfiles have been generated and merged. If dependency manifests change later, rerun **Refresh dependency lockfiles**, review its proposed update, and merge the lockfile refresh before relying on locked CI.
+GitHub Actions also provides an opt-in **run_rocm_model_smoke** input. It requires a self-hosted Linux x64 runner labelled `amd-rocm`; GitHub-hosted runners are not used for this hardware job. The job checks for a HIP-backed PyTorch build before running the real inference smoke tests. A skipped job is not evidence of successful AMD hardware inference.
+
+### Generate dependency lockfiles
+
+The repository includes a manual **Refresh dependency lockfiles** workflow. Run it from **Actions**, then review the generated pull request containing `uv.lock` and `package-lock.json`. Do not hand-edit generated lockfiles.
+
+Until both lockfiles are tracked on the default branch, CI uses unlocked dependency installation. After both are merged, update CI in a separate reviewed change to use `uv sync --locked` and `npm ci`; do not describe the current install as fully lockfile-reproducible before then.
 
 ## Architecture at a glance
 
@@ -133,12 +124,15 @@ flowchart TD
     R --> Q{Explicitly run semantic analysis?}
     Q -->|Yes| F[Local Florence-2 region captions and approximate boxes]
     F --> H[Unverified suggestions and geometric OCR overlap hints]
-    Q -->|No| G[Prompt and image assembly]
-    H --> G
+    Q -->|No| ROUTE{Choose output route}
+    H --> ROUTE
     T -->|SVG| S[SVG XML and active-content checks]
-    S --> G
+    S --> ROUTE
+    ROUTE -->|LLM| G[Prompt and image assembly]
     G --> L[Configured LLM provider]
+    ROUTE -->|SlimSAM, raster only| M[Local point-prompted segmentation]
     L --> X[Generated SVG]
+    M --> X
     X --> A[SVG safety gate]
     A --> V[Structural tactile-SVG validation]
     V --> D[Preview, report, SVG and worksheet]
@@ -160,10 +154,12 @@ The diagram is an overview, not a claim that the local analysis is authoritative
 | [Providers](docs/providers.md) | Ollama, OpenAI, Anthropic, Gemini, OpenRouter and vision requirements |
 | [Preprocessing and OCR](docs/preprocessing.md) | Pillow, OpenCV, PaddleOCR model pairing, coordinates and benchmark |
 | [Semantic diagram understanding](docs/semantic-understanding.md) | Optional local Florence-2 region descriptions, trust boundary, review and evaluation |
+| [SlimSAM conversion](docs/slimsam.md) | Opt-in local segmentation, point prompts, output limitations and model setup |
+| [Interface accessibility](docs/accessibility.md) | Keyboard, screen-reader, upload, and accessibility test coverage |
 | [SVG safety and validation](docs/validation.md) | Safety gate, Python/Node validators, rule coverage and limitations |
 | [Development](docs/development.md) | Repository layout, tests, CI, documentation builds and contribution workflow |
 
-The documentation site is configured for both MkDocs and Zensical. Install docs dependencies with the docs extra, then run mkdocs serve or zensical serve.
+The documentation site is built with both MkDocs and Zensical. Install the toolchain with `uv sync --extra docs`, then preview with `uv run mkdocs serve` or `uv run zensical serve`.
 
 ## Important limits and safety notes
 

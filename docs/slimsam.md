@@ -1,0 +1,61 @@
+# SlimSAM conversion
+
+## Purpose and scope
+
+The SlimSAM route is an explicit, local segmentation workflow for raster figures. It is separate from both upload preprocessing and the default LLM-based SVG generation path. It does not call the configured LiteLLM provider. The model is loaded only after the user selects **Run SlimSAM Conversion**; model weights and processor files are then cached for reuse by the application process.
+
+SlimSAM is a segmentation aid, not a semantic diagram-understanding system. A mask does not establish what an object represents, whether a region is important, or how it should be rendered tactually. Review all resulting geometry against the original source.
+
+## Runtime and model
+
+- Hugging Face model: `Zigeng/SlimSAM-uniform-77`.
+- Immutable model revision: `79c09c1ce6b4ae51f00634ed171d9b8e888f6911` (pinned in `app/slimsam.py`).
+- Runtime: Transformers SAM implementation and PyTorch.
+- Device selection: AMD ROCm when a HIP-enabled PyTorch runtime and compatible GPU are available; otherwise CPU. NVIDIA CUDA is not selected.
+- Loading and inference are lazy and process-cached. The first conversion may download model files from Hugging Face and may require substantial memory and time.
+
+Install the route with one of the supported backends:
+
+~~~bash
+# AMD ROCm 6.3 on compatible Linux hardware
+uv sync --extra vision --extra rocm --extra slimsam
+
+# CPU-only
+uv sync --extra vision --extra cpu --extra slimsam
+~~~
+
+The `rocm` and `cpu` extras are mutually exclusive. Use uv rather than pip for these backend extras so the explicit PyTorch wheel indexes in `pyproject.toml` are honored. See [Installation and operations](installation.md) for runtime verification.
+
+## Processing approach
+
+The conversion path uses the normalized local raster image and the reviewed OCR candidates as geometric context. It derives point prompts from detected leader-tip candidates and foreground points around in-figure labels, computes the image embedding once, evaluates prompted masks, filters candidates, and assembles editable SVG elements. The output can include independently editable part paths, leader lines, print labels, and preliminary braille-dot geometry.
+
+The implementation is designed around point prompts and figure geometry rather than a one-click semantic segmentation claim. OCR boxes and leader-line heuristics are imperfect; incorrect prompts can produce missing, merged, or unrelated masks. The reviewer must inspect the segmentation and the generated SVG rather than accepting it as a finished tactile diagram.
+
+## Braille and transcription limitations
+
+The current braille output is a preliminary uncontracted English character mapping for letters, digits, and a limited punctuation set. It is not a complete UEB translator and does not implement all indicators, contractions, capitalization, numeric mode, or context-sensitive rules. Do not use it as production transcription. A qualified braille transcriber must verify and correct every cell and its association with the print label.
+
+## Output, safety, and review
+
+SlimSAM and LLM generation share the output page/device profile and physical calibration controls. The generated SVG is passed through the same SVG active-content safety gate and Python structural validator. Structural errors disable SVG download, but a clean report is not proof of mask accuracy, tactile legibility, or standards compliance.
+
+Before production:
+
+1. Compare each mask and part path with the original figure.
+2. Confirm leader lines terminate at the intended components and do not cross ambiguously.
+3. Verify print labels and their spatial associations.
+4. Have all braille checked by a qualified transcriber.
+5. Inspect editable layers and physical page geometry in Inkscape.
+6. Calibrate on the actual paper and embosser, then test-emboss and evaluate with tactile readers.
+
+## Testing
+
+Ordinary CI tests model integration with mocks and does not download the checkpoint. Real model execution is opt-in:
+
+~~~bash
+uv sync --extra dev --extra cpu --extra slimsam --extra semantic
+TACTILE_RUN_MODEL_SMOKE=1 uv run pytest -q -s tests/test_model_smoke.py
+~~~
+
+For AMD hardware, replace `--extra cpu` with `--extra rocm` on a compatible Linux host with ROCm 6.3. The manual CI input `run_rocm_model_smoke` uses a self-hosted runner labelled `amd-rocm`. A skipped hardware job does not validate GPU inference.

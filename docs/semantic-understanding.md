@@ -9,11 +9,12 @@ The feature is deliberately separate from upload preprocessing and from the defa
 ## Runtime and model
 
 - Model: `microsoft/Florence-2-base-ft`.
+- Immutable Hugging Face revision: `f6c1a25888ffc1d945ee8a1a77ac833c7303d46e` (pinned in `app/semantic.py`).
 - Task: `<DENSE_REGION_CAPTION>`.
 - Runtime: Hugging Face Transformers and PyTorch.
 - Model and processor are imported and loaded lazily on the first explicit run, then cached for the process.
 - Inference executes on the local application host. The image is not sent to the configured LiteLLM provider by this semantic step.
-- The first run may download model weights and model implementation files from Hugging Face. The model repository's custom Transformers implementation is loaded with `trust_remote_code=True`; only enable the feature when you accept that code-execution trust boundary.
+- The first run may download model weights and model implementation files from Hugging Face. The model repository's custom Transformers implementation is loaded with `trust_remote_code=True`. The immutable revision pin prevents the default branch from silently moving, but it does not make the custom code intrinsically safe; review that code and accept the code-execution trust boundary before enabling the feature.
 - Inference uses AMD ROCm when the ROCm extra and a compatible AMD runtime are available; otherwise it uses CPU. The model currently uses float32 inference. Memory use and latency depend on the host and image size.
 
 Install the optional dependency group:

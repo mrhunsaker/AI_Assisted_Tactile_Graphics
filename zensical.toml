@@ -16,7 +16,9 @@ nav = [
   { "User Guide" = "user-guide.md" },
   { "Local Figure Preprocessing" = "preprocessing.md" },
   { "Semantic Diagram Understanding" = "semantic-understanding.md" },
+  { "SlimSAM Conversion" = "slimsam.md" },
   { Providers = "providers.md" },
+  { Accessibility = "accessibility.md" },
   { "SVG Safety and Validation" = "validation.md" },
   { Development = "development.md" },
 ]

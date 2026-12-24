@@ -53,7 +53,13 @@ Select Generate new SVG. The application assembles the prompt, source payload, o
 
 For raster input, the configured model must accept images. For SVG input, the source is included as text. The progress area shows application stages and streamed model output.
 
-## 5. Inspect the generated result
+## 5. Alternative local SlimSAM conversion
+
+SlimSAM is a separate, opt-in local segmentation route for raster uploads. It does not call the configured LLM provider and is not run during upload or the default LLM generation workflow. Install it with the `slimsam` extra and the selected PyTorch backend (`rocm` on a compatible AMD Linux host, or `cpu` for CPU inference), then select **Run SlimSAM Conversion**. The checkpoint is loaded lazily on the first button press and cached for the process. See [SlimSAM conversion](slimsam.md) for its point-prompt strategy, model pin, and limitations.
+
+The resulting masks and vector geometry are a starting point for review, not verified object segmentation. Inspect every region and label, and treat any generated braille as preliminary uncontracted English mapping rather than complete UEB transcription.
+
+## 6. Inspect the generated result
 
 Inspect the SVG preview and the structural validation report. Review every error and warning; a green/no-error report is not a guarantee of tactile quality. The app's SVG safety gate blocks selected unsafe content before it presents the result.
 
@@ -65,13 +71,13 @@ Open the downloaded SVG in Inkscape and inspect:
 - Label clearance and collision behavior.
 - Whether the figure communicates the intended information by touch.
 
-## 6. Refine the result
+## 7. Refine the result
 
 Enter specific feedback and select Refine current SVG. The next request includes the immutable original source, the previous generated SVG, and the new feedback. This makes the previous SVG a revision reference while preserving the original figure as the source of truth.
 
 If generation fails, the previously stored SVG remains available. A new upload resets the iteration history for that page.
 
-## 7. Download the artifacts
+## 8. Download the artifacts
 
 ### SVG
 Download the generated SVG only after it passes the active-content safety gate and has no structural validation errors. Warnings remain visible but do not automatically block download. Treat every output as a draft until reviewed in Inkscape and physically test-embossed.
@@ -81,11 +87,11 @@ The worksheet lists accepted OCR labels, confidence estimates, and analysis-imag
 
 The worksheet is deliberately not auto-transcribed, not emboss-ready, and not a substitute for a full companion embossing document.
 
-## 8. Prompt and progress inspection
+## 9. Prompt and progress inspection
 
 The progress panel distinguishes application status messages from streamed model output. Expand the prompt-inspection area to see the assembled text prompt. Image attachments are not rendered inside that text field. The application does not display private model reasoning or hidden chain-of-thought.
 
-## 9. Production review checklist
+## 10. Production review checklist
 
 - [ ] Source content and spatial relationships are accurate.
 - [ ] Every OCR label is verified against the original.
