@@ -308,8 +308,12 @@ def studio() -> None:
         except ClientDisconnected:
             pass
         except Exception as exc:
-            await log(f"ERROR: {type(exc).__name__}: {exc}")
-            report_error("Generation failed. Check the processing log, then verify provider credentials and connectivity.")
+            if not state["cleanup_pending"]:
+                try:
+                    await log(f"ERROR: {type(exc).__name__}: {exc}")
+                    report_error("Generation failed. Check the processing log, then verify provider credentials and connectivity.")
+                except ClientDisconnected:
+                    pass
         finally:
             state["busy"] = False
             # Disconnect callbacks can make subsequent UI updates raise. Remove
@@ -423,8 +427,12 @@ def studio() -> None:
         except ClientDisconnected:
             pass
         except Exception as exc:
-            await log(f"ERROR: {type(exc).__name__}: {exc}")
-            report_error("SlimSAM conversion failed. Check the processing log and model availability.")
+            if not state["cleanup_pending"]:
+                try:
+                    await log(f"ERROR: {type(exc).__name__}: {exc}")
+                    report_error("SlimSAM conversion failed. Check the processing log and model availability.")
+                except ClientDisconnected:
+                    pass
         finally:
             state["busy"] = False
             if state["cleanup_pending"]:
@@ -483,6 +491,8 @@ def studio() -> None:
         except ClientDisconnected:
             pass
         except Exception as exc:
+            if state["cleanup_pending"]:
+                return
             state["analysis_report"]["semantic"] = {
                 "status": "unavailable", "regions": [], "review_required": True,
                 "message": f"Local semantic analysis failed: {type(exc).__name__}: {exc}",
@@ -574,6 +584,8 @@ def studio() -> None:
                     + ("completed." if result["status"] == "complete" else "skipped for vector SVG input.")
                 )
             except Exception as exc:
+                if state["cleanup_pending"]:
+                    raise ClientDisconnected
                 state["analysis_report"] = {
                     "status": "unavailable",
                     "message": f"Local preprocessing could not complete: {type(exc).__name__}: {exc}",
@@ -606,7 +618,7 @@ def studio() -> None:
     prompt_preview = None
 
     def set_prompt_preview(value: str) -> None:
-        if prompt_preview is not None:
+        if prompt_preview is not None and not state["cleanup_pending"]:
             prompt_preview.value = value
             prompt_preview.update()
 
