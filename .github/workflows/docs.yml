@@ -9,7 +9,7 @@ on:
       - "pyproject.toml"
       - ".github/workflows/docs.yml"
   push:
-    branches: [main, feat/nicegui-tactile-graphics-studio, feat/local-figure-analysis-and-generation-telemetry]
+    branches: [main]
     paths:
       - "docs/**"
       - "zensical.toml"

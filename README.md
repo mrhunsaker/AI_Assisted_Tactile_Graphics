@@ -53,7 +53,7 @@ To enable optional local semantic analysis, install its separate inference depen
 uv sync --extra vision --extra rocm --extra semantic
 ~~~
 
-The first semantic run downloads the Florence-2 Base FT model and its Transformers implementation from Hugging Face at a pinned repository revision. Model code is loaded with Transformers' trust_remote_code option, so this feature should only be enabled when that code-execution trust boundary is acceptable. Inference runs on the local host; the semantic stage does not send the source image to the configured LLM provider. See [Semantic diagram understanding](docs/semantic-understanding.md).
+The first semantic run downloads the Florence-2 Base FT model and its Transformers implementation from Hugging Face at the immutable revision `f6c1a25888ffc1d945ee8a1a77ac833c7303d46e`. Model code is loaded with Transformers' trust_remote_code option, so this feature should only be enabled when that code-execution trust boundary is acceptable. Inference runs on the local host; the semantic stage does not send the source image to the configured LLM provider. See [Semantic diagram understanding](docs/semantic-understanding.md).
 
 To enable the optional SlimSAM route, install its separate inference dependencies as well:
 
@@ -61,7 +61,7 @@ To enable the optional SlimSAM route, install its separate inference dependencie
 uv sync --extra vision --extra rocm --extra semantic --extra slimsam
 ~~~
 
-The model checkpoint is fetched from Hugging Face at a pinned repository revision and cached locally on the first **Run SlimSAM Conversion** button press, not during installation, startup, upload, or the default LLM workflow. The conversion runs locally after the checkpoint is available. The SVG's braille is a preliminary uncontracted English character mapping (letters, digits, and limited punctuation), not a complete UEB translator; verify and correct it with a qualified braille transcriber before production.
+The model checkpoint is fetched from Hugging Face at the immutable revision `79c09c1ce6b4ae51f00634ed171d9b8e888f6911` and cached locally on the first **Run SlimSAM Conversion** button press, not during installation, startup, upload, or the default LLM workflow. The conversion runs locally after the checkpoint is available. The SVG's braille is a preliminary uncontracted English character mapping (letters, digits, and limited punctuation), not a complete UEB translator; verify and correct it with a qualified braille transcriber before production.
 
 ## Output page and embosser profiles
 

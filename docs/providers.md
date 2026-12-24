@@ -23,7 +23,7 @@ LLM_PROVIDER=openai
 LLM_MODEL=gpt-4o
 OPENAI_API_KEY=replace-with-your-key
 HOST=127.0.0.1
-PORT=8080
+PORT=7572
 LLM_SUPPORTS_VISION=true
 ~~~
 

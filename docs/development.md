@@ -45,18 +45,18 @@ npm test
 
 The GitHub Actions workflow runs Python 3.12, compilation, pytest, Ruff, and Node 24 XML validator tests. The documentation workflow builds the documentation configurations and deploys the Zensical site from main.
 
-The unit tests mock PaddleOCR where appropriate. Semantic unit tests cover region normalization and geometric OCR overlap hints without loading model weights; CI does not run Florence-2 inference. They verify configuration and data conversion without downloading or executing the full OCR models. CI does not establish real-world OCR accuracy or localization performance.
+The unit tests mock PaddleOCR where appropriate. Semantic unit tests cover region normalization and geometric OCR overlap hints without loading model weights. Ordinary CI does not run full Florence-2 or SlimSAM inference; those real-checkpoint smoke tests are opt-in CPU or AMD ROCm jobs. Unit and smoke tests do not establish real-world OCR accuracy, localization performance, semantic correctness, or tactile quality.
 
 ### Optional real-model smoke tests
 
 The model checkpoints are intentionally not downloaded or executed in ordinary CI. To verify the actual SlimSAM and Florence-2 checkpoints on a machine with sufficient memory and network access:
 
 ~~~bash
-uv sync --extra cpu --extra slimsam --extra semantic
-TACTILE_RUN_MODEL_SMOKE=1 pytest -q tests/test_model_smoke.py
+uv sync --extra dev --extra cpu --extra slimsam --extra semantic
+TACTILE_RUN_MODEL_SMOKE=1 uv run pytest -q -s tests/test_model_smoke.py
 ~~~
 
-For AMD GPU inference, replace `--extra cpu` with `--extra rocm` on a Linux host with a compatible AMD GPU and ROCm driver. This command downloads the model code and weights from Hugging Face on first use and runs local inference. Florence-2 currently uses Transformers `trust_remote_code=True`; review the model repository and pin a reviewed revision before using it in a controlled production environment. The smoke tests verify that inference executes, not segmentation quality or tactile correctness.
+For AMD GPU inference, replace `--extra cpu` with `--extra rocm` on a Linux host with a compatible AMD GPU and ROCm 6.3 driver/runtime. Verify the runtime before running inference with `uv run python -c 'import torch; print(torch.version.hip, torch.cuda.is_available())'`. The CI workflow also offers `run_rocm_model_smoke`, which requires a self-hosted Linux x64 runner labelled `amd-rocm`; a skipped hardware job is not a successful hardware test. These commands download the pinned model code and weights from Hugging Face on first use and run inference locally. Florence-2 uses Transformers `trust_remote_code=True` and is pinned to the immutable Hugging Face revision `f6c1a25888ffc1d945ee8a1a77ac833c7303d46e`; SlimSAM is pinned to `79c09c1ce6b4ae51f00634ed171d9b8e888f6911`. Revision pinning prevents a moving branch from silently changing the downloaded code or weights, but it is not a substitute for reviewing the model repository's custom code. The smoke tests verify that inference executes, not segmentation quality or tactile correctness.
 
 ## Dependency lockfiles
 
@@ -69,7 +69,7 @@ After the lockfiles are merged, CI should install from them using `uv sync --loc
 ## 4. Build documentation
 
 ~~~bash
-pip install -e '.[docs]'
+uv sync --extra docs
 mkdocs build
 zensical build
 ~~~

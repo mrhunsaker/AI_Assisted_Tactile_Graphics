@@ -38,12 +38,12 @@ For optional local Florence-2 semantic region analysis:
 uv sync --extra vision --extra rocm --extra semantic
 ~~~
 
-For CPU-only inference, use `uv sync --extra vision --extra cpu --extra semantic` instead. Do not install generic PyPI PyTorch wheels for AMD GPU use. The first explicit semantic-analysis run downloads the Florence-2 model and its Transformers implementation from Hugging Face. Transformers loads the model repository's custom code with `trust_remote_code=True`; this is a local code-execution trust boundary. Semantic inference itself runs locally and does not send the image to the configured LLM provider. See [Semantic diagram understanding](semantic-understanding.md).
+For CPU-only inference, use `uv sync --extra vision --extra cpu --extra semantic` instead. Do not install generic PyPI PyTorch wheels for AMD GPU use. The first explicit semantic-analysis run downloads the Florence-2 model and its Transformers implementation from Hugging Face. Transformers loads the model repository's custom code with `trust_remote_code=True`; this is a local code-execution trust boundary. Semantic inference itself runs locally and does not send the image to the configured LLM provider. The optional SlimSAM route is separately installed with `uv sync --extra vision --extra rocm --extra slimsam` (add `--extra semantic` only if Florence-2 is also needed); it is loaded only when the user selects **Run SlimSAM Conversion**. See [Semantic diagram understanding](semantic-understanding.md) and [SlimSAM conversion](slimsam.md).
 
 For the documentation toolchain:
 
 ~~~bash
-pip install -e '.[docs]'
+uv sync --extra docs
 ~~~
 
 ## 3. AMD ROCm and CPU-only model runtimes
@@ -111,11 +111,11 @@ The repository maintains MkDocs and Zensical configurations. GitHub Actions vali
 | Provider authentication error | Check the provider-specific key name and account/model access |
 | Ollama connection failure | Confirm Ollama is running and OLLAMA_API_BASE is reachable |
 | Model rejects image content | Select a vision-capable model; check LLM_SUPPORTS_VISION |
-| OCR says not installed | Install pip install -e '.[vision]' in the active virtual environment |
+| OCR says not installed | Run `uv sync --extra vision --extra rocm` (or `--extra cpu` for CPU-only setup) |
 | OCR says unavailable | Check ONNX Runtime installation, first-run network/model download, cache permissions, and logs |
 | Analysis fails on large image | Source image exceeds the 40 MP analysis safety limit |
 | SVG upload rejected | Inspect XML and remove active elements, event handlers, or external references |
-| Node tests fail | Use Node.js 24+, then run npm install and npm test |
+| Node tests fail | Use Node.js 24+, then run `npm install` and `npm test` (use `npm ci` after `package-lock.json` is committed) |
 | Documentation build fails | Install the docs extra and run the build command for the failing configuration |
 
 ## 9. Deployment and privacy
