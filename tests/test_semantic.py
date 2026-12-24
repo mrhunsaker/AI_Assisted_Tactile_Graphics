@@ -112,7 +112,7 @@ def test_florence_inference_pipeline_runs_with_mocked_runtime(tmp_path, monkeypa
 
 def test_florence_loader_pins_model_and_processor_to_reviewed_revision(monkeypatch):
     import sys
-    from types import ModuleType, SimpleNamespace
+    from types import ModuleType
     from unittest.mock import patch
 
     from app import semantic
