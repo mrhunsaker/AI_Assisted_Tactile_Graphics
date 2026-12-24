@@ -97,3 +97,30 @@ def test_semantic_disconnect_skips_client_component_updates():
     assert 'if state["cleanup_pending"]:' in finalizer
     assert finalizer.index("else:") < finalizer.index("generate_button.enable()")
     assert "semantic_button.enable()" in finalizer
+
+
+def test_disconnect_exception_is_handled_by_each_async_operation():
+    source = (Path(__file__).resolve().parents[1] / "app" / "main.py").read_text(
+        encoding="utf-8"
+    )
+    assert "class ClientDisconnected(Exception):" in source
+    assert source.count("except ClientDisconnected:") >= 4
+    assert "if state[\"cleanup_pending\"]:\n                raise ClientDisconnected" in source
+
+
+def test_generation_and_slimsam_finalizers_skip_ui_updates_after_disconnect():
+    source = (Path(__file__).resolve().parents[1] / "app" / "main.py").read_text(
+        encoding="utf-8"
+    )
+    for start, end in [
+        ("    async def generate(", "    async def generate_slimsam"),
+        ("    async def generate_slimsam", "    async def run_semantic"),
+        ("    async def on_upload", "    prompt_preview = None"),
+    ]:
+        section = source.split(start, 1)[1].split(end, 1)[0]
+        finalizer = section.rsplit("finally:", 1)[1]
+        assert 'if state[\"cleanup_pending\"]:' in finalizer
+        assert "else:" in finalizer
+        assert finalizer.index("else:") < finalizer.index(
+            "output_frame.props" if "output_frame.props" in finalizer else "generate_button.enable()"
+        )
