@@ -93,7 +93,9 @@ After [the optional model-runtime test PR](https://github.com/mrhunsaker/AI_Assi
 2. Select **Run workflow** on the `main` branch.
 3. Enable **run_model_smoke** and start the workflow. Leave it disabled for ordinary CI runs.
 4. Confirm the **Optional SlimSAM and Florence-2 runtime smoke tests** job completes successfully. The job downloads model checkpoints and can take substantially longer than the regular test suite.
-5. If it fails, inspect the failed step's log before changing model code or dependency constraints. A successful smoke test confirms that inference executes; it does not establish segmentation quality, semantic accuracy, or tactile correctness.
+5. If it fails, inspect the failed step's log before changing model code or dependency constraints. A successful CPU smoke test confirms that inference executes; it does not establish segmentation quality, semantic accuracy, or tactile correctness.
+
+For actual AMD hardware validation, register a Linux x64 self-hosted GitHub Actions runner with the custom label `amd-rocm`, a compatible AMD GPU, and the ROCm 6.3 host runtime/driver. Then run **Actions → CI** on `main`, enable **run_rocm_model_smoke**, and confirm the **AMD ROCm SlimSAM and Florence-2 hardware smoke tests** job completes. This job asserts `torch.version.hip` is present and `torch.cuda.is_available()` is true before downloading checkpoints and running inference. It remains opt-in and will not run on GitHub-hosted CPU runners.
 
 To run the same test locally after installing the optional dependencies:
 

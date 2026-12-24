@@ -5,7 +5,12 @@ on:
   workflow_dispatch:
     inputs:
       run_model_smoke:
-        description: "Download optional SlimSAM and Florence-2 checkpoints and run real inference smoke tests"
+        description: "Download optional SlimSAM and Florence-2 checkpoints and run CPU inference smoke tests"
+        required: false
+        type: boolean
+        default: false
+      run_rocm_model_smoke:
+        description: "Run real SlimSAM and Florence-2 inference on a self-hosted AMD ROCm runner"
         required: false
         type: boolean
         default: false
@@ -95,3 +100,23 @@ jobs:
         env:
           TACTILE_RUN_MODEL_SMOKE: "1"
         run: pytest -q -s tests/test_model_smoke.py
+
+  rocm-model-smoke:
+    name: AMD ROCm SlimSAM and Florence-2 hardware smoke tests
+    if: github.event_name == 'workflow_dispatch' && inputs.run_rocm_model_smoke
+    runs-on: [self-hosted, linux, x64, amd-rocm]
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+      - name: Install optional inference dependencies
+        run: uv sync --extra dev --extra rocm --extra slimsam --extra semantic
+      - name: Require a working AMD ROCm PyTorch runtime
+        run: |
+          uv run python -c 'import torch; print("HIP:", torch.version.hip); print("GPU available:", torch.cuda.is_available()); assert torch.version.hip is not None and torch.cuda.is_available(), "Expected a working AMD ROCm runtime"'
+      - name: Download checkpoints and run real AMD inference
+        env:
+          TACTILE_RUN_MODEL_SMOKE: "1"
+        run: uv run pytest -q -s tests/test_model_smoke.py
