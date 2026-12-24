@@ -45,7 +45,7 @@ def test_uploader_has_programmatic_name_and_validation_report_region():
     source = APP.read_text(encoding="utf-8")
     assert 'role="group" aria-label="Upload original image file"' in source
     assert 'ui.button("Choose image file", color="primary")' in source
-    assert 'display: none !important' in source
+    assert ".q-uploader__header{display:none!important}" in source
     assert 'Choose original image file' not in source
     assert "text_color=" not in source
     assert 'role="region" aria-label="SVG structural validation report"' in source
