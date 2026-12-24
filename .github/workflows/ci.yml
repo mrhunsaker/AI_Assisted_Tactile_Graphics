@@ -28,9 +28,11 @@ jobs:
       - name: Audit installed Python dependencies
         run: |
           python -m pip install --upgrade pip-audit
-          # orjson 3.13.0 has no upstream-fixed release for these advisories yet.
-          # Remove these temporary exclusions as soon as a fixed orjson release is available.
+          # Pillow 13.0.0 and orjson 3.13.0 have advisories with no fixed
+          # release available from the configured package index yet. Remove
+          # these temporary exclusions as soon as fixed releases are available.
           pip-audit --skip-editable \\
+            --ignore-vuln CVE-2026-137940 \\
             --ignore-vuln PYSEC-2026-4403 \\
             --ignore-vuln PYSEC-2026-4404 \\
             --ignore-vuln PYSEC-2026-4405 \\
