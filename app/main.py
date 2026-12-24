@@ -776,4 +776,4 @@ def studio() -> None:
 
 
 settings.validate()
-ui.run(host=settings.host, port=settings.port, title="Tactile Graphics Studio", reload=False)
+ui.run(host=settings.host, port=settings.port, title="Tactile Graphics Studio", language="en-US", reload=False)
