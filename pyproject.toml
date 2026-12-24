@@ -20,7 +20,7 @@ tactile-diagram-generator = "app.cli:main"
 
 [project.optional-dependencies]
 dev = ["pytest>=8", "ruff>=0.9", "numpy>=1.26,<2", "opencv-python-headless>=4.10"]
-vision = ["rapidocr==3.10.0", "onnxruntime>=1.20", "numpy>=1.26,<2", "opencv-python-headless>=4.10"]
+vision = ["rapidocr==3.10.1", "onnxruntime>=1.20", "numpy>=1.26,<2", "opencv-python-headless>=4.10"]
 slimsam = ["transformers>=4.51,<6", "numpy>=1.26,<2", "opencv-python-headless>=4.10"]
 semantic = ["transformers>=4.51,<6", "numpy>=1.26,<2", "einops>=0.8"]
 docs = ["mkdocs>=1.6,<2", "mkdocs-material>=9", "zensical>=0.0.37", "catppuccin-zensical==0.2.3"]
