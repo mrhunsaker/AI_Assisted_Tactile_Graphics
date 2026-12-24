@@ -14,19 +14,15 @@ The feature is deliberately separate from upload preprocessing and from the defa
 - Model and processor are imported and loaded lazily on the first explicit run, then cached for the process.
 - Inference executes on the local application host. The image is not sent to the configured LiteLLM provider by this semantic step.
 - The first run may download model weights and model implementation files from Hugging Face. The model repository's custom Transformers implementation is loaded with `trust_remote_code=True`; only enable the feature when you accept that code-execution trust boundary.
-- The initial implementation uses CPU-compatible float32 inference. Memory use and latency depend on the host and image size.
+- Inference uses AMD ROCm when the ROCm extra and a compatible AMD runtime are available; otherwise it uses CPU. The model currently uses float32 inference. Memory use and latency depend on the host and image size.
 
 Install the optional dependency group:
 
 ```bash
-uv sync --extra vision --extra semantic
+uv sync --extra vision --extra rocm --extra semantic
 ```
 
-Or with pip:
-
-```bash
-pip install -e '.[vision,semantic]'
-```
+For CPU-only inference, replace `--extra rocm` with `--extra cpu`. Use uv for these model extras so the explicit CPU/ROCm PyTorch wheel source is honored; pip does not read `tool.uv.sources`.
 
 ## Data flow
 

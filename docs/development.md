@@ -2,12 +2,12 @@
 
 ## 1. Environment
 
-Use Python 3.14 or newer. For the Python app and tests:
+Use Python 3.12.x for the configured ROCm 6.3 PyTorch wheels. For the Python app and tests:
 
 ~~~bash
 python -m venv .venv
 source .venv/bin/activate
-pip install -e '.[dev,vision,semantic]'
+uv sync --extra dev --extra vision --extra rocm --extra semantic --extra slimsam
 ~~~
 
 Node.js 24 or newer is required for the Node validator tests. Documentation dependencies are in the docs extra.
@@ -43,7 +43,7 @@ npm install
 npm test
 ~~~
 
-The GitHub Actions workflow runs Python 3.14, compilation, pytest, Ruff, and Node 24 XML validator tests. The documentation workflow builds the documentation configurations and deploys the Zensical site from main.
+The GitHub Actions workflow runs Python 3.12, compilation, pytest, Ruff, and Node 24 XML validator tests. The documentation workflow builds the documentation configurations and deploys the Zensical site from main.
 
 The unit tests mock PaddleOCR where appropriate. Semantic unit tests cover region normalization and geometric OCR overlap hints without loading model weights; CI does not run Florence-2 inference. They verify configuration and data conversion without downloading or executing the full OCR models. CI does not establish real-world OCR accuracy or localization performance.
 
@@ -52,11 +52,11 @@ The unit tests mock PaddleOCR where appropriate. Semantic unit tests cover regio
 The model checkpoints are intentionally not downloaded or executed in ordinary CI. To verify the actual SlimSAM and Florence-2 checkpoints on a machine with sufficient memory and network access:
 
 ~~~bash
-pip install -e '.[slimsam,semantic]'
+uv sync --extra cpu --extra slimsam --extra semantic
 TACTILE_RUN_MODEL_SMOKE=1 pytest -q tests/test_model_smoke.py
 ~~~
 
-This command downloads the model code and weights from Hugging Face on first use and runs local inference. Florence-2 currently uses Transformers `trust_remote_code=True`; review the model repository and pin a reviewed revision before using it in a controlled production environment. The smoke tests verify that inference executes, not segmentation quality or tactile correctness.
+For AMD GPU inference, replace `--extra cpu` with `--extra rocm` on a Linux host with a compatible AMD GPU and ROCm driver. This command downloads the model code and weights from Hugging Face on first use and runs local inference. Florence-2 currently uses Transformers `trust_remote_code=True`; review the model repository and pin a reviewed revision before using it in a controlled production environment. The smoke tests verify that inference executes, not segmentation quality or tactile correctness.
 
 ## Dependency lockfiles
 

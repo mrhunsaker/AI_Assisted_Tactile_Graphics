@@ -14,6 +14,8 @@ from typing import Any
 
 from PIL import Image, ImageOps
 
+from app.torch_device import select_torch_device
+
 MODEL_ID = "Zigeng/SlimSAM-uniform-77"
 PAGE_WIDTH_MM = 215.9
 PAGE_HEIGHT_MM = 279.4
@@ -60,16 +62,11 @@ def _load_model():
             except ImportError as exc:
                 raise RuntimeError(
                     "SlimSAM is optional. Install it with "
-                    "`uv sync --extra slimsam` before using this button."
+                    "`uv sync --extra rocm --extra slimsam` (AMD ROCm) or `uv sync --extra cpu --extra slimsam` (CPU only) before using this button."
                 ) from exc
             processor = SamProcessor.from_pretrained(MODEL_ID)
             model = SamModel.from_pretrained(MODEL_ID)
-            if torch.cuda.is_available():
-                device = torch.device("cuda")
-            elif hasattr(torch.backends, "mps") and torch.backends.mps.is_available():
-                device = torch.device("mps")
-            else:
-                device = torch.device("cpu")
+            device = select_torch_device(torch)
             model.to(device)
             model.eval()
             _MODEL = (torch, processor, model, device)

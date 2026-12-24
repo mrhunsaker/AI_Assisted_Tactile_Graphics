@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "ai-assisted-tactile-graphics"
 version = "0.1.0"
 description = "Human-reviewed AI-assisted tactile graphics studio"
-requires-python = ">=3.14"
+requires-python = ">=3.12,<3.13"
 dependencies = [
   "nicegui>=2.0,<3",
   "litellm>=1.60",
@@ -19,11 +19,19 @@ dependencies = [
 tactile-diagram-generator = "app.cli:main"
 
 [project.optional-dependencies]
-dev = ["pytest>=8", "ruff>=0.9", "numpy>=1.26", "opencv-python-headless>=4.10"]
-vision = ["rapidocr==3.10.0", "onnxruntime>=1.20", "opencv-python-headless>=4.10"]
-slimsam = ["transformers>=4.51,<5", "torch>=2.2", "numpy>=1.26", "opencv-python-headless>=4.10"]
-semantic = ["transformers>=4.51,<5", "torch>=2.2", "einops>=0.8", "timm>=1.0"]
+dev = ["pytest>=8", "ruff>=0.9", "numpy>=1.26,<2", "opencv-python-headless>=4.10"]
+vision = ["rapidocr==3.10.0", "onnxruntime>=1.20", "numpy>=1.26,<2", "opencv-python-headless>=4.10"]
+slimsam = ["transformers>=4.51,<5", "numpy>=1.26,<2", "opencv-python-headless>=4.10"]
+semantic = ["transformers>=4.51,<5", "numpy>=1.26,<2", "einops>=0.8"]
 docs = ["mkdocs>=1.6,<2", "mkdocs-material>=9", "zensical>=0.0.37", "catppuccin-zensical==0.2.3"]
+cpu = ["torch>=2.6.0", "torchvision>=0.21.0", "timm>=1.0", "numpy>=1.26,<2"]
+rocm = [
+  "torch>=2.6.0; sys_platform == 'linux'",
+  "torchvision>=0.21.0; sys_platform == 'linux'",
+  "timm>=1.0; sys_platform == 'linux'",
+  "numpy>=1.26,<2",
+  "pytorch-triton-rocm>=3.3,<3.6; sys_platform == 'linux'",
+]
 
 [tool.setuptools]
 packages = ["app"]
@@ -34,3 +42,28 @@ testpaths = ["tests"]
 
 [tool.ruff.lint]
 ignore = ["BLE001"]
+
+[tool.uv]
+package = true
+conflicts = [[{ extra = "cpu" }, { extra = "rocm" }]]
+
+[tool.uv.sources]
+torch = [
+  { index = "pytorch-cpu", extra = "cpu" },
+  { index = "pytorch-rocm", extra = "rocm", marker = "sys_platform == 'linux'" },
+]
+torchvision = [
+  { index = "pytorch-cpu", extra = "cpu" },
+  { index = "pytorch-rocm", extra = "rocm", marker = "sys_platform == 'linux'" },
+]
+pytorch-triton-rocm = { index = "pytorch-rocm", extra = "rocm", marker = "sys_platform == 'linux'" }
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[[tool.uv.index]]
+name = "pytorch-rocm"
+url = "https://download.pytorch.org/whl/rocm6.3"
+explicit = true

@@ -35,7 +35,7 @@ The engine is created lazily and cached for reuse in the application process. Th
 Install the full vision stack:
 
 ~~~bash
-pip install -e '.[vision]'
+uv sync --extra vision --extra rocm
 ~~~
 
 This extra includes RapidOCR, ONNX Runtime, and headless OpenCV. If RapidOCR is missing, the report returns not_installed. If initialization, model download, ONNX loading, or inference fails, the report returns unavailable. A successful OCR run with no candidates returns no_text_detected. These conditions are distinct in the JSON report.
@@ -72,7 +72,7 @@ The UI shows each region description and its approximate box. The app may also s
 The semantic extra is installed with:
 
 ~~~bash
-uv sync --extra vision --extra semantic
+uv sync --extra vision --extra rocm --extra semantic
 ~~~
 
 Model weights and custom model implementation files may be downloaded from Hugging Face on first use. Transformers loads the repository implementation with `trust_remote_code=True`, which is an explicit code-execution trust boundary. The source image is processed locally and is not sent to the configured LLM provider by this stage. See [Semantic diagram understanding](semantic-understanding.md) for model details, limitations, privacy and evaluation guidance.

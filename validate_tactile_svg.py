@@ -1,6 +1,6 @@
 """
 Standalone & importable validator for BANA 2022 / NLS Spec 800 tactile SVG files.
-Targets Python 3.14+ (uses native lazy annotations, no __future__ import needed).
+Targets Python 3.12 and uses standard runtime-evaluated type annotations.
 """
 
 import argparse
@@ -10,6 +10,7 @@ import re
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, Literal
+from xml.etree.ElementTree import Element
 
 from defusedxml import ElementTree as ET
 from defusedxml.common import DefusedXmlException
@@ -256,7 +257,7 @@ def _sample_path_points(data: str) -> list[tuple[float, float]]:
     return points
 
 
-def approx_bbox(elem: ET.Element, default_unit: str) -> tuple[float, float, float, float] | None:
+def approx_bbox(elem: Element, default_unit: str) -> tuple[float, float, float, float] | None:
     """Compute a conservative axis-aligned bounding box in mm.
 
     Supports common primitive geometry plus paths and point-list shapes. Curves
@@ -348,10 +349,10 @@ def _parse_svg_transform(value: str) -> list[tuple[str, list[float]]] | None:
 
 def _apply_svg_transforms(
     bbox: tuple[float, float, float, float],
-    ancestors: list[ET.Element],
+    ancestors: list[Element],
     default_unit: str,
     *,
-    skip_element: ET.Element | None = None,
+    skip_element: Element | None = None,
 ) -> tuple[float, float, float, float] | None:
     """Apply affine transforms; optionally leave the outer SVG transform for post-viewBox mapping."""
     points = [(bbox[0], bbox[1]), (bbox[0], bbox[3]), (bbox[2], bbox[1]), (bbox[2], bbox[3])]
@@ -427,7 +428,7 @@ def _viewbox_mapping(
     return scale, scale, extra_x * x_factor - viewbox[0] * scale, extra_y * y_factor - viewbox[1] * scale
 
 
-def _ancestor_chain(element: ET.Element | None, parent_map: dict[ET.Element, ET.Element]):
+def _ancestor_chain(element: Element | None, parent_map: dict[Element, Element]):
     while element is not None:
         yield element
         element = parent_map.get(element)
@@ -604,7 +605,7 @@ def validate_tactile_svg(
 
     # VR-02: All layers editable in Inkscape
     top_groups = [el for el in root if local_tag(el.tag) == "g"]
-    layer_labels: dict[str, ET.Element] = {}
+    layer_labels: dict[str, Element] = {}
     for g in top_groups:
         gid = g.get("id")
         groupmode = g.get(f"{{{INKSCAPE_NS}}}groupmode")
@@ -684,7 +685,7 @@ def validate_tactile_svg(
     parent_map = {child: parent for parent in root.iter() for child in parent}
     non_rendered_containers = {"defs", "clipPath", "mask", "marker", "pattern", "symbol"}
 
-    def inside_non_rendered_container(element: ET.Element) -> bool:
+    def inside_non_rendered_container(element: Element) -> bool:
         parent = parent_map.get(element)
         while parent is not None:
             if local_tag(parent.tag) in non_rendered_containers:
@@ -702,7 +703,7 @@ def validate_tactile_svg(
     ) or (1.0, 1.0, 0.0, 0.0)
     clearance_scale_x, clearance_scale_y = clearance_mapping[:2]
 
-    def transformed_bbox(element: ET.Element) -> tuple[float, float, float, float] | None:
+    def transformed_bbox(element: Element) -> tuple[float, float, float, float] | None:
         bbox = approx_bbox(element, default_unit)
         if bbox is None:
             return None

@@ -69,10 +69,14 @@ def test_florence_inference_pipeline_runs_with_mocked_runtime(tmp_path, monkeypa
     source = tmp_path / "source.png"
     Image.new("RGB", (40, 30), "white").save(source)
 
+    class FakeTensor:
+        def to(self, _device):
+            return self
+
     class FakeProcessor:
         def __call__(self, **kwargs):
             assert kwargs["text"] == semantic.TASK
-            return {"input_ids": "ids", "pixel_values": "pixels"}
+            return {"input_ids": FakeTensor(), "pixel_values": FakeTensor()}
 
         def batch_decode(self, _generated, **_kwargs):
             return ["decoded"]
@@ -86,9 +90,11 @@ def test_florence_inference_pipeline_runs_with_mocked_runtime(tmp_path, monkeypa
             }
 
     class FakeModel:
+        device = "cpu"
+
         def generate(self, **kwargs):
-            assert kwargs["input_ids"] == "ids"
-            assert kwargs["pixel_values"] == "pixels"
+            assert isinstance(kwargs["input_ids"], FakeTensor)
+            assert isinstance(kwargs["pixel_values"], FakeTensor)
             return ["generated"]
 
     torch = ModuleType("torch")
