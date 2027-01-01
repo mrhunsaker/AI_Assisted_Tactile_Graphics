@@ -961,7 +961,7 @@ def studio() -> None:
                     ui.label("Paint or erase using normalized source-image pixel coordinates. Split separates disconnected components; merge unions selected mask slots.").classes("text-caption")
                     mask_region_select = ui.select(options={}, label="Mask region").classes("w-full")
                     mask_editor_panel = ui.column().classes("w-full")
-                    mask_mode = ui.select(options={"paint": "Paint foreground", "erase": "Erase foreground"}, value="paint", label="Brush action").classes("w-full")
+                    brush_mode = ui.select(options={"paint": "Paint foreground", "erase": "Erase foreground"}, value="paint", label="Brush action").classes("w-full")
                     with ui.row().classes("w-full"):
                         brush_x = ui.number("Start X", value=0, min=0).classes("w-1/5")
                         brush_y = ui.number("Start Y", value=0, min=0).classes("w-1/5")
