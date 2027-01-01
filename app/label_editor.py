@@ -83,6 +83,7 @@ def update_label(
         region_id=updated.get("region_id"),
         source=updated.get("source", "ocr"),
     )
+    validated = {**updated, **validated}
     validated["id"] = updated.get("id", f"label-{index + 1}")
     return [*labels[:index], validated, *labels[index + 1 :]]
 
@@ -106,7 +107,11 @@ def add_label(
         region_id=label.get("region_id"),
         source="manual",
     )
-    validated["id"] = f"manual-{len(labels) + 1}"
+    existing_ids = {str(item.get("id", "")) for item in labels}
+    suffix = 1
+    while f"manual-{suffix}" in existing_ids:
+        suffix += 1
+    validated["id"] = f"manual-{suffix}"
     return [*labels, validated]
 
 
