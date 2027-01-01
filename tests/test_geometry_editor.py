@@ -1,5 +1,6 @@
-import pytest
 from defusedxml import ElementTree as ET
+
+import pytest
 
 from app.geometry_editor import (
     edit_svg_element,
