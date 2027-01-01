@@ -389,7 +389,7 @@ def studio() -> None:
             with Image.open(state["analysis_image"]) as source:
                 width, height = source.size
             if kind == "box":
-                x1, y1, x2, y2 = (int(round(value or 0)) for value in (manual_x1.value, manual_y1.value, manual_x2.value, manual_y2.value))
+                x1, y1, x2, y2 = (round(value or 0) for value in (manual_x1.value, manual_y1.value, manual_x2.value, manual_y2.value))
                 if not (0 <= x1 < x2 <= width and 0 <= y1 < y2 <= height):
                     raise ValueError(f"Box coordinates must be ordered and inside the {width} × {height} image.")
                 prompt = {"kind": "box", "region": region, "x1": x1, "y1": y1, "x2": x2, "y2": y2}
