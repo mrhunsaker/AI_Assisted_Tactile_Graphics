@@ -334,7 +334,7 @@ def _select_mask(torch, processor, model, device, image, embedding, points, poin
         negative_hits = _mask_prompt_hits(binary, negative_points)
         box_hit = True
         if box is not None:
-            x1, y1, x2, y2 = (int(round(value)) for value in box)
+            x1, y1, x2, y2 = (round(value) for value in box)
             box_hit = bool(binary[max(0, y1):min(binary.shape[0], y2), max(0, x1):min(binary.shape[1], x2)].any())
         prompt_valid = (not positive_points or positive_hits > 0) and negative_hits == 0 and box_hit
         if 0.0008 <= fraction <= 0.45 and prompt_valid and (positive_points or box is not None):
@@ -637,7 +637,7 @@ def _manual_prompt_regions(prompts: list[dict[str, Any]], width: int, height: in
     regions: dict[str, dict[str, Any]] = {}
     for index, prompt in enumerate(prompts):
         if not isinstance(prompt, dict):
-            raise ValueError(f"Manual prompt {index + 1} must be an object.")
+            raise TypeError(f"Manual prompt {index + 1} must be an object.")
         name = str(prompt.get("region", "")).strip()
         kind = str(prompt.get("kind", "")).strip().lower()
         if not name:
