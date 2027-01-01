@@ -297,23 +297,23 @@ def _mask_prompt_hits(mask, points, radius: int = 4) -> int:
     return hits
 
 
-def _select_mask(torch, processor, model, device, image, embedding, points):
+def _select_mask(torch, processor, model, device, image, embedding, points, point_labels=None, box=None):
     """Return the tightest near-best SlimSAM candidate within the area limits."""
-    prompt_inputs = processor(
-        images=image,
-        input_points=[[points]],
-        input_labels=[[[1] * len(points)]],
-        return_tensors="pt",
-    )
-    input_points = prompt_inputs["input_points"].to(device)
-    input_labels = prompt_inputs["input_labels"].to(device)
+    processor_args = {"images": image, "return_tensors": "pt"}
+    if points:
+        processor_args["input_points"] = [[points]]
+        processor_args["input_labels"] = [[point_labels or [1] * len(points)]]
+    if box is not None:
+        processor_args["input_boxes"] = [[box]]
+    prompt_inputs = processor(**processor_args)
+    model_args = {"image_embeddings": embedding, "multimask_output": True}
+    if points:
+        model_args["input_points"] = prompt_inputs["input_points"].to(device)
+        model_args["input_labels"] = prompt_inputs["input_labels"].to(device)
+    if box is not None:
+        model_args["input_boxes"] = prompt_inputs["input_boxes"].to(device)
     with torch.inference_mode():
-        output = model(
-            image_embeddings=embedding,
-            input_points=input_points,
-            input_labels=input_labels,
-            multimask_output=True,
-        )
+        output = model(**model_args)
     masks = processor.post_process_masks(
         output.pred_masks.detach().cpu(),
         prompt_inputs["original_sizes"].cpu(),
@@ -327,9 +327,18 @@ def _select_mask(torch, processor, model, device, image, embedding, points):
         area = int(binary.sum())
         fraction = area / max(plane, 1)
         score = float(scores[index].detach().cpu())
-        prompt_hits = _mask_prompt_hits(binary, points)
-        if 0.0008 <= fraction <= 0.45 and prompt_hits:
-            candidates.append((score, prompt_hits, area, binary))
+        labels = point_labels or [1] * len(points)
+        positive_points = [point for point, label in zip(points, labels) if label == 1]
+        negative_points = [point for point, label in zip(points, labels) if label == 0]
+        positive_hits = _mask_prompt_hits(binary, positive_points)
+        negative_hits = _mask_prompt_hits(binary, negative_points)
+        box_hit = True
+        if box is not None:
+            x1, y1, x2, y2 = (int(round(value)) for value in box)
+            box_hit = bool(binary[max(0, y1):min(binary.shape[0], y2), max(0, x1):min(binary.shape[1], x2)].any())
+        prompt_valid = (not positive_points or positive_hits > 0) and negative_hits == 0 and box_hit
+        if 0.0008 <= fraction <= 0.45 and prompt_valid and (positive_points or box is not None):
+            candidates.append((score, positive_hits, area, binary))
     if not candidates:
         return None, 0.0
     # Prefer model confidence first, then prompt consistency; use smaller area
@@ -623,11 +632,58 @@ def _svg_from_masks(
     return "".join(parts)
 
 
+def _manual_prompt_regions(prompts: list[dict[str, Any]], width: int, height: int) -> list[dict[str, Any]]:
+    """Validate and group user-authored point/box prompts by semantic region."""
+    regions: dict[str, dict[str, Any]] = {}
+    for index, prompt in enumerate(prompts):
+        if not isinstance(prompt, dict):
+            raise ValueError(f"Manual prompt {index + 1} must be an object.")
+        name = str(prompt.get("region", "")).strip()
+        kind = str(prompt.get("kind", "")).strip().lower()
+        if not name:
+            raise ValueError(f"Manual prompt {index + 1} needs a region name.")
+        region = regions.setdefault(name.casefold(), {
+            "text": name, "confidence": 1.0, "x": 0, "y": 0, "width": 0, "height": 0,
+            "prompt_points": [], "prompt_labels": [], "prompt_box": None,
+        })
+        if kind in {"positive", "negative"}:
+            try:
+                x, y = float(prompt["x"]), float(prompt["y"])
+            except (KeyError, TypeError, ValueError) as exc:
+                raise ValueError(f"Manual {kind} point for {name!r} needs numeric X/Y coordinates.") from exc
+            if not math.isfinite(x) or not math.isfinite(y) or not (0 <= x < width and 0 <= y < height):
+                raise ValueError(f"Manual {kind} point for {name!r} is outside the {width} × {height} source image.")
+            region["prompt_points"].append((x, y))
+            region["prompt_labels"].append(1 if kind == "positive" else 0)
+        elif kind == "box":
+            try:
+                x1, y1, x2, y2 = (float(prompt[key]) for key in ("x1", "y1", "x2", "y2"))
+            except (KeyError, TypeError, ValueError) as exc:
+                raise ValueError(f"Manual box for {name!r} needs numeric X1/Y1/X2/Y2 coordinates.") from exc
+            if not all(math.isfinite(v) for v in (x1, y1, x2, y2)):
+                raise ValueError(f"Manual box for {name!r} contains non-finite coordinates.")
+            if not (0 <= x1 < x2 <= width and 0 <= y1 < y2 <= height):
+                raise ValueError(f"Manual box for {name!r} must be ordered and inside the {width} × {height} source image.")
+            if region["prompt_box"] is not None:
+                raise ValueError(f"Region {name!r} already has a box prompt; use one box per region.")
+            region["prompt_box"] = [x1, y1, x2, y2]
+            region.update(x=x1, y=y1, width=x2 - x1, height=y2 - y1)
+        else:
+            raise ValueError(f"Manual prompt {index + 1} has unsupported kind {kind!r}.")
+    for region in regions.values():
+        if not region["prompt_points"] and region["prompt_box"] is None:
+            raise ValueError(f"Region {region['text']!r} needs at least one positive point or a box.")
+        if region["prompt_points"] and not any(region["prompt_labels"]) and region["prompt_box"] is None:
+            raise ValueError(f"Region {region['text']!r} has negative points but no positive point or box.")
+    return list(regions.values())
+
+
 def generate_slimsam_svg(
     image_path: Path,
     analysis_report: dict[str, Any],
     reviewed_labels: list[dict[str, Any]] | None = None,
     output_config: dict[str, Any] | None = None,
+    manual_prompts: list[dict[str, Any]] | None = None,
 ) -> str:
     """Run label-guided SlimSAM segmentation; called only by the opt-in UI button."""
     import cv2
@@ -650,11 +706,22 @@ def generate_slimsam_svg(
         for item in labels
         if item.get("accepted", True) and str(item.get("text", "")).strip()
     ]
+    labels = _leader_anchors(labels, image, cv2) if labels else []
+    manual_regions = _manual_prompt_regions(manual_prompts or [], image.width, image.height)
+    for region in manual_regions:
+        existing = next((item for item in labels if item["text"].casefold() == region["text"].casefold()), None)
+        if existing is None:
+            labels.append(region)
+        else:
+            existing["prompt_points"].extend(region["prompt_points"])
+            existing.setdefault("prompt_labels", [1] * (len(existing["prompt_points"]) - len(region["prompt_points"])))
+            existing["prompt_labels"].extend(region["prompt_labels"])
+            if region["prompt_box"] is not None:
+                existing["prompt_box"] = region["prompt_box"]
     if not labels:
-        raise ValueError("No reviewed OCR labels are available to anchor SlimSAM prompts.")
+        raise ValueError("Add a reviewed OCR label or at least one manual region prompt before running SlimSAM.")
 
-    labels = _leader_anchors(labels, image, cv2)
-    labels_with_points = [label for label in labels if label["prompt_points"]]
+    labels_with_points = [label for label in labels if label.get("prompt_points") or label.get("prompt_box") is not None]
     if not labels_with_points:
         raise ValueError(
             "No reliable foreground prompt points were found. Review OCR/leader geometry; "
@@ -682,11 +749,13 @@ def generate_slimsam_svg(
             embeddings = model.get_image_embeddings(pixel_values)
         for label in labels:
             points = label.get("prompt_points", [])
-            if not points:
+            point_labels = label.get("prompt_labels", [1] * len(points))
+            box = label.get("prompt_box")
+            if not points and box is None:
                 masks.append(None)
                 continue
             mask, _score = _select_mask(
-                torch_module, processor, model, device, image, embeddings, points
+                torch_module, processor, model, device, image, embeddings, points, point_labels, box
             )
             if mask is not None:
                 mask = np.logical_and(mask, foreground_mask.astype(bool))

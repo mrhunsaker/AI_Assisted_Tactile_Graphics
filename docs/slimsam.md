@@ -32,6 +32,12 @@ The conversion path uses the normalized local raster image and the reviewed OCR 
 
 The implementation is designed around point prompts and figure geometry rather than a one-click semantic segmentation claim. OCR boxes and leader-line heuristics are imperfect; incorrect prompts can produce missing, merged, or unrelated masks. The reviewer must inspect the segmentation and the generated SVG rather than accepting it as a finished tactile diagram.
 
+## Manual prompt editing
+
+The studio also provides a **Manual SlimSAM prompts** panel after local raster preprocessing. Prompts are entered in normalized source-image pixel coordinates and grouped by region name. Positive points identify foreground, negative points identify background, and one bounding box may be supplied for each region. A region may be created entirely from manual prompts even when OCR returns no labels. Manual prompts with the same name as a reviewed OCR label are combined with that label's automatic prompts. Coordinates are checked against the normalized image bounds before inference; invalid boxes and negative-only regions are rejected.
+
+These controls are an explicit prompt editor, not a freehand mask-painting canvas. Mask painting/erasing, mask preview, split, and merge operations are tracked as a separate follow-up feature so they can be tested against the same source-coordinate and export invariants.
+
 ## Braille and transcription limitations
 
 The current braille output is a preliminary uncontracted English character mapping for letters, digits, and a limited punctuation set. It is not a complete UEB translator and does not implement all indicators, contractions, capitalization, numeric mode, or context-sensitive rules. Do not use it as production transcription. A qualified braille transcriber must verify and correct every cell and its association with the print label.
