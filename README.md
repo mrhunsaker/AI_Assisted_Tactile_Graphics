@@ -139,7 +139,7 @@ The `rocm` and `cpu` extras are mutually exclusive. The ROCm extra selects ROCm 
 # Florence-2 local semantic analysis
 uv sync --extra vision --extra rocm --extra semantic
 
-# SlimSAM local segmentation (also installs semantic here only if desired)
+# SlimSAM local segmentation (add --extra semantic if you also need Florence-2)
 uv sync --extra vision --extra rocm --extra slimsam
 
 # CPU-only alternative: replace --extra rocm with --extra cpu
