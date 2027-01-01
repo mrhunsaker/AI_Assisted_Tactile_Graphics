@@ -370,3 +370,43 @@ def test_slimsAM_model_loader_selects_cpu_and_caches_checkpoint(monkeypatch):
     assert first is second
     assert first[3] == "cpu"
     assert calls == {"processor": 1, "model": 1, "eval": 1}
+
+
+def test_manual_prompts_group_points_and_box_by_region():
+    from app.slimsam import _manual_prompt_regions
+
+    regions = _manual_prompt_regions([
+        {"kind": "positive", "region": "Lake", "x": 10, "y": 12},
+        {"kind": "negative", "region": "Lake", "x": 40, "y": 42},
+        {"kind": "box", "region": "Building", "x1": 2, "y1": 3, "x2": 30, "y2": 40},
+    ], 100, 80)
+
+    assert len(regions) == 2
+    assert regions[0]["prompt_points"] == [(10.0, 12.0), (40.0, 42.0)]
+    assert regions[0]["prompt_labels"] == [1, 0]
+    assert regions[1]["prompt_box"] == [2.0, 3.0, 30.0, 40.0]
+    assert regions[1]["width"] == 28.0
+
+
+def test_manual_prompt_rejects_out_of_bounds_points():
+    from app.slimsam import _manual_prompt_regions
+    import pytest
+
+    with pytest.raises(ValueError, match="outside"):
+        _manual_prompt_regions([{"kind": "positive", "region": "Lake", "x": 100, "y": 2}], 100, 80)
+
+
+def test_manual_prompt_rejects_negative_only_region():
+    from app.slimsam import _manual_prompt_regions
+    import pytest
+
+    with pytest.raises(ValueError, match="negative points"):
+        _manual_prompt_regions([{"kind": "negative", "region": "Lake", "x": 10, "y": 12}], 100, 80)
+
+
+def test_manual_prompt_rejects_invalid_box():
+    from app.slimsam import _manual_prompt_regions
+    import pytest
+
+    with pytest.raises(ValueError, match="ordered"):
+        _manual_prompt_regions([{"kind": "box", "region": "Lake", "x1": 30, "y1": 30, "x2": 10, "y2": 40}], 100, 80)
