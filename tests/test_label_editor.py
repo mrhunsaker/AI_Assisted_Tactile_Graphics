@@ -1,6 +1,11 @@
 import pytest
 
-from app.label_editor import add_label, export_reviewed_labels, remove_label, update_label
+from app.label_editor import (
+    add_label,
+    export_reviewed_labels,
+    remove_label,
+    update_label,
+)
 
 
 def test_add_manual_label_without_ocr_and_associate_region():
