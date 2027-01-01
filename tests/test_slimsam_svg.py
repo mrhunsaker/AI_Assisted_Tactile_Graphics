@@ -3,7 +3,13 @@ import re
 
 import pytest
 
-from app.slimsam import _braille_cells, _manual_prompt_regions, _mask_path, _mask_prompt_hits, _svg_from_masks
+from app.slimsam import (
+    _braille_cells,
+    _manual_prompt_regions,
+    _mask_path,
+    _mask_prompt_hits,
+    _svg_from_masks,
+)
 
 
 def test_uncontracted_braille_cells_handle_capitals_and_digits():
@@ -394,9 +400,6 @@ def test_manual_prompt_rejects_out_of_bounds_points():
 
 
 def test_manual_prompt_rejects_negative_only_region():
-    from app.slimsam import _manual_prompt_regions
-    import pytest
-
     with pytest.raises(ValueError, match="negative points"):
         _manual_prompt_regions([{"kind": "negative", "region": "Lake", "x": 10, "y": 12}], 100, 80)
 
