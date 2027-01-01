@@ -56,7 +56,7 @@ def test_update_text_position_acceptance_and_preserve_ocr_metadata():
     assert labels[0]["x"] == 8
     assert labels[0]["accepted"] is False
     assert labels[0]["region_id"] == "region-2"
-    assert labels[0]["quad"] == original["quad"]
+    assert labels[0]["quad"] == [[8.0, 6.0], [38.0, 6.0], [38.0, 16.0], [8.0, 16.0]]
     assert labels[0]["confidence"] == 98.5
     assert original["text"] == "old"
 
