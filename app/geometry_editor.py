@@ -106,7 +106,7 @@ def _find_element(svg: str, element_id: str):
         raise ValueError(f"SVG element <{tag}> is not visible editable tactile geometry.")
     span = None
     for start, end, raw_name, opening in _scan_start_tags(svg):
-        id_match = re.search(r"""\bid\s*=\s*(["'])(.*?)\1""", opening, re.DOTALL)
+        id_match = re.search(r"""(?:\s)id\s*=\s*(["'])(.*?)\1""", opening, re.DOTALL)
         if id_match and unescape(id_match.group(2)) == element_id:
             span = (start, end, raw_name, opening)
             break
@@ -132,7 +132,7 @@ def _number(value: Any, name: str, *, minimum: float | None = None, maximum: flo
 
 
 def _attribute_value(opening: str, name: str) -> str | None:
-    match = re.search(rf"""\b{re.escape(name)}\s*=\s*(["'])(.*?)\1""", opening, re.DOTALL)
+    match = re.search(rf"""(?:\s){re.escape(name)}\s*=\s*(["'])(.*?)\1""", opening, re.DOTALL)
     return unescape(match.group(2)) if match else None
 
 
@@ -183,7 +183,11 @@ def ensure_editable_ids(svg: str) -> str:
         element_id = f"tactile-geometry-{counter:04d}"
         existing.add(element_id)
         counter += 1
-        updated = opening[:-1] + f' id="{element_id}">'
+        updated = (
+            opening[:-2] + f' id="{element_id}"/>'
+            if re.search(r"/\s*>$", opening)
+            else opening[:-1] + f' id="{element_id}">'
+        )
         replacements.append((start, end, updated))
     for start, end, updated in reversed(replacements):
         svg = svg[:start] + updated + svg[end:]
@@ -218,6 +222,12 @@ def inspect_editable_elements(svg: str) -> list[dict[str, Any]]:
     return elements
 
 
+def _append_attribute(opening: str, name: str, value: str) -> str:
+    if re.search(r"/\s*>$", opening):
+        return re.sub(r"/\s*>$", f' {name}="{value}"/>', opening)
+    return opening[:-1] + f' {name}="{value}">'
+
+
 def edit_svg_element(svg: str, element_id: str, changes: dict[str, Any]) -> str:
     """Apply validated attribute, translation, or scale edits without reserializing XML."""
     if not isinstance(changes, dict) or not changes:
@@ -240,7 +250,7 @@ def edit_svg_element(svg: str, element_id: str, changes: dict[str, Any]) -> str:
             updates[name] = f"{value:.4f}".rstrip("0").rstrip(".")
         elif name in COLOR_ATTRIBUTES:
             color = str(raw).strip().lower()
-            if color != "none" and not re.fullmatch(r"#[0-9a-f]{3,4}(?:[0-9a-f]{3,4})?", color):
+            if color != "none" and not re.fullmatch(r"#(?:[0-9a-f]{3}|[0-9a-f]{4}|[0-9a-f]{6}|[0-9a-f]{8})", color):
                 raise ValueError(f"{name} must be 'none' or a 3/4/6/8-digit hexadecimal color.")
             updates[name] = color
     opening_updated = opening
@@ -249,7 +259,7 @@ def edit_svg_element(svg: str, element_id: str, changes: dict[str, Any]) -> str:
         if pattern.search(opening_updated):
             opening_updated = pattern.sub(lambda match: f'{match.group(1)}"{value}"', opening_updated, count=1)
         else:
-            opening_updated = opening_updated[:-1] + f' {name}="{value}">'
+            opening_updated = _append_attribute(opening_updated, name, value)
     transform_keys = {"translate_x", "translate_y", "scale_x", "scale_y"}
     if transform_keys.intersection(changes):
         dx = _number(changes.get("translate_x", 0), "Horizontal placement")
@@ -263,7 +273,7 @@ def edit_svg_element(svg: str, element_id: str, changes: dict[str, Any]) -> str:
         if pattern.search(opening_updated):
             opening_updated = pattern.sub(lambda match: f'{match.group(1)}"{combined}"', opening_updated, count=1)
         else:
-            opening_updated = opening_updated[:-1] + f' transform="{combined}">'
+            opening_updated = _append_attribute(opening_updated, "transform", combined)
     if opening_updated == opening:
         raise ValueError("The edit did not change any SVG attributes.")
     return svg[:start] + opening_updated + svg[end:]
