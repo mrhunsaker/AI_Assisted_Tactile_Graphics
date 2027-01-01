@@ -405,8 +405,5 @@ def test_manual_prompt_rejects_negative_only_region():
 
 
 def test_manual_prompt_rejects_invalid_box():
-    from app.slimsam import _manual_prompt_regions
-    import pytest
-
     with pytest.raises(ValueError, match="ordered"):
         _manual_prompt_regions([{"kind": "box", "region": "Lake", "x1": 30, "y1": 30, "x2": 10, "y2": 40}], 100, 80)
