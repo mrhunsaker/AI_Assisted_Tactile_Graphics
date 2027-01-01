@@ -72,13 +72,27 @@ Open the downloaded SVG in Inkscape and inspect:
 - Label clearance and collision behavior.
 - Whether the figure communicates the intended information by touch.
 
-## 7. Refine the result
+## 7. Edit tactile geometry
+
+After either LLM generation or SlimSAM conversion, the **Tactile geometry editor** lists visible SVG lines, paths, points, and area shapes. The application assigns stable IDs to visible primitive geometry that did not already have an ID; the original SVG structure and comments are retained.
+
+1. Select a shape by its generated or existing element ID.
+2. Choose a supported geometry or style property. Numeric properties use SVG user units; colors accept none or hexadecimal values.
+3. Apply a property value to change coordinates, dimensions, point radii, line width, opacity, or fill/stroke.
+4. Optionally apply incremental X/Y translation and independent horizontal/vertical scale. These transforms compose with the element's existing transform.
+5. Use **Undo geometry edit** to reverse the latest edit, or **Reset geometry edits** to restore the latest generated SVG.
+
+Each edit is checked by the SVG active-content safety gate and the complete structural/physical output validator. A validation error remains visible and disables SVG download until the geometry is corrected or reverted. The editor keeps up to 30 undo states per generated result. Editing is session-local; a new upload or new generation replaces the geometry baseline.
+
+The editor changes identified visible primitive shapes (circle, ellipse, line, path, polygon, polyline, and rect). Text content, Braille transcription, group-level layout, and shapes inside non-rendered definitions are not directly editable here. The selected device profile and page margins are rechecked after every change, but target feature spacing and actual tactile clarity still require physical proofing. Coordinates are SVG user units, not necessarily millimetres.
+
+## 8. Refine the result
 
 Enter specific feedback and select Refine current SVG. The next request includes the immutable original source, the previous generated SVG, and the new feedback. This makes the previous SVG a revision reference while preserving the original figure as the source of truth.
 
 If generation fails, the previously stored SVG remains available. A new upload resets the iteration history for that page.
 
-## 8. Download the artifacts
+## 9. Download the artifacts
 
 ### SVG
 Download the generated SVG only after it passes the active-content safety gate and has no structural validation errors. Warnings remain visible but do not automatically block download. Treat every output as a draft until reviewed in Inkscape and physically test-embossed.
@@ -88,11 +102,11 @@ The worksheet lists accepted OCR labels, confidence estimates, and analysis-imag
 
 The worksheet is deliberately not auto-transcribed, not emboss-ready, and not a substitute for a full companion embossing document.
 
-## 9. Prompt and progress inspection
+## 10. Prompt and progress inspection
 
 The progress panel distinguishes application status messages from streamed model output. Expand the prompt-inspection area to see the assembled text prompt. Image attachments are not rendered inside that text field. The application does not display private model reasoning or hidden chain-of-thought.
 
-## 10. Production review checklist
+## 11. Production review checklist
 
 - [ ] Source content and spatial relationships are accurate.
 - [ ] Every OCR label is verified against the original.
