@@ -36,7 +36,19 @@ The implementation is designed around point prompts and figure geometry rather t
 
 The studio also provides a **Manual SlimSAM prompts** panel after local raster preprocessing. Prompts are entered in normalized source-image pixel coordinates and grouped by region name. Positive points identify foreground, negative points identify background, and one bounding box may be supplied for each region. A region may be created entirely from manual prompts even when OCR returns no labels. Manual prompts with the same name as a reviewed OCR label are combined with that label's automatic prompts. Coordinates are checked against the normalized image bounds before inference; invalid boxes and negative-only regions are rejected.
 
-These controls are an explicit prompt editor, not a freehand mask-painting canvas. Mask painting/erasing, mask preview, split, and merge operations are tracked as a separate follow-up feature so they can be tested against the same source-coordinate and export invariants.
+These controls are the prompt-authoring stage. After a successful conversion, the **Mask preview and refinement** panel exposes the actual source-pixel masks and a color-overlay preview.
+
+## Mask preview and refinement
+
+The refinement panel operates on the generated binary masks without rerunning model inference:
+
+- **Paint/erase:** apply an interpolated circular brush stroke using start/end X/Y coordinates and a radius, all in normalized source-image pixels.
+- **Split:** separate one mask into its 8-connected components, ordered largest first. This is a geometric split; it does not infer a semantic boundary through a connected component.
+- **Merge:** union two or more mask slots by their displayed one-based indices.
+- **Undo/reset:** retain up to 30 in-session edit snapshots and restore the original SlimSAM masks.
+- **Preview/export:** show a tinted overlay on the normalized source and rebuild the editable SVG from the current masks. Every edit passes through SVG safety and structural validation before download is enabled.
+
+The source image and initial masks remain unchanged. Edits are session-local and are discarded on a new upload or browser-session cleanup. The coordinate-based controls are keyboard-accessible; they are not yet a pointer-driven canvas editor.
 
 ## Braille and transcription limitations
 
