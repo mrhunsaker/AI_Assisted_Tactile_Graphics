@@ -18,7 +18,8 @@ from app.llm import generate_svg
 from app.output_profiles import apply_output_calibration, build_output_config
 from app.preprocess import analyze_figure
 from app.semantic import analyze_semantics
-from app.slimsam import generate_slimsam_svg
+from app.slimsam import generate_slimsam_svg, render_slimsam_masks
+from app.mask_editor import copy_masks, merge_masks, paint_mask, render_mask_preview, split_mask
 from app.svg_safety import validate_svg_safety
 from app.uploads import ALLOWED_SUFFIXES, MAX_UPLOAD_BYTES, validate_upload
 from app.validator import validate_tactile_svg
@@ -81,6 +82,7 @@ def studio() -> None:
         "original": None, "name": None, "svg": None, "svg_valid": False, "iteration": 0, "busy": False,
         "analysis_report": {}, "analysis_preview": None, "analysis_image": None, "preprocessing": False,
         "reviewed_labels": [], "manual_prompts": [], "semantic_busy": False, "companion": None, "cleanup_pending": False,
+        "mask_labels": [], "mask_masks": [], "mask_initial": [], "mask_initial_labels": [], "mask_history": [],
     }
 
     def cleanup_workspace() -> None:
@@ -402,6 +404,110 @@ def studio() -> None:
         except (OSError, ValueError) as exc:
             report_error(str(exc))
 
+    def render_mask_editor() -> None:
+        mask_editor_panel.clear()
+        if not state["mask_masks"]:
+            with mask_editor_panel:
+                ui.label("Run SlimSAM to create editable masks.").classes("text-caption")
+            mask_region_select.options = {}
+            mask_region_select.update()
+            return
+        options = {str(i): f"{i + 1}. {label.get('text', f'Region {i + 1}')}" for i, label in enumerate(state["mask_labels"])}
+        mask_region_select.options = options
+        if str(mask_region_select.value) not in options:
+            mask_region_select.value = next(iter(options))
+        mask_region_select.update()
+        preview_path = work_dir / "mask-preview.png"
+        with Image.open(state["analysis_image"]) as source:
+            render_mask_preview(source, state["mask_masks"]).save(preview_path, format="PNG")
+        with mask_editor_panel:
+            ui.label(f"{len(state['mask_masks'])} mask slots; {sum(mask is not None and bool(mask.any()) for mask in state['mask_masks'])} non-empty").props('role="status" aria-live="polite"')
+            ui.image(data_uri(preview_path)).props('alt="Colored mask regions overlaid on the normalized source image."').classes("preview").style("height:320px")
+
+    def save_mask_history() -> None:
+        state["mask_history"].append((copy_masks(state["mask_masks"]), [dict(x) for x in state["mask_labels"]]))
+        state["mask_history"] = state["mask_history"][-30:]
+
+    def refresh_mask_svg() -> None:
+        output_config = current_output_config()
+        svg = render_slimsam_masks(state["analysis_image"], state["mask_labels"], state["mask_masks"], output_config)
+        svg = apply_output_calibration(svg, output_config)
+        validate_svg_safety(svg)
+        report = validate_tactile_svg(svg, svg_name=f"slimsam-refined-{state['iteration'] + 1}.svg",
+            standards=json.loads(GUIDANCE.read_text(encoding="utf-8")),
+            companion_text=state["companion"] or "", output_config=output_config)
+        state["iteration"] += 1
+        state["svg"], state["svg_valid"] = svg, report.valid
+        (work_dir / f"slimsam-refined-{state['iteration']}.svg").write_text(svg, encoding="utf-8")
+        show_svg(svg)
+        validation.clear()
+        with validation:
+            ui.label("Structural validation").classes("text-subtitle1").props('role="heading" aria-level="3"')
+            ui.badge("No detected errors" if report.valid else "Errors detected", color="positive" if report.valid else "negative")
+            ui.label(f"{report.error_count} errors; {report.warning_count} warnings")
+            ui.code(json.dumps(report.to_dict(), indent=2), language="json").classes("w-full")
+        if can_download_svg(svg, report.valid):
+            download_button.enable()
+        else:
+            download_button.disable()
+        render_mask_editor()
+        announce("Mask edit applied; SVG rebuilt and structurally validated.")
+
+    def apply_mask_brush() -> None:
+        try:
+            index = int(mask_region_select.value)
+            points = [(float(brush_x.value or 0), float(brush_y.value or 0)),
+                      (float(brush_x2.value or brush_x.value or 0), float(brush_y2.value or brush_y.value or 0))]
+            save_mask_history()
+            state["mask_masks"][index] = paint_mask(state["mask_masks"][index], points,
+                int(brush_radius.value or 1), value=brush_mode.value == "paint")
+            refresh_mask_svg()
+        except (ValueError, TypeError, IndexError) as exc:
+            report_error(str(exc))
+
+    def split_selected_mask() -> None:
+        try:
+            index = int(mask_region_select.value)
+            components = split_mask(state["mask_masks"][index])
+            save_mask_history()
+            label = state["mask_labels"][index]
+            state["mask_masks"][index:index + 1] = components
+            state["mask_labels"][index:index + 1] = [
+                {**label, "text": f"{label.get('text', 'Region')} · part {i + 1}"} for i in range(len(components))]
+            refresh_mask_svg()
+        except (ValueError, TypeError, IndexError) as exc:
+            report_error(str(exc))
+
+    def merge_selected_masks() -> None:
+        try:
+            indices = [int(x.strip()) - 1 for x in merge_indices.value.split(",") if x.strip()]
+            merged = merge_masks(state["mask_masks"], indices)
+            first = min(indices)
+            label = {**state["mask_labels"][first], "text": " + ".join(state["mask_labels"][i].get("text", f"Region {i + 1}") for i in indices)}
+            removed = set(indices) - {first}
+            save_mask_history()
+            state["mask_masks"] = merged
+            state["mask_labels"] = [label if i == first else item for i, item in enumerate(state["mask_labels"]) if i not in removed]
+            refresh_mask_svg()
+        except (ValueError, TypeError, IndexError) as exc:
+            report_error(str(exc))
+
+    def undo_mask_edit() -> None:
+        if not state["mask_history"]:
+            announce("No mask edits to undo.")
+            return
+        state["mask_masks"], state["mask_labels"] = state["mask_history"].pop()
+        refresh_mask_svg()
+
+    def reset_mask_edits() -> None:
+        if not state["mask_initial"]:
+            announce("No initial masks are available.")
+            return
+        save_mask_history()
+        state["mask_masks"] = copy_masks(state["mask_initial"])
+        state["mask_labels"] = [dict(x) for x in state["mask_initial_labels"]]
+        refresh_mask_svg()
+
     async def generate_slimsam() -> None:
         """Run the optional local segmentation route only after explicit button activation."""
         if state["busy"] or state["preprocessing"]:
@@ -437,10 +543,16 @@ def studio() -> None:
                 reviewed,
                 output_config,
                 state["manual_prompts"],
+                True,
             )
             if state["cleanup_pending"]:
                 raise ClientDisconnected
-            svg = apply_output_calibration(svg, output_config)
+            state["mask_labels"] = result["labels"]
+            state["mask_masks"] = copy_masks(result["masks"])
+            state["mask_initial"] = copy_masks(result["masks"])
+            state["mask_initial_labels"] = [dict(label) for label in result["labels"]]
+            state["mask_history"] = []
+            svg = apply_output_calibration(result["svg"], output_config)
             await log("STAGE: SlimSAM masks converted; user physical calibration applied.")
             validate_svg_safety(svg)
             guidance = json.loads(GUIDANCE.read_text(encoding="utf-8"))
@@ -479,6 +591,7 @@ def studio() -> None:
                 await log("WARNING: Structural validation errors block SVG download. Refine the candidate and validate again.")
             companion_button.enable()
             refine_button.enable()
+            render_mask_editor()
             succeeded = True
             await log("COMPLETE: SlimSAM conversion finished. Verify every mask, print label, braille cell, and physical proof.")
         except ClientDisconnected:
@@ -614,6 +727,7 @@ def studio() -> None:
                 original=path, name=event.file.name, svg=None, svg_valid=False, iteration=0,
                 analysis_report={}, analysis_preview=None, analysis_image=None,
                 reviewed_labels=[], manual_prompts=[], companion=None,
+                mask_labels=[], mask_masks=[], mask_initial=[], mask_initial_labels=[], mask_history=[],
             )
             render_manual_prompts()
             show_original(path)
@@ -843,6 +957,25 @@ def studio() -> None:
                     ui.button("Add manual prompt", on_click=add_manual_prompt).props("color=secondary")
                     manual_prompt_list = ui.column().classes("w-full")
                     render_manual_prompts()
+                with ui.expansion("Mask preview and refinement", value=False).classes("w-full"):
+                    ui.label("Paint or erase using normalized source-image pixel coordinates. Split separates disconnected components; merge unions selected mask slots.").classes("text-caption")
+                    mask_region_select = ui.select(options={}, label="Mask region").classes("w-full")
+                    mask_editor_panel = ui.column().classes("w-full")
+                    mask_mode = ui.select(options={"paint": "Paint foreground", "erase": "Erase foreground"}, value="paint", label="Brush action").classes("w-full")
+                    with ui.row().classes("w-full"):
+                        brush_x = ui.number("Start X", value=0, min=0).classes("w-1/5")
+                        brush_y = ui.number("Start Y", value=0, min=0).classes("w-1/5")
+                        brush_x2 = ui.number("End X", value=0, min=0).classes("w-1/5")
+                        brush_y2 = ui.number("End Y", value=0, min=0).classes("w-1/5")
+                        brush_radius = ui.number("Radius (px)", value=5, min=1, max=256).classes("w-1/5")
+                    ui.button("Apply brush stroke", on_click=apply_mask_brush).props("color=secondary")
+                    ui.button("Split selected mask", on_click=split_selected_mask).props("color=secondary")
+                    merge_indices = ui.input("Mask numbers to merge (comma-separated, e.g. 1,2)").classes("w-full")
+                    ui.button("Merge selected masks", on_click=merge_selected_masks).props("color=secondary")
+                    with ui.row().classes("w-full"):
+                        ui.button("Undo last edit", on_click=undo_mask_edit).props("color=secondary")
+                        ui.button("Reset to SlimSAM masks", on_click=reset_mask_edits).props("color=secondary")
+                    render_mask_editor()
 
             with ui.card().classes("w-full md:w-1/2"):
                 ui.label("Generated result").classes("text-h6").props('role="heading" aria-level="2"')
