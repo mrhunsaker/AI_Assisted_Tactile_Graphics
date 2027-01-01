@@ -394,7 +394,7 @@ def studio() -> None:
                     raise ValueError(f"Box coordinates must be ordered and inside the {width} × {height} image.")
                 prompt = {"kind": "box", "region": region, "x1": x1, "y1": y1, "x2": x2, "y2": y2}
             else:
-                x, y = int(round(manual_x.value or 0)), int(round(manual_y.value or 0))
+                x, y = round(manual_x.value or 0), round(manual_y.value or 0)
                 if not (0 <= x < width and 0 <= y < height):
                     raise ValueError(f"Point coordinates must be inside the {width} × {height} image.")
                 prompt = {"kind": kind, "region": region, "x": x, "y": y}
@@ -536,7 +536,7 @@ def studio() -> None:
                 for label in state["reviewed_labels"]
                 if label.get("accepted") and label.get("text", "").strip()
             ]
-            svg = await asyncio.to_thread(
+            result = await asyncio.to_thread(
                 generate_slimsam_svg,
                 state["analysis_image"],
                 state["analysis_report"],
