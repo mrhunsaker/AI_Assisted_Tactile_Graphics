@@ -8,7 +8,6 @@ from app.geometry_editor import (
     inspect_editable_elements,
 )
 
-
 SVG = """<?xml version="1.0"?>
 <svg xmlns="http://www.w3.org/2000/svg" width="100mm" height="100mm" viewBox="0 0 100 100">
   <!-- Keep this comment and the namespace declaration untouched. -->
