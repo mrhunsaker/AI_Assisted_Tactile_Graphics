@@ -269,15 +269,17 @@ def studio() -> None:
             svg = apply_output_calibration(svg, output_config)
             await log("STAGE: Applied user physical calibration; running structural SVG validation…")
             validate_svg_safety(svg)
-            report = validate_tactile_svg(
-                svg,
-                svg_name=f"iteration-{state['iteration'] + 1}.svg",
-                standards=json.loads(guidance),
-            )
             state["companion"] = build_companion_worksheet(
                 source_name=state["name"],
                 figure_number=state["iteration"] + 1,
                 labels=[label for label in state["reviewed_labels"] if label.get("accepted") and label.get("text", "").strip()],
+            )
+            report = validate_tactile_svg(
+                svg,
+                svg_name=f"iteration-{state['iteration'] + 1}.svg",
+                standards=json.loads(guidance),
+                companion_text=state["companion"],
+                output_config=output_config,
             )
             state["iteration"] += 1
             state["svg"] = svg
@@ -392,13 +394,17 @@ def studio() -> None:
             await log("STAGE: SlimSAM masks converted; user physical calibration applied.")
             validate_svg_safety(svg)
             guidance = json.loads(GUIDANCE.read_text(encoding="utf-8"))
-            report = validate_tactile_svg(
-                svg, svg_name=f"slimsam-{state['iteration'] + 1}.svg", standards=guidance
-            )
             state["companion"] = build_companion_worksheet(
                 source_name=state["name"],
                 figure_number=state["iteration"] + 1,
                 labels=[label for label in state["reviewed_labels"] if label.get("accepted") and label.get("text", "").strip()],
+            )
+            report = validate_tactile_svg(
+                svg,
+                svg_name=f"slimsam-{state['iteration'] + 1}.svg",
+                standards=guidance,
+                companion_text=state["companion"],
+                output_config=output_config,
             )
             state["iteration"] += 1
             state["svg"] = svg
