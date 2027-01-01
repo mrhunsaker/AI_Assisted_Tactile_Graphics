@@ -16,6 +16,7 @@ def copy_masks(masks: list[Any]) -> list[Any]:
 def paint_mask(mask: Any, points: list[tuple[float, float]], radius: int, *, value: bool) -> Any:
     """Paint or erase circular brush strokes in source-image pixel coordinates."""
     import itertools
+
     import numpy as np
 
     result = np.asarray(mask, dtype=bool).copy()
