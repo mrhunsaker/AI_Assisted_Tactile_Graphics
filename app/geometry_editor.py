@@ -102,8 +102,8 @@ def _find_element(svg: str, element_id: str):
         raise ValueError("The selected SVG element ID is missing or duplicated.")
     element = matches[0]
     tag = _local_tag(element.tag)
-    if tag not in EDITABLE_TAGS:
-        raise ValueError(f"SVG element <{tag}> is not an editable tactile shape.")
+    if tag not in EDITABLE_TAGS or element not in set(_visible_geometry(root)):
+        raise ValueError(f"SVG element <{tag}> is not visible editable tactile geometry.")
     span = None
     for start, end, raw_name, opening in _scan_start_tags(svg):
         id_match = re.search(r"""\bid\s*=\s*(["'])(.*?)\1""", opening, re.DOTALL)
@@ -231,7 +231,6 @@ def edit_svg_element(svg: str, element_id: str, changes: dict[str, Any]) -> str:
     updates: dict[str, str] = {}
     for name, raw in changes.items():
         if name in allowed_numeric:
-            minimum = 0.0 if name in {"width", "height", "r", "rx", "ry", "stroke-width"} else None
             if name in {"width", "height", "r", "rx", "ry", "stroke-width"}:
                 value = _number(raw, name, minimum=0.01, maximum=MAX_ABSOLUTE_GEOMETRY)
             elif name in {"opacity", "fill-opacity"}:
