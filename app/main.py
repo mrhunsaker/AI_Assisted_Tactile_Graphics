@@ -622,11 +622,7 @@ def studio() -> None:
         try:
             await log("STAGE: Explicit SlimSAM conversion requested; loading the optional model now…")
             output_config = current_output_config()
-            reviewed = [
-                {key: value for key, value in label.items() if key != "accepted"}
-                for label in state["reviewed_labels"]
-                if label.get("accepted") and label.get("text", "").strip()
-            ]
+            reviewed = export_reviewed_labels(state["reviewed_labels"])
             result = await asyncio.to_thread(
                 generate_slimsam_svg,
                 state["analysis_image"],
