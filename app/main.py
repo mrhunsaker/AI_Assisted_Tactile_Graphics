@@ -169,17 +169,12 @@ def studio() -> None:
             report_error(str(exc))
             show_analysis()
 
-    def add_reviewed_label() -> None:
+    def add_reviewed_label(label_data: dict) -> None:
         try:
             width, height = source_dimensions()
             state["reviewed_labels"] = add_label(
                 state["reviewed_labels"],
-                {
-                    "text": new_label_text.value, "x": new_label_x.value,
-                    "y": new_label_y.value, "width": new_label_width.value,
-                    "height": new_label_height.value, "accepted": True,
-                    "region_id": new_label_region.value or None,
-                },
+                {**label_data, "accepted": True},
                 image_width=width, image_height=height,
             )
             show_analysis()
@@ -282,7 +277,17 @@ def studio() -> None:
                     new_label_region = ui.select(
                         options=region_options, value="", label="Associated semantic region"
                     ).classes("w-full")
-                    ui.button("Add manual label", on_click=add_reviewed_label).props("color=secondary")
+                    ui.button(
+                        "Add manual label",
+                        on_click=lambda: add_reviewed_label({
+                            "text": new_label_text.value,
+                            "x": new_label_x.value,
+                            "y": new_label_y.value,
+                            "width": new_label_width.value,
+                            "height": new_label_height.value,
+                            "region_id": new_label_region.value or None,
+                        }),
+                    ).props("color=secondary")
             semantic = report.get("semantic", {})
             if semantic:
                 ui.separator()
