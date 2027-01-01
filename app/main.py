@@ -609,6 +609,7 @@ def studio() -> None:
                 analysis_report={}, analysis_preview=None, analysis_image=None,
                 reviewed_labels=[], manual_prompts=[], companion=None,
             )
+            render_manual_prompts()
             show_original(path)
             announce(f"Loaded {Path(event.file.name).name}. Running local figure analysis.")
             error_status.text = ""
