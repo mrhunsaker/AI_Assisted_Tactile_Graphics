@@ -24,27 +24,24 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: astral-sh/setup-uv@v7
         with:
-          python-version: "3.12"
-          cache: pip
-      - run: python -m pip install --upgrade pip
-      - run: pip install -e ".[dev]"
+          enable-cache: true
+      - run: uv sync --locked --extra dev
       - name: Audit installed Python dependencies
         run: |
-          python -m pip install --upgrade pip-audit
           # Pillow 13.0.0 and orjson 3.13.0 have advisories with no fixed
           # release available from the configured package index yet. Remove
           # these temporary exclusions as soon as fixed releases are available.
-          pip-audit --skip-editable \
+          uv run --with pip-audit pip-audit --skip-editable \
             --ignore-vuln CVE-2026-137940 \
             --ignore-vuln PYSEC-2026-4403 \
             --ignore-vuln PYSEC-2026-4404 \
             --ignore-vuln PYSEC-2026-4405 \
             --ignore-vuln PYSEC-2026-4406
-      - run: python -m compileall -q app validate_tactile_svg.py
-      - run: pytest -q
-      - run: ruff check app validate_tactile_svg.py tests
+      - run: uv run python -m compileall -q app validate_tactile_svg.py
+      - run: uv run pytest -q
+      - run: uv run ruff check app validate_tactile_svg.py tests
 
   dependency-resolution:
     name: Resolve CPU and AMD ROCm dependency graphs
@@ -54,17 +51,20 @@ jobs:
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
-      - run: uv lock --dry-run
+      - run: uv lock --check
+      - run: uv sync --locked --extra cpu --dry-run
+      - run: uv sync --locked --extra rocm --dry-run
 
   node:
     name: Node XML validator checks
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/setup-node@v7
       - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "24"
-      - run: npm install
+          cache: npm
+      - run: npm ci
       - run: npm test
 
   accessibility:
@@ -72,16 +72,15 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-python@v7
+      - uses: astral-sh/setup-uv@v7
         with:
-          python-version: "3.12"
-          cache: pip
+          enable-cache: true
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
-      - run: python -m pip install --upgrade pip
-      - run: pip install -e .
-      - run: npm install
+          cache: npm
+      - run: uv sync --locked
+      - run: npm ci
       - run: npx playwright install --with-deps chromium
       - run: npm run test:a11y
 
