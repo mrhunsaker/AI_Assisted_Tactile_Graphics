@@ -3,17 +3,21 @@ from __future__ import annotations
 
 from typing import Any
 
-import numpy as np
 from PIL import Image
 
 
 def copy_masks(masks: list[Any]) -> list[Any]:
     """Return an independent snapshot, preserving absent masks."""
+    import numpy as np
+
     return [None if mask is None else np.asarray(mask, dtype=bool).copy() for mask in masks]
 
 
-def paint_mask(mask: Any, points: list[tuple[float, float]], radius: int, *, value: bool) -> np.ndarray:
+def paint_mask(mask: Any, points: list[tuple[float, float]], radius: int, *, value: bool) -> Any:
     """Paint or erase circular brush strokes in source-image pixel coordinates."""
+    import itertools
+    import numpy as np
+
     result = np.asarray(mask, dtype=bool).copy()
     if result.ndim != 2:
         raise ValueError("A mask must be a two-dimensional raster.")
@@ -30,7 +34,7 @@ def paint_mask(mask: Any, points: list[tuple[float, float]], radius: int, *, val
             raise ValueError(f"Brush point must be inside the {width} × {height} source image.")
     # Interpolate between supplied points so a stroke does not become a dotted line.
     dense: list[tuple[float, float]] = []
-    for start, end in zip(points, points[1:]):
+    for start, end in itertools.pairwise(points):
         x0, y0 = float(start[0]), float(start[1])
         x1, y1 = float(end[0]), float(end[1])
         steps = max(1, int(np.ceil(np.hypot(x1 - x0, y1 - y0) / max(1, radius / 2))))
@@ -43,9 +47,10 @@ def paint_mask(mask: Any, points: list[tuple[float, float]], radius: int, *, val
     return result
 
 
-def split_mask(mask: Any) -> list[np.ndarray]:
+def split_mask(mask: Any) -> list[Any]:
     """Split a mask into its 8-connected components, largest first."""
     import cv2
+    import numpy as np
 
     binary = np.asarray(mask, dtype=np.uint8)
     if binary.ndim != 2:
@@ -63,6 +68,7 @@ def split_mask(mask: Any) -> list[np.ndarray]:
 
 def merge_masks(masks: list[Any], indices: list[int]) -> list[Any]:
     """Union two or more existing masks into the first selected slot."""
+    import numpy as np
     if len(indices) < 2 or len(set(indices)) != len(indices):
         raise ValueError("Select at least two distinct masks to merge.")
     if any(not isinstance(i, int) or isinstance(i, bool) or i < 0 or i >= len(masks) for i in indices):
@@ -85,7 +91,8 @@ def merge_masks(masks: list[Any], indices: list[int]) -> list[Any]:
 def render_mask_preview(image: Image.Image, masks: list[Any]) -> Image.Image:
     """Render a non-destructive overlay preview; source image remains unchanged."""
     base = image.convert("RGBA")
-    overlay = Image.new("RGBA", base.size, (0, 0, 0, 0))
+    import numpy as np
+
     pixels = np.zeros((base.height, base.width, 4), dtype=np.uint8)
     for index, mask in enumerate(masks):
         if mask is None:
