@@ -42,12 +42,13 @@ The implementation covers rules VR-01 through VR-09, with approximate geometry w
 | VR-07 | Warn about short primary/lead lines, small circular point symbols, and small rectangular textured areas | Warnings |
 | VR-08 | Compare detected braille abbreviation tokens with a supplied companion document | Warning if no companion supplied and tokens exist; errors for missing tokens when companion text is supplied |
 | VR-09 | Check drawable element bounds, including raster images, against physical page dimensions after supported transforms and preserveAspectRatio/viewBox mapping; unresolved `<use>` geometry and nested SVG viewports fail closed | Errors; unsupported mappings and geometry are reported rather than guessed |
+| VR-10 | When an output profile is supplied, require SVG physical dimensions to match the selected paper and keep printable artwork inside configured X/Y margins; nonprinting page-guide layer is exempt | Errors; profile/page mismatch and margin intrusions are reported separately |
 
 ### Geometry caveats
 
 The Python validator uses simplified bounding-box calculations. It composes common affine transforms and accounts for viewBox mapping and preserveAspectRatio, but it does not implement the full SVG rendering model, nested SVG viewports, `<use>` reference resolution, exact path extrema, text shaping, font metrics, clipping, filters, marker expansion, or renderer layout. Text boxes are estimated from character count and nominal spacing. It therefore cannot prove that all elements have correct physical clearance. A passing result is a static check of the implemented subset, not a physical measurement.
 
-The application currently calls the validator without passing companion worksheet text. Therefore, VR-08 companion-key parity is not fully evaluated in the UI workflow. The standalone Python CLI can accept a companion document for this check.
+Both application generation routes now pass their generated companion worksheet into the validator, so VR-08 parity is evaluated in the UI workflow. The application also supplies the selected output profile for VR-10 page-size and printable-margin checks. The standalone Python CLI can accept a companion document for VR-08; output-profile checks are available through the Python API.
 
 ### Run the Python validator
 

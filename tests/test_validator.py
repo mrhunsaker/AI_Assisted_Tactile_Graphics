@@ -437,3 +437,35 @@ def test_vr06_ignores_non_shape_fills_to_match_node_validator():
         issue.rule_id == "VR-06" and "Too many area textures" in issue.message
         for issue in report.issues
     )
+
+
+def test_output_profile_enforces_page_dimensions():
+    svg = _svg_with_layers('<rect id="inside" x="20" y="20" width="10" height="10"/>')
+    report = validate_tactile_svg(
+        svg,
+        output_config={"page_width_mm": 215.9, "page_height_mm": 279.4,
+                       "page_margin_x_mm": 12.7, "page_margin_y_mm": 12.7},
+    )
+    assert any(issue.rule_id == "VR-10" and "dimensions" in issue.message for issue in report.issues)
+
+
+def test_output_profile_enforces_content_margins():
+    svg = _svg_with_layers('<rect id="too-close" x="1" y="20" width="10" height="10"/>')
+    report = validate_tactile_svg(
+        svg,
+        output_config={"page_width_mm": 100, "page_height_mm": 100,
+                       "page_margin_x_mm": 10, "page_margin_y_mm": 10},
+    )
+    assert any(issue.rule_id == "VR-10" and issue.element_id == "too-close" for issue in report.issues)
+
+
+def test_output_profile_ignores_nonprinting_page_guides_for_margins():
+    svg = _svg_with_layers('<rect id="guide" x="0" y="0" width="100" height="1"/>')
+    # Move the rectangle into the first, explicitly nonprinting layer.
+    svg = svg.replace('inkscape:label="02_Area_Textures"><rect', 'inkscape:label="02_Area_Textures"></g><g inkscape:groupmode="layer" inkscape:label="01_Page_Guides_NonPrinting"><rect')
+    report = validate_tactile_svg(
+        svg,
+        output_config={"page_width_mm": 100, "page_height_mm": 100,
+                       "page_margin_x_mm": 10, "page_margin_y_mm": 10},
+    )
+    assert not any(issue.rule_id == "VR-10" and issue.element_id == "guide" for issue in report.issues)

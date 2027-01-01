@@ -445,6 +445,7 @@ def validate_tactile_svg(
     svg_name: str = "input.svg",
     companion_text: str | None = None,
     standards: dict[str, Any] | None = None,
+    output_config: dict[str, Any] | None = None,
 ) -> ValidationReport:
     """Validate an SVG string against BANA 2022 tactile graphics rules VR-01..VR-09."""
     issues: list[ValidationIssue] = []
@@ -466,6 +467,28 @@ def validate_tactile_svg(
         min_point_diam_mm = geom.get("point_symbols", {}).get("min_diameter", {}).get("mm_exact", min_point_diam_mm)
         min_area_mm2 = geom.get("area_textures", {}).get("min_area_mm2_exact", min_area_mm2)
         max_variety = geom.get("lines", {}).get("max_distinct_line_styles_per_graphic", max_variety)
+
+    # VR-10: Enforce the selected physical output profile when supplied.
+    expected_page = None
+    page_margins = (0.0, 0.0)
+    if output_config is not None:
+        try:
+            expected_width = float(output_config["page_width_mm"])
+            expected_height = float(output_config["page_height_mm"])
+            margin_x = float(output_config.get("page_margin_x_mm", output_config.get("page_margin_mm", 0.0)))
+            margin_y = float(output_config.get("page_margin_y_mm", output_config.get("page_margin_mm", 0.0)))
+            if not all(math.isfinite(v) for v in (expected_width, expected_height, margin_x, margin_y)):
+                raise ValueError
+            if expected_width <= 0 or expected_height <= 0 or margin_x < 0 or margin_y < 0:
+                raise ValueError
+            if margin_x * 2 >= expected_width or margin_y * 2 >= expected_height:
+                raise ValueError
+            expected_page = (expected_width, expected_height)
+            page_margins = (margin_x, margin_y)
+        except (KeyError, TypeError, ValueError, OverflowError):
+            issues.append(ValidationIssue(
+                "VR-10", "error", "Selected output profile has invalid physical page or margin values."
+            ))
 
     # VR-01: Well-formed XML + required Inkscape/Sodipodi namespaces
     try:
@@ -505,6 +528,15 @@ def validate_tactile_svg(
             "VR-09", "error", "SVG must declare positive physical width and height to validate page bounds."
         ))
     else:
+        if expected_page is not None and (
+            abs(page_width_mm - expected_page[0]) > 0.1 or abs(page_height_mm - expected_page[1]) > 0.1
+        ):
+            issues.append(ValidationIssue(
+                "VR-10", "error",
+                "SVG physical page dimensions do not match the selected output profile.",
+                details={"svg_page_mm": [round(page_width_mm, 3), round(page_height_mm, 3)],
+                         "expected_page_mm": [expected_page[0], expected_page[1]]},
+            ))
         try:
             vb = [float(v) for v in re.split(r"[\s,]+", viewbox_raw.strip()) if v] if viewbox_raw else None
         except ValueError:
@@ -556,6 +588,13 @@ def validate_tactile_svg(
                     parent = parent_map.get(parent)
                 if excluded_parent:
                     continue
+                # Page-guide layer is explicitly nonprinting and must not be
+                # constrained by the printable content margin.
+                if any(
+                    ancestor.get(f"{{{INKSCAPE_NS}}}label") == "01_Page_Guides_NonPrinting"
+                    for ancestor in ancestors
+                ):
+                    continue
                 bbox = approx_bbox(element, default_unit)
                 if bbox is None:
                     tag_name = local_tag(element.tag)
@@ -590,6 +629,19 @@ def validate_tactile_svg(
                         element_id=element.get("id"),
                     ))
                     continue
+                if expected_page is not None and (
+                    transformed[0] < page_margins[0] - 0.01
+                    or transformed[1] < page_margins[1] - 0.01
+                    or transformed[2] > page_width_mm - page_margins[0] + 0.01
+                    or transformed[3] > page_height_mm - page_margins[1] + 0.01
+                ):
+                    issues.append(ValidationIssue(
+                        "VR-10", "error",
+                        "Rendered element intrudes into the configured non-printing page margin.",
+                        element_id=element.get("id"),
+                        details={"bbox_mm": [round(v, 3) for v in transformed],
+                                 "margins_mm": [page_margins[0], page_margins[1]]},
+                    ))
                 if (
                     transformed[0] < -0.01 or transformed[1] < -0.01
                     or transformed[2] > page_width_mm + 0.01
