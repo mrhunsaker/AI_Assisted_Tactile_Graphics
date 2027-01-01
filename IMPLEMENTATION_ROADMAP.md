@@ -18,8 +18,8 @@ Status values: **Planned**, **In progress**, **PR open**, **Merged**, **Blocked*
 
 | Priority | Feature branch | Scope | Acceptance criteria | Status |
 |---|---|---|---|---|
-| P0 | `feat/implementation-roadmap` | This roadmap and delivery policy | Roadmap committed at repository root; work order and acceptance criteria visible | In progress |
-| P1 | `feat/physical-output-validation` | Deterministic physical/device validation and companion-document parity | Enforce configured dimensions, scale, spacing, Braille geometry, margins, and device profile constraints in shared validators; UI passes companion text to parity checks; actionable errors and warnings; unit/UI regression tests | Planned |
+| P0 | `feat/implementation-roadmap` | This roadmap and delivery policy | Roadmap committed at repository root; work order and acceptance criteria visible | PR open (#43) |
+| P1 | `feat/physical-output-validation` | Deterministic physical/device validation and companion-document parity | Enforce configured dimensions, scale, spacing, Braille geometry, margins, and device profile constraints in shared validators; UI passes companion text to parity checks; actionable errors and warnings; unit/UI regression tests | PR open (#44); CI pending |
 | P1 | `feat/reproducible-dependencies` | Dependency and CI reproducibility | Refresh and verify `uv.lock`; add and commit npm lockfile; use `uv sync --locked` and `npm ci`; resolve dependency metadata drift and document reproducible setup | Planned |
 | P2 | `feat/interactive-segmentation-editor` | Human-in-the-loop segmentation | Add positive/negative point and box prompts, mask preview, add/remove/paint/erase operations, and split/merge where supported; preserve undo/reset and keyboard-accessible controls; test prompt serialization and mask-to-SVG conversion | Planned |
 | P2 | `feat/ocr-label-editor` | Manual OCR and semantic label correction | Let users edit, add, remove, and reposition text/labels and associate labels with regions; manual input works when OCR is absent; preserve source coordinates and provide tests | Planned |
