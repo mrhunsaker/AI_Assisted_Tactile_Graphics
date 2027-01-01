@@ -84,6 +84,10 @@ def update_label(
         source=updated.get("source", "ocr"),
     )
     validated = {**updated, **validated}
+    if set(changes).intersection({"x", "y", "width", "height"}):
+        x, y = validated["x"], validated["y"]
+        right, bottom = x + validated["width"], y + validated["height"]
+        validated["quad"] = [[x, y], [right, y], [right, bottom], [x, bottom]]
     validated["id"] = updated.get("id", f"label-{index + 1}")
     return [*labels[:index], validated, *labels[index + 1 :]]
 
