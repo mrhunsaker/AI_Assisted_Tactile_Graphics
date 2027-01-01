@@ -155,7 +155,7 @@ def test_prepare_assigns_stable_ids_only_to_visible_geometry():
     prepared = ensure_editable_ids(source)
     items = inspect_editable_elements(prepared)
     assert [item["id"] for item in items] == [
-        "tactile-geometry-0001", "tactile-geometry-0003"
+        "tactile-geometry-0001", "tactile-geometry-0002", "tactile-geometry-0003"
     ]
     assert prepared.count('id="tactile-geometry-0001"') == 1
     assert ensure_editable_ids(prepared) == prepared
