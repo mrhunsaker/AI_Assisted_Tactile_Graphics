@@ -12,7 +12,12 @@ from PIL import Image
 
 from app.companion import build_companion_worksheet
 from app.config import settings
-from app.label_editor import add_label, export_reviewed_labels, remove_label, update_label
+from app.label_editor import (
+    add_label,
+    export_reviewed_labels,
+    remove_label,
+    update_label,
+)
 from app.lifecycle import can_download_svg, operation_status_message
 from app.llm import generate_svg
 from app.mask_editor import (
