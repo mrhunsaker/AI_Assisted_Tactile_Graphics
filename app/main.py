@@ -3,23 +3,28 @@ import asyncio
 import base64
 import json
 import mimetypes
-
-from PIL import Image
 import shutil
 import tempfile
 from pathlib import Path
 
 from nicegui import ui
+from PIL import Image
 
 from app.companion import build_companion_worksheet
 from app.config import settings
 from app.lifecycle import can_download_svg, operation_status_message
 from app.llm import generate_svg
+from app.mask_editor import (
+    copy_masks,
+    merge_masks,
+    paint_mask,
+    render_mask_preview,
+    split_mask,
+)
 from app.output_profiles import apply_output_calibration, build_output_config
 from app.preprocess import analyze_figure
 from app.semantic import analyze_semantics
 from app.slimsam import generate_slimsam_svg, render_slimsam_masks
-from app.mask_editor import copy_masks, merge_masks, paint_mask, render_mask_preview, split_mask
 from app.svg_safety import validate_svg_safety
 from app.uploads import ALLOWED_SUFFIXES, MAX_UPLOAD_BYTES, validate_upload
 from app.validator import validate_tactile_svg
