@@ -84,7 +84,7 @@ After either LLM generation or SlimSAM conversion, the **Tactile geometry editor
 
 Each edit is checked by the SVG active-content safety gate and the complete structural/physical output validator. A validation error remains visible and disables SVG download until the geometry is corrected or reverted. The editor keeps up to 30 undo states per generated result. Editing is session-local; a new upload or new generation replaces the geometry baseline.
 
-The editor changes identified visible primitive shapes (circle, ellipse, line, path, polygon, polyline, and rect). Text content, Braille transcription, group-level layout, and shapes inside non-rendered definitions are not directly editable here. The selected device profile and page margins are rechecked after every change, but target feature spacing and actual tactile clarity still require physical proofing. Coordinates are SVG user units, not necessarily millimetres.
+The editor changes identified visible primitive shapes (circle, ellipse, line, path, polygon, polyline, and rect). Text content, Braille transcription, group-level layout, and shapes inside non-rendered definitions are not directly editable here. The selected page dimensions and printable margins are rechecked after every change. Device-specific coordinate resolution and target feature spacing remain production guidance rather than a guarantee; actual tactile clarity and clearances still require physical proofing. Coordinates are SVG user units, not necessarily millimetres.
 
 ## 8. Refine the result
 
