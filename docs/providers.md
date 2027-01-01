@@ -69,3 +69,10 @@ References: [LiteLLM provider documentation](https://docs.litellm.ai/docs/provid
 ## Optional local semantic model is separate from the LLM provider
 
 Florence-2 semantic region analysis is an independent, explicit local action. It uses the optional Transformers/PyTorch dependency group and does not use LiteLLM or the configured provider credentials. The model weights and implementation files may be downloaded from Hugging Face on first use; inference then runs on the application host. This is distinct from the default raster-to-SVG generation route, which sends the source image to the configured provider when using a hosted service. See [Semantic diagram understanding](semantic-understanding.md).
+
+
+## Optional local SlimSAM route is separate from provider generation
+
+SlimSAM is a separate, explicit raster-to-SVG route. It uses the optional Transformers/PyTorch dependency group and runs inference on the application host after the reviewer selects **Run SlimSAM Conversion**. It does not use LiteLLM, provider credentials, or the configured provider endpoint. The checkpoint may be downloaded from Hugging Face on first use and is cached locally by the application process.
+
+This route does not remove the provider requirement from the default LLM generation/refinement workflow. It is not available for SVG uploads, and its masks and generated braille geometry require human review. See [SlimSAM conversion](slimsam.md).
