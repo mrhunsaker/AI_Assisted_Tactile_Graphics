@@ -17,33 +17,44 @@ A local-first, human-reviewed NiceGUI workflow for turning source figures into e
 
 ## End-to-end overview
 
-~~~mermaid
+```mermaid
 flowchart TD
-    A[Upload] --> B{Raster or SVG?}
-    B -->|Raster| C[Local normalization, CV and OCR]
-    B -->|SVG| D[Parse and safety-check vector source]
-    C --> E[Human review of OCR]
-    E --> F{Run optional semantic analysis?}
-    F -->|Yes| G[Local Florence-2 region descriptions and approximate boxes]
-    G --> H[Unverified review hints]
-    H --> ROUTE{Choose output route}
-    F -->|No| ROUTE
-    D --> ROUTE
-    ROUTE -->|LLM| I[Assemble source and prompt]
-    I --> J[LLM generates SVG]
-    ROUTE -->|Raster only: SlimSAM| S[Local point-prompted segmentation]
-    S --> K[Safety gate]
-    J --> K
-    K --> L[Structural report]
-    L --> M[Human review and export]
-    M --> N[Optional refinement]
-    N --> I
-~~~
+    A["Upload raster or SVG"] --> B{"Input type"}
+    B -->|"Raster"| C["Local Pillow normalization"]
+    C --> D["Optional OpenCV geometry + PaddleOCR"]
+    D --> E["Human OCR review"]
+    E --> F{"Explicit Florence-2 action?"}
+    F -->|"Yes"| G["Local unverified region captions and boxes"]
+    F -->|"No"| H["Analysis context"]
+    G --> H
+    B -->|"SVG"| I["Safe XML parse; skip raster analysis"]
+    H --> J{"Choose output route"}
+    I --> J
+    J -->|"LLM"| K["Prompt, source payload and guidance"]
+    K --> L["Configured LiteLLM provider"]
+    L --> M["Extract SVG"]
+    J -->|"Raster only: SlimSAM"| N["Local point-prompted segmentation"]
+    N --> O["Assemble editable SVG"]
+    M --> P["Shared SVG safety gate"]
+    O --> P
+    P --> Q["Python structural validation"]
+    Q --> R["Preview, report and export eligibility"]
+    R --> S["Human review and physical proof"]
+    R -->|"LLM refinement"| K
+```
+
+## Processing boundaries
+
+- **Local raster analysis:** Pillow normalization, optional OpenCV geometry, and RapidOCR/PaddleOCR run on the application host. OCR and geometric findings are advisory.
+- **Optional Florence-2:** explicitly triggered local dense-region captioning adds unverified descriptions and approximate boxes. It does not generate tactile labels or geometry.
+- **LLM generation:** LiteLLM sends a bounded raster derivative and optional edge preview, or SVG markup as text, to the configured provider. Hosted-provider privacy and retention terms apply.
+- **SlimSAM generation:** a separate explicit route for raster input only. It performs point-prompted segmentation locally and does not call the configured LLM provider.
+- **Shared output checks:** both output routes pass through the SVG active-content safety gate and Python structural validator. Structural errors block download; warnings alone do not.
 
 ## Standards and accessibility disclaimer
 
-Prompt guidance and machine checks are aids, not certification. They do not certify BANA compliance, UEB transcription, tactile legibility, accessibility, or embosser suitability. A qualified transcriber and tactile-graphics reviewer must inspect the output, and the final physical production must be test-embossed and evaluated with tactile readers.
+Prompt guidance and machine checks are aids, not certification. They do not certify BANA compliance, UEB transcription, tactile legibility, accessibility of the figure content, or embosser suitability. A qualified transcriber and tactile-graphics reviewer must inspect the output, and the final physical production must be test-embossed and evaluated with tactile readers.
 
 ## Scope
 
-The application supports JPG/JPEG, PNG, BMP, and SVG uploads. Raster preprocessing and OCR are local; SVG generation is performed by the configured LLM provider. The default OCR engine uses the TactiDiagram PaddleOCR model pairing through RapidOCR and ONNX Runtime. An explicit optional Florence-2 action can add unverified region descriptions and approximate boxes for review. A separate explicit SlimSAM action performs local point-prompted segmentation on raster input and creates editable SVG geometry; it is not the default LLM workflow. Both output routes pass through the same SVG safety gate and structural validator. See the detailed guides for model, data-flow, and failure-mode descriptions.
+The application supports JPG/JPEG, PNG, BMP, and SVG uploads. The original upload is retained unchanged in a temporary page workspace. Raster preprocessing and OCR are local; SVG input skips raster analysis and is passed as markup text to the LLM route. Florence-2 and SlimSAM are optional local model routes, each requiring explicit user action. The LLM route uses the configured provider; it is not inherently local. Both SVG output routes share the same safety gate and structural validator. See the detailed guides for model, data-flow, trust-boundary, and failure-mode descriptions.
