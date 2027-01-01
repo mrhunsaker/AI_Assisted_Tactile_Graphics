@@ -20,17 +20,18 @@ SVG uploads skip raster analysis and OCR. Their vector markup is passed to the L
 
 ### OCR candidate controls
 
-For each OCR candidate:
+The label editor supports OCR correction and fully manual transcription:
 
-1. Read the recognized string against the original image.
-2. Edit the text to match the source.
-3. Leave the include checkbox selected only if the label belongs in the tactile output.
-4. Expand the bounding-box controls to adjust x, y, width, or height if the detected region is wrong.
-5. Repeat for every candidate.
+1. Compare every recognized string with the original image and correct its text.
+2. Use **Include in generation** to accept or exclude each label.
+3. Adjust x, y, width, and height to reposition or resize its source-image bounding box.
+4. Remove false detections.
+5. Add a manual label when OCR missed text or returned no candidates. Manual labels are accepted by default.
+6. If semantic region analysis has been run, associate a label with a suggested region. This is an explicit human association; geometric OCR-overlap hints are not automatically treated as confirmed relationships.
 
-Coordinates are in pixels of the normalized analysis image, not necessarily the original image. Confidence is a model score and should not be used as the sole acceptance criterion.
+Coordinates are pixels in the normalized analysis image, not necessarily the original upload. Bounding boxes must remain inside the image and have positive dimensions. Confidence is a model score and should not be used as the sole acceptance criterion. The editor limits a figure to 200 labels and label text to 500 characters.
 
-The analysis report remains advisory. Raw report findings may still be present in prompt context even when a candidate is excluded; only accepted, non-empty labels are included in the explicit reviewed-label list.
+Only accepted, non-empty labels are passed as the explicit reviewed-label list to LLM generation, SlimSAM, semantic overlap analysis, and the companion transcription worksheet. Raw analysis findings remain advisory context and may still be present in the analysis report.
 
 ### Optional semantic region analysis
 
