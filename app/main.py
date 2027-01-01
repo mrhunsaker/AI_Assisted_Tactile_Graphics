@@ -440,8 +440,7 @@ def studio() -> None:
             )
             state["geometry_history"].append(state["svg"])
             state["geometry_history"] = state["geometry_history"][-30:]
-            state["svg"] = edited
-            state["svg_valid"] = report.valid
+            state.update(svg=edited, svg_valid=report.valid)
             (work_dir / "geometry-edited.svg").write_text(edited, encoding="utf-8")
             show_svg(edited)
             render_geometry_validation(report)
