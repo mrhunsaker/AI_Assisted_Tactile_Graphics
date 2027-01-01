@@ -105,6 +105,7 @@ def test_transform_composes_with_existing_transform():
         {"cy": float("inf")},
         {"stroke-width": 0},
         {"fill": "url(https://evil.example/x)"},
+        {"fill": "#1234567"},
         {"stroke": "red;stroke-width:99"},
         {"href": "https://evil.example"},
         {"scale_x": 0},
@@ -177,3 +178,21 @@ def test_shapes_in_definitions_are_not_editable():
       <circle id="visible" cx="2" cy="2" r="2"/>
     </svg>"""
     assert [item["id"] for item in inspect_editable_elements(source)] == ["visible"]
+
+
+def test_adding_style_and_transform_to_self_closing_shape_keeps_valid_xml():
+    edited = edit_svg_element(
+        SVG, "point-a",
+        {"stroke": "#123456", "translate_x": 2, "translate_y": 3},
+    )
+    point = by_id(edited, "point-a")
+    assert point.get("stroke") == "#123456"
+    assert point.get("transform") == "translate(2.0000 3.0000) scale(1.000000 1.000000)"
+
+
+def test_hidden_definition_shape_cannot_be_edited():
+    source = """<svg xmlns="http://www.w3.org/2000/svg">
+      <defs><circle id="template" cx="1" cy="1" r="1"/></defs>
+    </svg>"""
+    with pytest.raises(ValueError, match="not visible editable"):
+        edit_svg_element(source, "template", {"r": 2})
