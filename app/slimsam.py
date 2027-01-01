@@ -684,8 +684,14 @@ def generate_slimsam_svg(
     reviewed_labels: list[dict[str, Any]] | None = None,
     output_config: dict[str, Any] | None = None,
     manual_prompts: list[dict[str, Any]] | None = None,
-) -> str:
-    """Run label-guided SlimSAM segmentation; called only by the opt-in UI button."""
+    return_details: bool = False,
+) -> str | dict[str, Any]:
+    """Run label-guided SlimSAM segmentation; called only by the opt-in UI button.
+
+    When return_details is true, return the editable source-pixel masks and
+    region metadata alongside the SVG. The default string return preserves the
+    existing public API for callers that only need an SVG.
+    """
     import cv2
     import numpy as np
     with Image.open(image_path) as opened:
@@ -766,4 +772,39 @@ def generate_slimsam_svg(
 
     if not any(mask is not None for mask in masks):
         raise ValueError("SlimSAM returned no usable part masks after area and foreground filtering.")
-    return _svg_from_masks(image, labels, masks, output_config)
+    svg = _svg_from_masks(image, labels, masks, output_config)
+    if return_details:
+        return {
+            "svg": svg,
+            "labels": [dict(label) for label in labels],
+            "masks": [None if mask is None else np.asarray(mask, dtype=bool).copy() for mask in masks],
+            "image_size": (image.width, image.height),
+        }
+    return svg
+
+
+def render_slimsam_masks(
+    image_path: Path,
+    labels: list[dict[str, Any]],
+    masks: list[Any],
+    output_config: dict[str, Any] | None = None,
+) -> str:
+    """Rebuild an editable SVG from reviewed masks without rerunning inference."""
+    import numpy as np
+
+    with Image.open(image_path) as opened:
+        image = ImageOps.exif_transpose(opened).convert("RGB")
+    if len(labels) != len(masks):
+        raise ValueError("Each SlimSAM region must have exactly one mask slot.")
+    normalized = []
+    for index, mask in enumerate(masks):
+        if mask is None:
+            normalized.append(None)
+            continue
+        binary = np.asarray(mask, dtype=bool)
+        if binary.shape != (image.height, image.width):
+            raise ValueError(f"Mask {index + 1} dimensions do not match the source image.")
+        normalized.append(binary)
+    if not any(mask is not None and mask.any() for mask in normalized):
+        raise ValueError("At least one non-empty mask is required to render the SVG.")
+    return _svg_from_masks(image, labels, normalized, output_config)
