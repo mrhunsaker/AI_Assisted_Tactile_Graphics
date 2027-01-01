@@ -3,6 +3,8 @@ import asyncio
 import base64
 import json
 import mimetypes
+
+from PIL import Image
 import shutil
 import tempfile
 from pathlib import Path
@@ -78,7 +80,7 @@ def studio() -> None:
     state = {
         "original": None, "name": None, "svg": None, "svg_valid": False, "iteration": 0, "busy": False,
         "analysis_report": {}, "analysis_preview": None, "analysis_image": None, "preprocessing": False,
-        "reviewed_labels": [], "semantic_busy": False, "companion": None, "cleanup_pending": False,
+        "reviewed_labels": [], "manual_prompts": [], "semantic_busy": False, "companion": None, "cleanup_pending": False,
     }
 
     def cleanup_workspace() -> None:
@@ -351,6 +353,53 @@ def studio() -> None:
                     download_button.enable()
                 else:
                     download_button.disable()
+    def render_manual_prompts() -> None:
+        manual_prompt_list.clear()
+        with manual_prompt_list:
+            if not state["manual_prompts"]:
+                ui.label("No manual prompts added. OCR-derived prompts remain available.").classes("text-caption")
+            for index, prompt in enumerate(state["manual_prompts"]):
+                if prompt["kind"] == "box":
+                    detail = f"box ({prompt['x1']}, {prompt['y1']}) → ({prompt['x2']}, {prompt['y2']})"
+                else:
+                    detail = f"{prompt['kind']} point ({prompt['x']}, {prompt['y']})"
+                with ui.row().classes("w-full items-center justify-between"):
+                    ui.label(f"{prompt['region']}: {detail}").classes("text-body2")
+                    ui.button("Remove", on_click=lambda i=index: remove_manual_prompt(i)).props("flat dense color=negative")
+
+    def remove_manual_prompt(index: int) -> None:
+        if 0 <= index < len(state["manual_prompts"]):
+            state["manual_prompts"].pop(index)
+            render_manual_prompts()
+
+    def add_manual_prompt() -> None:
+        if state["analysis_image"] is None:
+            report_error("Complete local preprocessing before adding source-coordinate prompts.")
+            return
+        region = (manual_region.value or "").strip()
+        if not region:
+            report_error("Enter a region name for the manual prompt.")
+            return
+        kind = manual_prompt_kind.value
+        try:
+            with Image.open(state["analysis_image"]) as source:
+                width, height = source.size
+            if kind == "box":
+                x1, y1, x2, y2 = (int(round(value or 0)) for value in (manual_x1.value, manual_y1.value, manual_x2.value, manual_y2.value))
+                if not (0 <= x1 < x2 <= width and 0 <= y1 < y2 <= height):
+                    raise ValueError(f"Box coordinates must be ordered and inside the {width} × {height} image.")
+                prompt = {"kind": "box", "region": region, "x1": x1, "y1": y1, "x2": x2, "y2": y2}
+            else:
+                x, y = int(round(manual_x.value or 0)), int(round(manual_y.value or 0))
+                if not (0 <= x < width and 0 <= y < height):
+                    raise ValueError(f"Point coordinates must be inside the {width} × {height} image.")
+                prompt = {"kind": kind, "region": region, "x": x, "y": y}
+            state["manual_prompts"].append(prompt)
+            render_manual_prompts()
+            announce(f"Added {kind} prompt for {region}.")
+        except (OSError, ValueError) as exc:
+            report_error(str(exc))
+
     async def generate_slimsam() -> None:
         """Run the optional local segmentation route only after explicit button activation."""
         if state["busy"] or state["preprocessing"]:
@@ -385,6 +434,7 @@ def studio() -> None:
                 state["analysis_report"],
                 reviewed,
                 output_config,
+                state["manual_prompts"],
             )
             if state["cleanup_pending"]:
                 raise ClientDisconnected
@@ -557,7 +607,7 @@ def studio() -> None:
             state.update(
                 original=path, name=event.file.name, svg=None, svg_valid=False, iteration=0,
                 analysis_report={}, analysis_preview=None, analysis_image=None,
-                reviewed_labels=[], companion=None,
+                reviewed_labels=[], manual_prompts=[], companion=None,
             )
             show_original(path)
             announce(f"Loaded {Path(event.file.name).name}. Running local figure analysis.")
@@ -764,6 +814,29 @@ def studio() -> None:
                     "Optional local segmentation route. SlimSAM and its model weights are loaded only "
                     "after this button is pressed; it is never part of the default run."
                 ).classes("text-caption")
+                with ui.expansion("Manual SlimSAM prompts", value=False).classes("w-full"):
+                    ui.label(
+                        "Coordinates are pixels in the normalized source image. Add positive points inside a region, "
+                        "negative points outside it, or one bounding box per named region. Manual prompts can be used "
+                        "without OCR labels."
+                    ).classes("text-caption")
+                    manual_region = ui.input("Region name", value="Manual region").classes("w-full")
+                    manual_prompt_kind = ui.select(
+                        options={"positive": "Positive point", "negative": "Negative point", "box": "Bounding box"},
+                        value="positive", label="Prompt type",
+                    ).classes("w-full")
+                    with ui.row().classes("w-full"):
+                        manual_x = ui.number("Point X", value=0, min=0).classes("w-1/4")
+                        manual_y = ui.number("Point Y", value=0, min=0).classes("w-1/4")
+                    with ui.row().classes("w-full"):
+                        manual_x1 = ui.number("Box X1", value=0, min=0).classes("w-1/4")
+                        manual_y1 = ui.number("Box Y1", value=0, min=0).classes("w-1/4")
+                        manual_x2 = ui.number("Box X2", value=20, min=0).classes("w-1/4")
+                        manual_y2 = ui.number("Box Y2", value=20, min=0).classes("w-1/4")
+                    ui.button("Add manual prompt", on_click=add_manual_prompt).props("color=secondary")
+                    manual_prompt_list = ui.column().classes("w-full")
+                    render_manual_prompts()
+
             with ui.card().classes("w-full md:w-1/2"):
                 ui.label("Generated result").classes("text-h6").props('role="heading" aria-level="2"')
                 output_frame = ui.column().props(
