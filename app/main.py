@@ -12,6 +12,7 @@ from PIL import Image
 
 from app.companion import build_companion_worksheet
 from app.config import settings
+from app.label_editor import add_label, export_reviewed_labels, remove_label, update_label
 from app.lifecycle import can_download_svg, operation_status_message
 from app.llm import generate_svg
 from app.mask_editor import (
@@ -150,6 +151,50 @@ def studio() -> None:
                 'alt="Original uploaded source image; visual inspection is required."'
             ).classes("preview")
 
+    def source_dimensions() -> tuple[int, int]:
+        if state["analysis_image"] is None:
+            raise ValueError("A normalized raster image is required for source-coordinate label editing.")
+        with Image.open(state["analysis_image"]) as source:
+            return source.size
+
+    def edit_reviewed_label(index: int, **changes) -> None:
+        try:
+            width, height = source_dimensions()
+            state["reviewed_labels"] = update_label(
+                state["reviewed_labels"], index, changes,
+                image_width=width, image_height=height,
+            )
+            announce(f"Updated label {index + 1}.")
+        except (IndexError, OSError, ValueError) as exc:
+            report_error(str(exc))
+            show_analysis()
+
+    def add_reviewed_label() -> None:
+        try:
+            width, height = source_dimensions()
+            state["reviewed_labels"] = add_label(
+                state["reviewed_labels"],
+                {
+                    "text": new_label_text.value, "x": new_label_x.value,
+                    "y": new_label_y.value, "width": new_label_width.value,
+                    "height": new_label_height.value, "accepted": True,
+                    "region_id": new_label_region.value or None,
+                },
+                image_width=width, image_height=height,
+            )
+            show_analysis()
+            announce("Added a manual label. It will be included in generation unless excluded.")
+        except (OSError, ValueError) as exc:
+            report_error(str(exc))
+
+    def delete_reviewed_label(index: int) -> None:
+        try:
+            state["reviewed_labels"] = remove_label(state["reviewed_labels"], index)
+            show_analysis()
+            announce(f"Removed label {index + 1}.")
+        except IndexError as exc:
+            report_error(str(exc))
+
     def show_analysis() -> None:
         analysis_frame.clear()
         report = state["analysis_report"]
@@ -171,28 +216,73 @@ def studio() -> None:
                 f"Contours: {len(cv_report.get('contours', []))} · "
                 f"OCR: {ocr_status} · Candidate labels: {len(labels)}"
             ).props('role="status" aria-live="polite"')
+            ui.label("Review, add, and correct text labels").classes("text-subtitle2")
+            ui.label(
+                "Coordinates are pixels in the normalized source image. OCR confidence is only an estimate. "
+                "Manual labels are allowed even when OCR finds nothing."
+            ).classes("text-caption")
+            semantic_regions = report.get("semantic", {}).get("regions", [])
+            region_options = {"": "No region association"}
+            region_options.update({
+                str(region.get("id")): f"{region.get('id')}: {region.get('description', '')[:70]}"
+                for region in semantic_regions if region.get("id")
+            })
             if labels:
-                ui.label("Review OCR candidates before generation").classes("text-subtitle2")
-                ui.label("Edit recognized text and exclude uncertain detections. Confidence is a model estimate, not a correctness guarantee.").classes("text-caption")
                 for index, item in enumerate(labels):
-                    with ui.row().classes("w-full items-center"):
-                        ui.checkbox(
-                            value=item.get("accepted", True),
-                            on_change=lambda event, i=index: state["reviewed_labels"][i].update(accepted=event.value),
-                        ).props(f'aria-label="Include OCR candidate {index + 1}"')
+                    with ui.card().classes("w-full"):
+                        with ui.row().classes("w-full items-center"):
+                            ui.label(
+                                f"Label {index + 1} · "
+                                + ("Manual" if item.get("source") == "manual" else f"OCR {item.get('confidence', '—')}%")
+                            ).classes("text-subtitle2")
+                            ui.space()
+                            ui.checkbox(
+                                "Include in generation",
+                                value=item.get("accepted", True),
+                                on_change=lambda event, i=index: edit_reviewed_label(i, accepted=event.value),
+                            )
+                            ui.button("Remove", on_click=lambda i=index: delete_reviewed_label(i)).props(
+                                "flat dense color=negative"
+                            )
                         ui.input(
-                            label=f"Candidate {index + 1} · {item.get('confidence', 0)}% confidence",
-                            value=item.get("text", ""),
-                            on_change=lambda event, i=index: state["reviewed_labels"][i].update(text=event.value),
-                        ).classes("grow")
-                    with ui.expansion("Adjust source-image bounding box", value=False).classes("w-full"), ui.row().classes("w-full"):
+                            label=f"Label {index + 1} text", value=item.get("text", ""),
+                            on_change=lambda event, i=index: edit_reviewed_label(i, text=event.value),
+                        ).classes("w-full")
+                        with ui.row().classes("w-full"):
                             for coordinate in ("x", "y", "width", "height"):
                                 ui.number(
-                                    label=coordinate,
-                                    value=item.get(coordinate, 0),
-                                    min=0,
-                                    on_change=lambda event, i=index, key=coordinate: state["reviewed_labels"][i].update({key: max(0, round(event.value or 0))}),
-                                ).classes("w-1/5")
+                                    label=coordinate, value=item.get(coordinate, 0), min=0,
+                                    on_change=lambda event, i=index, key=coordinate: edit_reviewed_label(
+                                        i, **{key: event.value}
+                                    ),
+                                ).classes("grow")
+                        ui.select(
+                            options=region_options, value=item.get("region_id") or "",
+                            label="Associated semantic region",
+                            on_change=lambda event, i=index: edit_reviewed_label(i, region_id=event.value or None),
+                        ).classes("w-full")
+            else:
+                ui.label("No OCR labels were detected. Add labels manually below.").classes("text-caption")
+            if state["analysis_image"] is not None:
+                with ui.expansion("Add a manual text label", value=not labels).classes("w-full"):
+                    new_label_text = ui.input(
+                        label="Manual label text",
+                        placeholder="Enter text exactly as it appears in the figure",
+                    ).classes("w-full")
+                    source_width, source_height = source_dimensions()
+                    with ui.row().classes("w-full"):
+                        new_label_x = ui.number("X", value=0, min=0, max=source_width - 1).classes("grow")
+                        new_label_y = ui.number("Y", value=0, min=0, max=source_height - 1).classes("grow")
+                        new_label_width = ui.number(
+                            "Width", value=min(100, source_width), min=1, max=source_width
+                        ).classes("grow")
+                        new_label_height = ui.number(
+                            "Height", value=min(30, source_height), min=1, max=source_height
+                        ).classes("grow")
+                    new_label_region = ui.select(
+                        options=region_options, value="", label="Associated semantic region"
+                    ).classes("w-full")
+                    ui.button("Add manual label", on_click=add_reviewed_label).props("color=secondary")
             semantic = report.get("semantic", {})
             if semantic:
                 ui.separator()
@@ -261,11 +351,7 @@ def studio() -> None:
                     **state["analysis_report"],
                     "ocr": {
                         **state["analysis_report"].get("ocr", {}),
-                        "labels": [
-                            {key: value for key, value in label.items() if key != "accepted"}
-                            for label in state["reviewed_labels"]
-                            if label.get("accepted") and label.get("text", "").strip()
-                        ],
+                        "labels": export_reviewed_labels(state["reviewed_labels"]),
                         "review_status": "human_reviewed",
                     },
                 },
@@ -281,7 +367,7 @@ def studio() -> None:
             state["companion"] = build_companion_worksheet(
                 source_name=state["name"],
                 figure_number=state["iteration"] + 1,
-                labels=[label for label in state["reviewed_labels"] if label.get("accepted") and label.get("text", "").strip()],
+                labels=export_reviewed_labels(state["reviewed_labels"]),
             )
             report = validate_tactile_svg(
                 svg,
@@ -652,7 +738,7 @@ def studio() -> None:
             result = await asyncio.to_thread(
                 analyze_semantics,
                 state["analysis_image"],
-                [label for label in state["reviewed_labels"] if label.get("accepted", True)],
+                export_reviewed_labels(state["reviewed_labels"]),
             )
             if state["cleanup_pending"]:
                 raise ClientDisconnected
