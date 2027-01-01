@@ -257,7 +257,11 @@ def edit_svg_element(svg: str, element_id: str, changes: dict[str, Any]) -> str:
     for name, value in updates.items():
         pattern = re.compile(rf"""(\s{re.escape(name)}\s*=\s*)(["'])(.*?)\2""", re.DOTALL)
         if pattern.search(opening_updated):
-            opening_updated = pattern.sub(lambda match: f'{match.group(1)}"{value}"', opening_updated, count=1)
+            opening_updated = pattern.sub(
+                lambda match, replacement=value: f'{match.group(1)}"{replacement}"',
+                opening_updated,
+                count=1,
+            )
         else:
             opening_updated = _append_attribute(opening_updated, name, value)
     transform_keys = {"translate_x", "translate_y", "scale_x", "scale_y"}
