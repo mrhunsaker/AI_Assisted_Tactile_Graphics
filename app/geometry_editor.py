@@ -136,35 +136,86 @@ def _attribute_value(opening: str, name: str) -> str | None:
     return unescape(match.group(2)) if match else None
 
 
+def _visible_geometry(root):
+    parents = {child: parent for parent in root.iter() for child in parent}
+    excluded = {"defs", "clippath", "mask", "marker", "pattern", "symbol"}
+    for element in root.iter():
+        parent = parents.get(element)
+        hidden_definition = False
+        while parent is not None:
+            if _local_tag(parent.tag) in excluded:
+                hidden_definition = True
+                break
+            parent = parents.get(parent)
+        if not hidden_definition and _local_tag(element.tag) in EDITABLE_TAGS:
+            yield element
+
+
+def ensure_editable_ids(svg: str) -> str:
+    """Assign stable IDs to visible geometry that does not already have one."""
+    try:
+        root = SafeET.fromstring(svg)
+    except Exception as exc:
+        raise ValueError(f"Cannot prepare malformed SVG for editing: {exc}") from exc
+    existing = {element.get("id") for element in root.iter() if element.get("id")}
+    parsed = list(root.iter())
+    raw_tags = list(_scan_start_tags(svg))
+    if len(parsed) != len(raw_tags):
+        raise ValueError("Cannot safely map SVG geometry to source markup for editing.")
+    parents = {child: parent for parent in root.iter() for child in parent}
+    excluded = {"defs", "clippath", "mask", "marker", "pattern", "symbol"}
+    replacements = []
+    counter = 1
+    for element, (start, end, _, opening) in zip(parsed, raw_tags):
+        if _local_tag(element.tag) not in EDITABLE_TAGS or element.get("id"):
+            continue
+        parent = parents.get(element)
+        hidden_definition = False
+        while parent is not None:
+            if _local_tag(parent.tag) in excluded:
+                hidden_definition = True
+                break
+            parent = parents.get(parent)
+        if hidden_definition:
+            continue
+        while f"tactile-geometry-{counter:04d}" in existing:
+            counter += 1
+        element_id = f"tactile-geometry-{counter:04d}"
+        existing.add(element_id)
+        counter += 1
+        updated = opening[:-1] + f' id="{element_id}">'
+        replacements.append((start, end, updated))
+    for start, end, updated in reversed(replacements):
+        svg = svg[:start] + updated + svg[end:]
+    return svg
+
+
 def inspect_editable_elements(svg: str) -> list[dict[str, Any]]:
-    """List uniquely identified supported geometry in document order."""
+    """List uniquely identified visible geometry in document order."""
     try:
         root = SafeET.fromstring(svg)
     except Exception as exc:
         raise ValueError(f"Cannot inspect malformed SVG: {exc}") from exc
     ids: dict[str, int] = {}
-    elements = []
     for element in root.iter():
         element_id = element.get("id")
         if element_id:
             ids[element_id] = ids.get(element_id, 0) + 1
+    elements = []
+    for element in _visible_geometry(root):
+        element_id = element.get("id")
         tag = _local_tag(element.tag)
-        if tag in EDITABLE_TAGS and element_id:
-            elements.append((element_id, tag, element))
-    result = []
-    for element_id, tag, element in elements:
-        if ids[element_id] != 1:
-            continue
-        attributes = sorted(NUMERIC_ATTRIBUTES[tag] | STYLE_ATTRIBUTES | COLOR_ATTRIBUTES)
-        values = {name: element.get(name) for name in attributes if element.get(name) is not None}
-        result.append({
-            "id": element_id,
-            "tag": tag,
-            "label": f"{element_id} · <{tag}>",
-            "attributes": attributes,
-            "values": values,
-        })
-    return result
+        if element_id and ids[element_id] == 1:
+            attributes = sorted(NUMERIC_ATTRIBUTES[tag] | STYLE_ATTRIBUTES | COLOR_ATTRIBUTES)
+            values = {name: element.get(name) for name in attributes if element.get(name) is not None}
+            elements.append({
+                "id": element_id,
+                "tag": tag,
+                "label": f"{element_id} · <{tag}>",
+                "attributes": attributes,
+                "values": values,
+            })
+    return elements
 
 
 def edit_svg_element(svg: str, element_id: str, changes: dict[str, Any]) -> str:
