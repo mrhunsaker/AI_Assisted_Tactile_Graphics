@@ -10,7 +10,7 @@ export default defineConfig({
     headless: true,
   },
   webServer: {
-    command: "python -m app.main",
+    command: "uv run --locked python -m app.main",
     url: "http://127.0.0.1:7572",
     timeout: 60_000,
     reuseExistingServer: !process.env.CI,
