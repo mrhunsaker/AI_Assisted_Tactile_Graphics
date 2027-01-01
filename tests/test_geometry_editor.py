@@ -134,7 +134,7 @@ def test_missing_id_and_non_geometry_elements_are_rejected():
         '<circle id="point-a" cx="20" cy="30" r="3" fill="#112233"/>',
         '<text id="point-a">not geometry</text>',
     )
-    with pytest.raises(ValueError, match="not an editable tactile shape"):
+    with pytest.raises(ValueError, match="not visible editable tactile geometry"):
         edit_svg_element(text_svg, "point-a", {"r": 4})
 
 
