@@ -1,7 +1,11 @@
 import pytest
 from defusedxml import ElementTree as ET
 
-from app.geometry_editor import edit_svg_element, inspect_editable_elements
+from app.geometry_editor import (
+    edit_svg_element,
+    ensure_editable_ids,
+    inspect_editable_elements,
+)
 
 
 SVG = """<?xml version="1.0"?>
@@ -115,8 +119,6 @@ def test_invalid_values_and_unsupported_properties_are_rejected(changes):
 
 def test_duplicate_ids_are_not_editable_or_listed():
     duplicate = SVG.replace(
-        '<circle id="point-a"', '<circle id="point-a-copy"'
-    ).replace(
         '<rect id="area-a"', '<rect id="point-a"'
     )
     assert all(item["id"] != "point-a" for item in inspect_editable_elements(duplicate))
@@ -140,3 +142,38 @@ def test_no_op_and_empty_changes_are_rejected():
         edit_svg_element(SVG, "point-a", {})
     with pytest.raises(ValueError, match="did not change"):
         edit_svg_element(SVG, "point-a", {"r": "3"})
+
+
+def test_prepare_assigns_stable_ids_only_to_visible_geometry():
+    source = """<svg xmlns="http://www.w3.org/2000/svg">
+      <defs><circle cx="1" cy="1" r="1"/></defs>
+      <circle cx="2" cy="2" r="2"/>
+      <rect id="tactile-geometry-0002" x="1" y="1" width="2" height="2"/>
+      <path d="M0 0L1 1"/>
+    </svg>"""
+    prepared = ensure_editable_ids(source)
+    items = inspect_editable_elements(prepared)
+    assert [item["id"] for item in items] == [
+        "tactile-geometry-0001", "tactile-geometry-0003"
+    ]
+    assert prepared.count('id="tactile-geometry-0001"') == 1
+    assert ensure_editable_ids(prepared) == prepared
+
+
+def test_prepare_preserves_comments_and_existing_ids():
+    prepared = ensure_editable_ids(
+        '<svg xmlns="http://www.w3.org/2000/svg"><!-- keep -->'
+        '<circle id="existing" cx="1" cy="1" r="1"/>'
+        '<rect x="1" y="1" width="2" height="2"/></svg>'
+    )
+    assert "<!-- keep -->" in prepared
+    assert 'id="existing"' in prepared
+    assert 'id="tactile-geometry-0001"' in prepared
+
+
+def test_shapes_in_definitions_are_not_editable():
+    source = """<svg xmlns="http://www.w3.org/2000/svg">
+      <defs><circle id="template" cx="1" cy="1" r="1"/></defs>
+      <circle id="visible" cx="2" cy="2" r="2"/>
+    </svg>"""
+    assert [item["id"] for item in inspect_editable_elements(source)] == ["visible"]
