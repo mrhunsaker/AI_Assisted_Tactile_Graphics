@@ -6,13 +6,14 @@ import mimetypes
 import shutil
 import tempfile
 from pathlib import Path
+from typing import Any
 
 from nicegui import ui
 from PIL import Image
 
+from app.config import settings
 from app.companion import build_companion_worksheet
 from app.geometry_editor import edit_svg_element, ensure_editable_ids, inspect_editable_elements
-from app.config import settings
 from app.label_editor import (
     add_label,
     export_reviewed_labels,
