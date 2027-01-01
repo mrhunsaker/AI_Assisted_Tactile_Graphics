@@ -4,13 +4,13 @@
 
 Use Python 3.12.x for the configured ROCm 6.3 PyTorch wheels. For the Python app and tests:
 
-~~~bash
-python -m venv .venv
-source .venv/bin/activate
-uv sync --extra dev --extra vision --extra rocm --extra semantic --extra slimsam
-~~~
+```bash
+uv sync --extra dev --extra vision --extra rocm
+```
 
-Node.js 24 or newer is required for the Node validator tests. Documentation dependencies are in the docs extra.
+Add `--extra semantic` and/or `--extra slimsam` only when developing those optional model paths. For CPU model tests, use `--extra cpu` instead of `--extra rocm`; the two extras are mutually exclusive.
+
+Node.js 24 or newer is required for Node validator and Playwright accessibility tests. Documentation dependencies are in the `docs` extra.
 
 ## 2. Repository map
 
@@ -20,6 +20,8 @@ Node.js 24 or newer is required for the Node validator tests. Documentation depe
 | app/config.py | Environment-backed provider/model/host/port settings |
 | app/preprocess.py | Pillow, optional OpenCV and PaddleOCR local analysis |
 | app/semantic.py | Lazy optional Florence-2 local region captioning and OCR overlap hints |
+| app/slimsam.py | Lazy local SlimSAM point-prompted segmentation and SVG assembly |
+| app/torch_device.py | AMD ROCm-only accelerator detection with CPU fallback |
 | app/llm.py | Image preparation, LiteLLM prompt and streaming generation |
 | app/svg_safety.py | SVG active-content and external-reference rejection |
 | app/validator.py | Adapter to Python validator |
@@ -35,53 +37,55 @@ Node.js 24 or newer is required for the Node validator tests. Documentation depe
 
 ## 3. Run tests and static checks
 
-~~~bash
-python -m compileall -q app validate_tactile_svg.py
-pytest -q
-ruff check app validate_tactile_svg.py tests
+```bash
+uv run python -m compileall -q app validate_tactile_svg.py
+uv run pytest -q
+uv run ruff check app validate_tactile_svg.py tests
 npm install
 npm test
-~~~
+```
 
-The GitHub Actions workflow runs Python 3.12, compilation, pytest, Ruff, and Node 24 XML validator tests. The documentation workflow builds the documentation configurations and deploys the Zensical site from main.
+The GitHub Actions CI workflow runs Python 3.12 compilation, pytest, Ruff, Python dependency auditing, dependency-resolution checks, Node 24 validator tests, and rendered UI accessibility/keyboard checks. The separate documentation workflow builds MkDocs and Zensical and deploys the Zensical site from `main`.
 
-The unit tests mock PaddleOCR where appropriate. Semantic unit tests cover region normalization and geometric OCR overlap hints without loading model weights. Ordinary CI does not run full Florence-2 or SlimSAM inference; those real-checkpoint smoke tests are opt-in CPU or AMD ROCm jobs. Unit and smoke tests do not establish real-world OCR accuracy, localization performance, semantic correctness, or tactile quality.
+Unit tests mock PaddleOCR where appropriate. Semantic unit tests cover region normalization and geometric OCR overlap hints without loading model weights. Ordinary CI does not run full Florence-2 or SlimSAM inference; real-checkpoint smoke tests are opt-in CPU or AMD ROCm jobs. Unit and smoke tests do not establish real-world OCR accuracy, localization performance, semantic correctness, or tactile quality.
 
 ### Optional real-model smoke tests
 
 The model checkpoints are intentionally not downloaded or executed in ordinary CI. To verify the actual SlimSAM and Florence-2 checkpoints on a machine with sufficient memory and network access:
 
-~~~bash
+```bash
 uv sync --extra dev --extra cpu --extra slimsam --extra semantic
 TACTILE_RUN_MODEL_SMOKE=1 uv run pytest -q -s tests/test_model_smoke.py
-~~~
+```
 
-For AMD GPU inference, replace `--extra cpu` with `--extra rocm` on a Linux host with a compatible AMD GPU and ROCm 6.3 driver/runtime. Verify the runtime before running inference with `uv run python -c 'import torch; print(torch.version.hip, torch.cuda.is_available())'`. The CI workflow also offers `run_rocm_model_smoke`, which requires a self-hosted Linux x64 runner labelled `amd-rocm`; a skipped hardware job is not a successful hardware test. These commands download the pinned model code and weights from Hugging Face on first use and run inference locally. Florence-2 uses Transformers `trust_remote_code=True` and is pinned to the immutable Hugging Face revision `f6c1a25888ffc1d945ee8a1a77ac833c7303d46e`; SlimSAM is pinned to `79c09c1ce6b4ae51f00634ed171d9b8e888f6911`. Revision pinning prevents a moving branch from silently changing the downloaded code or weights, but it is not a substitute for reviewing the model repository's custom code. The smoke tests verify that inference executes, not segmentation quality or tactile correctness.
+For AMD GPU inference, replace `--extra cpu` with `--extra rocm` on a Linux host with a compatible AMD GPU and ROCm 6.3 driver/runtime. Verify the runtime with `uv run python -c 'import torch; print(torch.version.hip, torch.cuda.is_available())'`. The CI workflow also offers `run_rocm_model_smoke`, which requires a self-hosted Linux x64 runner labelled `amd-rocm`; a skipped hardware job is not a successful hardware test.
+
+These commands download the pinned model code and weights from Hugging Face on first use and run inference locally. Florence-2 uses Transformers `trust_remote_code=True` and is pinned to revision `f6c1a25888ffc1d945ee8a1a77ac833c7303d46e`; SlimSAM is pinned to `79c09c1ce6b4ae51f00634ed171d9b8e888f6911`. Revision pinning prevents a moving branch from silently changing downloaded code or weights, but it is not a substitute for reviewing model repository custom code. Smoke tests verify that inference executes, not segmentation quality or tactile correctness.
 
 ## Dependency lockfiles
 
-The project uses both Python and Node dependencies. The source manifests define compatible version ranges, but reproducible installs require the generated `uv.lock` and `package-lock.json` files.
+The project uses Python and Node dependencies. The source manifests define compatible version ranges, but reproducible installs require the generated `uv.lock` and `package-lock.json` files.
 
 To generate or refresh both lockfiles, run the **Refresh dependency lockfiles** workflow from the GitHub Actions tab. It resolves the Python project (including optional extras) with uv and the Node dependency tree with npm, then opens a pull request containing only the lockfiles. Review that PR before merging; dependency resolution may update transitive packages.
 
-After the lockfiles are merged, CI should install from them using `uv sync --locked` (with the relevant extras) and `npm ci`. Do not hand-edit lockfiles or claim an install is reproducible while either lockfile is absent.
+After the lockfiles are merged, CI should install from them using `uv sync --locked` (with relevant extras) and `npm ci`. Do not hand-edit lockfiles or claim an install is reproducible while either lockfile is absent.
 
 ## 4. Build documentation
 
-~~~bash
+```bash
 uv sync --extra docs
-mkdocs build
-zensical build
-~~~
+uv run mkdocs build --strict --clean
+uv run zensical build --clean
+```
 
-Use mkdocs serve or zensical serve for local preview.
+Use `uv run mkdocs serve` or `uv run zensical serve` for local preview. Both documentation configurations are maintained and validated in CI.
 
 ## 5. Engineering conventions
 
 - Keep the uploaded original immutable; create derivatives for preprocessing and provider payloads.
 - Treat OCR, source labels, SVG markup, and provider responses as untrusted data.
 - Keep prompt text and source content distinct from instructions.
-- Preserve graceful failure for optional CV/OCR dependencies.
+- Preserve graceful failure for optional CV/OCR dependencies and model routes.
 - Keep provider credentials out of source, fixtures, logs, and documentation.
 - Add regression tests for security checks and parser edge cases.
 - Document the difference between a machine-checkable property and a human tactile judgment.
@@ -93,7 +97,7 @@ Use mkdocs serve or zensical serve for local preview.
 1. Open or link an issue for substantial changes.
 2. Work on a focused feature branch.
 3. Add tests and update the relevant user/developer documentation.
-4. Run the Python, Ruff, Node and documentation checks applicable to the change.
+4. Run the Python, Ruff, Node, accessibility, and documentation checks applicable to the change.
 5. Describe test coverage, limitations, screenshots if safe, and known risks in the pull request.
 
 See [CONTRIBUTING.md](https://github.com/mrhunsaker/AI_Assisted_Tactile_Graphics/blob/main/CONTRIBUTING.md) and [SECURITY.md](https://github.com/mrhunsaker/AI_Assisted_Tactile_Graphics/blob/main/SECURITY.md).

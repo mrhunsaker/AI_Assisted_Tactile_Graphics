@@ -1,27 +1,27 @@
 # End-to-end workflow and decision logic
 
-This guide describes the actual application path from upload through export. For component responsibilities and trust boundaries, see [Architecture](architecture.md).
+This guide follows the implemented application path from upload through review and export. For component responsibilities and trust boundaries, see [Architecture](architecture.md).
 
 ## 1. Upload decision
 
-~~~mermaid
+```mermaid
 flowchart TD
-    A[Select a file] --> B{Extension allowed?}
-    B -->|No| X[Reject upload]
-    B -->|Yes| C{File at most 20 MB?}
-    C -->|No| X
-    C -->|Yes| D{SVG?}
-    D -->|Yes| E[Parse XML safely]
-    E --> F[Reject active elements, handlers and external references]
-    F -->|Unsafe / invalid| X
-    F -->|Accepted| G[Retain vector source; skip raster analysis]
-    D -->|No: JPG, PNG, BMP| H[Save original unchanged]
-    H --> I[Run local raster analysis]
-    G --> J[Enable generation]
+    A["Select a file"] --> B{"Extension allowed?"}
+    B -->|"No"| X["Reject upload"]
+    B -->|"Yes"| C{"File at most 20 MB?"}
+    C -->|"No"| X
+    C -->|"Yes"| D{"Raster or SVG?"}
+    D -->|"SVG"| E["Parse XML with defusedxml"]
+    E --> F["Apply upload SVG safety gate"]
+    F -->|"Rejected"| X
+    F -->|"Accepted"| G["Keep SVG markup; skip raster preprocessing"]
+    D -->|"JPG / PNG / BMP"| H["Preserve original upload"]
+    H --> I["Run local raster analysis"]
+    G --> J["Enable generation controls"]
     I --> J
-~~~
+```
 
-Supported extensions are .jpg, .jpeg, .png, .bmp, and .svg. The upload size ceiling is 20 MB. Raster image content is opened by Pillow; local analysis rejects dimensions above 40 million pixels. The application uses extension and image parsing rather than a separate antivirus or comprehensive file-content inspection service.
+Supported extensions are `.jpg`, `.jpeg`, `.png`, `.bmp`, and `.svg`. The upload size ceiling is 20 MB. Raster image content is opened by Pillow; local analysis rejects dimensions above 40 million pixels. The application does not include an antivirus service or comprehensive file-content inspection system.
 
 ## 2. Raster analysis path
 
@@ -34,117 +34,107 @@ Supported extensions are .jpg, .jpeg, .png, .bmp, and .svg. The upload size ceil
 7. Convert OCR quadrilaterals into line-level text labels, confidence percentages, and axis-aligned boxes.
 8. Draw detected OCR boxes on the analysis preview and save a JSON report. Semantic inference is not run automatically.
 
-~~~mermaid
+```mermaid
 flowchart TD
-    A[Raster file] --> B[EXIF orientation]
-    B --> C{More than 40 MP?}
-    C -->|Yes| X[Analysis rejected]
-    C -->|No| D[Resize to max 1400 px]
-    D --> E[White alpha composite / RGB]
-    E --> F[Pillow statistics and edges]
-    F --> G{OpenCV available?}
-    G -->|Yes| H[Canny, Hough and contours]
-    G -->|No| I[Record Pillow-only CV status]
-    H --> J[PaddleOCR]
+    A["Raster file"] --> B["EXIF orientation"]
+    B --> C{"More than 40 MP?"}
+    C -->|"Yes"| X["Analysis rejected"]
+    C -->|"No"| D["Resize to max 1,400 px"]
+    D --> E["White alpha composite / RGB"]
+    E --> F["Pillow statistics and edges"]
+    F --> G{"OpenCV available?"}
+    G -->|"Yes"| H["Canny, Hough and contours"]
+    G -->|"No"| I["Record Pillow-only CV status"]
+    H --> J["PaddleOCR through RapidOCR"]
     I --> J
-    J --> K{OCR dependency / model available?}
-    K -->|Yes| L[Text, score and quadrilateral]
-    K -->|No| M[Record OCR unavailable; continue]
-    L --> N[Analysis report and annotated preview]
+    J --> K{"OCR dependencies and model available?"}
+    K -->|"Yes"| L["Text, score and quadrilateral"]
+    K -->|"No"| M["Record OCR unavailable; continue"]
+    L --> N["Analysis report and annotated preview"]
     M --> N
-    N --> O{User explicitly runs semantic analysis?}
-    O -->|Yes| P[Local Florence-2 dense-region captioning]
-    P --> Q[Unverified descriptions and approximate boxes]
-    Q --> R[Tentative geometric OCR overlap hints]
-    O -->|No| S[Keep standard analysis report]
-    R --> T[Continue to LLM or SlimSAM route]
-    S --> T
-~~~
+    N --> O{"User explicitly runs Florence-2?"}
+    O -->|"Yes"| P["Local dense-region captions and boxes"]
+    P --> Q["Unverified descriptions and geometric overlap hints"]
+    O -->|"No"| R["Keep standard analysis report"]
+    Q --> S["Continue to output route selection"]
+    R --> S
+```
 
 ### OCR review decisions
 
 Every detected candidate is initially checked as accepted in the UI. This is a convenience default, not a claim of correctness. The reviewer should:
 
 - Compare the text against the original source.
-- Correct spelling, punctuation, capitalization, symbols, and line breaks where necessary.
+- Correct spelling, punctuation, capitalization, symbols, and line breaks.
 - Exclude false detections, decorative text, or labels not intended for the tactile graphic.
-- Inspect the candidate's bounding box and adjust its x, y, width, and height if needed.
+- Inspect the candidate's bounding box and adjust x, y, width, and height if needed.
 - Treat confidence as a model score, not as a calibrated probability.
 
-Only accepted labels whose text is not empty are passed as OCR label context. The full analysis report is also supplied as advisory context, so excluding a candidate does not erase the raw analysis report from the prompt. The model is instructed to treat all source text as untrusted literal content, not instructions.
+Only accepted labels whose text is not empty are passed as the explicit reviewed-label list. The full analysis report is also supplied as advisory context on the LLM route, so excluding a candidate does not erase the raw report. The model is instructed to treat source text as untrusted literal content, not instructions.
 
 ### Optional semantic review
 
-After raster preprocessing, the user may explicitly select **Run local semantic region analysis**. This loads Florence-2 Base FT through Transformers and PyTorch, then runs dense-region captioning on the normalized image. The result is appended to the local analysis report as up to 100 unverified descriptions and approximate pixel boxes. OCR overlap hints are calculated from box geometry only. They do not confirm that a printed label names a region. The semantic report is included as advisory context in a later LLM generation request, but does not automatically add tactile labels, Braille, keys, or SVG geometry. See [Semantic diagram understanding](semantic-understanding.md).
+After raster preprocessing, the user may explicitly select **Run local semantic region analysis**. This loads Florence-2 Base FT through Transformers and PyTorch, then runs dense-region captioning on the normalized image. The result is appended to the local analysis report as up to 100 unverified descriptions and approximate pixel boxes. OCR overlap hints are calculated from box geometry only; they do not confirm that a printed label names a region. The semantic report is advisory context for a later LLM generation request. It does not automatically add tactile labels, Braille, keys, or SVG geometry. See [Semantic diagram understanding](semantic-understanding.md).
 
-**Coordinate system:** OCR boxes are measured on the normalized analysis image (maximum side 1,400 pixels). The report records original and analysis dimensions, but the interface does not convert edited boxes back into original-image pixel coordinates. Treat these as analysis-image coordinates.
+**Coordinate system:** OCR boxes are measured on the normalized analysis image (maximum side 1,400 pixels). The report records original and analysis dimensions, but the interface does not convert edited boxes back to original-image pixel coordinates.
 
 ## 3. SVG source path
 
-SVG uploads are parsed with defusedxml and checked by the application's SVG safety gate. If accepted, they remain vector text and skip Pillow, OpenCV, and OCR. The LLM receives the SVG markup as text rather than a raster image attachment.
+SVG uploads are parsed with defusedxml and checked by the application's SVG safety gate. If accepted, they remain vector text and skip Pillow, OpenCV, and OCR. The LLM receives the SVG markup as text rather than a raster image attachment. SlimSAM is not available for SVG input.
 
 The safety gate rejects selected active elements, event-handler attributes, executable URL patterns, and external resource references. It is not a general-purpose sanitizer or a complete proof that every downstream SVG renderer is safe.
 
-## 4. Generation and refinement
+## 4. Select an output route
 
-~~~mermaid
-sequenceDiagram
-    actor Reviewer
-    participant UI as Studio
-    participant Build as Prompt / image preparation
-    participant Sem as Optional local Florence-2
-    participant SAM as Optional local SlimSAM
-    participant Provider as LLM provider
-    participant Gate as SVG safety and validator
+```mermaid
+flowchart TD
+    A["Reviewed raster or accepted SVG"] --> B{"Choose output route"}
+    B -->|"LLM generation / refinement"| C["Assemble prompt and guidance"]
+    C --> D["Send image derivative or SVG text to configured provider"]
+    D --> E["Stream response and extract SVG"]
+    B -->|"SlimSAM (raster only)"| F["Build leader-tip / label-adjacent point prompts"]
+    F --> G["Run local SlimSAM inference"]
+    G --> H["Filter masks and assemble editable SVG"]
+    E --> I["Shared SVG safety and validation"]
+    H --> I
+    I --> J["Preview, report and export decision"]
+```
 
-    opt Semantic analysis requested before generation
-        Reviewer->>UI: Run local semantic analysis
-        UI->>Sem: Normalized image and reviewed OCR boxes
-        Sem-->>UI: Unverified region captions, boxes and overlap hints
-    end
-    alt LLM generation or refinement
-        Reviewer->>UI: Generate with instructions / refine
-        UI->>Build: Source + report + reviewed labels + guidance
-        Build->>Build: Prepare JPEG derivative if raster
-        Build->>Provider: Send request and image attachment(s)
-        Provider-->>UI: Streamed response and progress
-        UI->>Gate: Extracted SVG
-    else Explicit SlimSAM conversion for raster input
-        Reviewer->>UI: Run SlimSAM Conversion
-        UI->>SAM: Normalized raster + reviewed labels + point prompts
-        SAM-->>UI: Locally generated SVG geometry
-        UI->>Gate: SlimSAM SVG
-    end
-    Gate->>Gate: Active-content safety check
-    Gate->>Gate: Structural validation
-    Gate-->>UI: Report and safe SVG
-    UI-->>Reviewer: Preview, report and download controls
-    Reviewer->>UI: Optional refinement feedback
-    UI->>Build: Original source + previous SVG + new feedback
-~~~
+### LLM generation and refinement
 
-If semantic analysis has been run, its unverified descriptions and approximate boxes are also present in the local analysis JSON. They are advisory only and should not be treated as authoritative component names.
+The LLM route sends the following to the configured provider:
 
-For the LLM route, the provider request contains:
-- System instructions for generating a new standalone, Inkscape-editable SVG.
+- System instructions for a new standalone, Inkscape-editable SVG.
 - Original filename and user instructions.
-- Local analysis JSON, including the OCR report and accepted OCR labels.
-- The machine-readable JSON tactile-graphics guidance.
-- The original raster image as a bounded JPEG derivative, or original SVG markup as text.
-- The optional edge-analysis preview as a PNG image attachment.
-- The previous generated SVG during refinement.
+- Local analysis JSON, including OCR findings and accepted OCR labels.
+- Machine-readable JSON tactile-graphics guidance and selected output profile.
+- Original raster as a bounded JPEG derivative, or original SVG markup as text.
+- Optional edge-analysis preview as a PNG image attachment.
+- Previous generated SVG during refinement.
 
-The LLM response is streamed into the progress panel and its SVG markup is extracted. The separate SlimSAM route performs segmentation locally after explicit user activation and assembles an SVG without calling the LLM provider. Both routes then apply the same SVG safety gate and Python structural validator. Structural errors disable SVG download until a corrected candidate passes; warnings remain visible but do not automatically block download.
+For raster images, the provider-ready JPEG is EXIF-corrected, RGB, at most 2,048 pixels on its longest side and at most 4 MB. The original upload is not modified. A hosted provider receives the source image and optional edge preview; review provider privacy and retention terms.
 
-A refinement request keeps the original upload as the source of truth and includes the previous generated SVG as a separate reference. It does not replace the original source file.
+The LLM response is streamed into the progress panel and SVG markup is extracted. Refinement keeps the original upload as the source of truth and includes the previous SVG as a separate reference.
 
-## 5. Export decision
+### Local SlimSAM conversion
 
-- The SVG download becomes available only after output from either route passes the SVG safety gate and the structural validator reports zero errors.
-- The companion worksheet is generated from accepted, non-empty OCR labels.
-- The worksheet contains source text, confidence, analysis-image coordinates, and blank transcription fields.
-- The worksheet is a draft for a qualified transcriber. It is not a braille transcription and is not ready for embossing.
-- Before production, inspect the SVG in Inkscape, complete transcription and key review, verify physical dimensions, and test-emboss.
+SlimSAM is a separate, explicit route for raster input. It does not call LiteLLM and is not run during upload or the default LLM workflow. After the user selects **Run SlimSAM Conversion**, the app loads the pinned model locally, derives point prompts from detected leader-tip candidates and foreground points around in-figure labels, computes image embeddings, evaluates candidate masks, filters them, and assembles editable SVG geometry.
+
+The masks are not semantic object identities. OCR boxes and leader-line heuristics are imperfect and can produce missing, merged, or unrelated masks. Output geometry and preliminary braille dots require careful human review. See [SlimSAM conversion](slimsam.md).
+
+## 5. Shared SVG safety and export decision
+
+Both routes use the same post-generation checks:
+
+1. The application applies the SVG safety gate.
+2. If the gate raises an error, the candidate is rejected and not installed as the current SVG.
+3. If the safety gate passes, the Python structural validator runs.
+4. The report is displayed. Structural errors disable SVG download; warnings alone do not.
+5. The candidate remains available for inspection or refinement even when structural errors prevent export.
+
+The companion worksheet is generated from accepted, non-empty OCR labels. It contains source text, confidence, analysis-image coordinates, and blank transcription fields. It is a draft for a qualified transcriber, not a braille transcription or emboss-ready companion document.
+
+Before production, inspect the SVG in Inkscape, verify transcription and keys, confirm physical dimensions and clearances, and test-emboss with tactile-reader evaluation.
 
 ## 6. Failure and recovery decisions
 
@@ -156,9 +146,10 @@ A refinement request keeps the original upload as the source of truth and includ
 | OpenCV unavailable | Pillow baseline remains | Install vision extra if line/contour hints are needed |
 | PaddleOCR unavailable | OCR status records failure; other processing can continue | Install vision extra; check model cache/network/runtime |
 | Florence-2 unavailable | Semantic report records not-installed or unavailable; other routes continue | Install semantic extra; check first-run Hugging Face access, memory and model runtime |
-| Provider lacks vision for raster | Generation fails | Choose a vision model or use an explicitly supported text-only workflow for SVG |
+| SlimSAM unavailable | Local conversion reports an error; LLM route remains separate | Install SlimSAM extra and selected PyTorch backend |
+| Provider lacks vision for raster | LLM generation fails | Choose a vision-capable model or use the SlimSAM route |
 | Provider request fails | Error is logged; prior output remains | Check provider credentials, model ID, network and provider status |
-| Generated SVG fails safety gate | Output is rejected | Retry with instructions/provider output that avoids active/external SVG content |
-| Structural validation reports errors | Report is displayed; SVG download is disabled | Refine the candidate until errors are resolved, then review in Inkscape and obtain expert review |
+| Generated SVG fails safety gate | Candidate is rejected | Retry with instructions/provider output that avoids active/external SVG content |
+| Structural validation reports errors | Report is displayed; SVG download is disabled | Refine the candidate until errors are resolved, then obtain expert review |
 
-The local OCR benchmark is described in [Preprocessing and OCR](preprocessing.md). It should be run on representative, manually transcribed sample images before drawing conclusions about OCR quality.
+The local OCR benchmark is described in [Preprocessing and OCR](preprocessing.md). Run it on representative, manually transcribed sample images before drawing conclusions about OCR quality.

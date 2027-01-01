@@ -2,7 +2,7 @@
 
 ## Two separate validation layers
 
-The application uses two conceptually different checks:
+Both SVG generation routes—the configured LLM route and the local SlimSAM route—use two conceptually different checks:
 
 1. **SVG safety gate**: rejects selected active content and external resource references in uploaded and generated SVG.
 2. **Structural tactile-SVG validator**: checks a subset of XML, Inkscape layer, braille-text, geometry, and component rules.
@@ -13,20 +13,19 @@ A file can pass the safety gate and still have structural errors. A structurally
 
 The application parses SVG with defusedxml and rejects:
 - script, foreignObject, iframe, object, embed, audio, video, and SMIL animation elements;
-- attributes whose names begin with on (event handlers), plus xml:base;
+- attributes whose names begin with `on` (event handlers), plus `xml:base`;
 - non-fragment href/src references;
 - JavaScript and HTML data URL patterns;
-- CSS url() references that do not point to a local fragment, including URLs obfuscated with CSS escapes or comments;
-- CSS @import rules, CSS transforms/animations, individual transform properties, motion-path geometry, and external xml-stylesheet processing instructions.
-
+- CSS `url()` references that do not point to a local fragment, including URLs obfuscated with CSS escapes or comments;
+- CSS `@import` rules, CSS transforms/animations, individual transform properties, motion-path geometry, and external xml-stylesheet processing instructions.
 
 This is a conservative allow/reject gate, not a full sanitizer. It does not rewrite the SVG, normalize all CSS, or guarantee safety against every renderer-specific feature. Inspect files before opening them in desktop software. The standalone Python and Node validators do not replace this application safety gate.
 
 ## 2. Python validator
 
-The Python implementation is validate_tactile_svg.py. The NiceGUI application calls it through app/validator.py. It reports:
-- valid: whether the report contains zero errors;
-- error_count and warning_count;
+The Python implementation is `validate_tactile_svg.py`. The NiceGUI application calls it through `app/validator.py`. It reports:
+- `valid`: whether the report contains zero errors;
+- `error_count` and `warning_count`;
 - issue identifiers, severity, message, element ID and optional details;
 - metrics such as layer count, UEB token count, and component variety.
 
@@ -52,39 +51,40 @@ The application currently calls the validator without passing companion workshee
 
 ### Run the Python validator
 
-~~~bash
-python validate_tactile_svg.py graphic.svg --standards prompts/generate-tactile-graphics-standards.json --json
-~~~
+```bash
+uv run python validate_tactile_svg.py graphic.svg --standards prompts/generate-tactile-graphics-standards.json --json
+```
 
 Optional companion parity:
 
-~~~bash
-python validate_tactile_svg.py graphic.svg --standards prompts/generate-tactile-graphics-standards.json --companion companion.txt --json
-~~~
+```bash
+uv run python validate_tactile_svg.py graphic.svg --standards prompts/generate-tactile-graphics-standards.json --companion companion.txt --json
+```
 
 ## 3. Node.js validator
 
-The Node implementation is validate-tactile-svg.ts and uses fast-xml-parser. It provides parallel checks for well-formedness, Inkscape layers, Braille text, rotation, label clearance, component variety, minimum dimensions, physical page bounds, and optional companion-key parity.
+The Node implementation is `validate-tactile-svg.ts` and uses fast-xml-parser. It provides parallel checks for well-formedness, Inkscape layers, Braille text, rotation, label clearance, component variety, minimum dimensions, physical page bounds, and optional companion-key parity.
 
 The implementations share the principal structural rules, but their geometry engines remain approximations and may differ for complex paths or unsupported SVG features. Neither validator is a full SVG renderer or a replacement for the application safety gate.
 
 Run:
 
-~~~bash
+```bash
 npm install
 node validate-tactile-svg.ts graphic.svg --json
-~~~
+```
 
-Use --companion when checking companion-document key parity. See the CLI help for the exact options available in the checked-out version.
+Use `--companion` when checking companion-document key parity. See the CLI help for the exact options available in the checked-out version.
 
 ## 4. Generation-time behavior
 
-After the LLM response is extracted:
+After an SVG candidate is returned by the LLM or assembled by SlimSAM:
+
 1. The application applies the SVG safety gate.
-2. If the gate raises an error, generation fails and the unsafe output is not installed as the current SVG.
+2. If the gate raises an error, the candidate is rejected and is not installed as the current SVG.
 3. If the safety gate passes, the Python structural validator runs.
 4. The report is displayed. Structural errors block SVG download; warnings alone do not.
-5. The candidate remains available for refinement even when structural errors prevent export.
+5. The candidate remains available for inspection or refinement even when structural errors prevent export.
 
 This behavior supports iterative authoring without presenting an error-marked candidate as export-ready. A zero-error result is still only a static check of the implemented subset, not certification or proof of tactile readability.
 
