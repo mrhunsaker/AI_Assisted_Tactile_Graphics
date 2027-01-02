@@ -34,6 +34,7 @@ nav:
   - Semantic Diagram Understanding: semantic-understanding.md
   - SlimSAM Conversion: slimsam.md
   - Providers: providers.md
+  - Privacy and FERPA: ../privacy.md
   - SVG Safety and Validation: validation.md
   - Accessibility: accessibility.md
   - Development: development.md
