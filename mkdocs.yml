@@ -35,6 +35,7 @@ nav:
   - SlimSAM Conversion: slimsam.md
   - Providers: providers.md
   - Privacy and FERPA: privacy.md
+  - Quality Evaluation: evaluation.md
   - SVG Safety and Validation: validation.md
   - Accessibility: accessibility.md
   - Development: development.md
