@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 from app.preprocess import run_paddle_ocr
+from app.quality_metrics import character_error_rate, word_error_rate
 
 
 def score_ocr_text(expected_text: str, predicted_text: str) -> dict[str, Any]:
@@ -44,6 +45,8 @@ def benchmark_manifest(manifest_path: Path) -> dict[str, Any]:
         ocr = run_paddle_ocr(image_path)
         predicted = " ".join(label["text"] for label in ocr.get("labels", []))
         metrics = score_ocr_text(expected, predicted)
+        metrics['cer'] = character_error_rate(expected, predicted)
+        metrics['wer'] = word_error_rate(expected, predicted)
         for key in totals:
             totals[key] += metrics[key]
         results.append({"image": entry["image"], "ocr_status": ocr.get("status"), "metrics": metrics})
@@ -52,8 +55,8 @@ def benchmark_manifest(manifest_path: Path) -> dict[str, Any]:
     f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
     return {
         "engine": "RapidOCR / ONNX Runtime (PP-OCRv6 detector + English PP-OCRv5 recognizer)",
-        "metric": "case-insensitive word-set precision/recall; no localization score",
-        "aggregate": {**totals, "precision": round(precision, 4), "recall": round(recall, 4), "f1": round(f1, 4)},
+        "metric": "case-insensitive token precision/recall/F1 plus per-fixture character and word error rates; no localization score",
+        "aggregate": {**totals, "precision": round(precision, 4), "recall": round(recall, 4), "f1": round(f1, 4), "mean_cer": round(sum(sample["metrics"]["cer"] for sample in results) / len(results), 4) if results else 0.0, "mean_wer": round(sum(sample["metrics"]["wer"] for sample in results) / len(results), 4) if results else 0.0},
         "samples": results,
     }
 
