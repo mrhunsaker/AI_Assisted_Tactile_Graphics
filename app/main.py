@@ -1469,6 +1469,10 @@ def studio() -> None:
             state["geometry_history"] = []
             state["geometry_selected_id"] = None
             state["svg_valid"] = report.valid
+            state["generation_provenance"] = {
+                "route": "llm", "provider": settings.provider, "model": settings.model,
+                "generated_at": datetime.now(UTC).isoformat(),
+            }
             refresh_accessible_companion_document(svg, figure_number=state["iteration"])
             (work_dir / f"iteration-{state['iteration']}.svg").write_text(svg, encoding="utf-8")
             show_svg(svg)
@@ -1761,6 +1765,10 @@ def studio() -> None:
             state["geometry_history"] = []
             state["geometry_selected_id"] = None
             state["svg_valid"] = report.valid
+            state["generation_provenance"] = {
+                "route": "slimsam", "provider": None, "model": "SlimSAM",
+                "generated_at": datetime.now(UTC).isoformat(),
+            }
             refresh_accessible_companion_document(svg, figure_number=state["iteration"])
             (work_dir / f"slimsam-{state['iteration']}.svg").write_text(svg, encoding="utf-8")
             show_svg(svg)
