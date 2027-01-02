@@ -141,7 +141,10 @@ def build_project_archive(
         },
         "revisions": revision_manifest,
     }
-    files["manifest.json"] = _json_bytes(manifest)
+    manifest_bytes = _json_bytes(manifest)
+    if total + len(manifest_bytes) > MAX_UNCOMPRESSED_BYTES:
+        raise ProjectArchiveError("Project archive exceeds the total uncompressed size limit.")
+    files["manifest.json"] = manifest_bytes
 
     output = io.BytesIO()
     try:
@@ -202,7 +205,7 @@ def load_project_archive(raw: bytes) -> dict[str, Any]:
 
         try:
             manifest = _parse_json(archive.read("manifest.json"), label="Project manifest")
-        except (KeyError, zipfile.BadZipFile, RuntimeError) as exc:
+        except (KeyError, zipfile.BadZipFile, RuntimeError, OSError, zlib.error) as exc:
             raise ProjectArchiveError("Project manifest could not be read.") from exc
         if not isinstance(manifest, dict) or manifest.get("format") != FORMAT_NAME:
             raise ProjectArchiveError("This is not a Tactile Graphics Studio project archive.")
