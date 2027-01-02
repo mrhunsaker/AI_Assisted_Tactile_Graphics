@@ -413,7 +413,7 @@ def test_manual_prompt_rejects_invalid_box():
 
 def test_slimsAM_does_not_invent_braille_for_untranslated_labels():
     pytest.importorskip("cv2")
-    np = pytest.importorskip("numpy")
+    pytest.importorskip("numpy")
     from PIL import Image
 
     image = Image.new("RGB", (100, 50), "white")
@@ -422,3 +422,14 @@ def test_slimsAM_does_not_invent_braille_for_untranslated_labels():
     assert 'id="braille-labels"' in svg
     assert 'id="braille-label-1"' not in svg
     assert '<circle id="braille-label-' not in svg
+
+
+def test_eight_dot_unicode_braille_is_rejected_for_six_dot_literary_output():
+    with pytest.raises(ValueError, match="Only six-dot"):
+        _braille_cells("⣿")
+
+
+def test_braille_word_wrapping_does_not_split_or_lead_with_blank_cells():
+    from app.slimsam import _wrap_braille_text
+
+    assert _wrap_braille_text("⠁⠀⠃", max_cells=1) == ["⠁", "⠃"]
