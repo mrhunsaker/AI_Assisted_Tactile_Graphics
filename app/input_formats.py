@@ -132,3 +132,46 @@ def _decode_pdf(raw: bytes, filename: str) -> list[InputPage]:
     except Exception as exc:
         raise InputFormatError(f"The PDF could not be decoded safely: {type(exc).__name__}: {exc}") from exc
     return pages
+
+
+@dataclass(frozen=True)
+class BatchPageResult:
+    """One page's batch-processing outcome."""
+
+    source_name: str
+    page_index: int
+    settings: dict
+    result: object | None
+    error: str | None
+
+
+def process_batch(
+    documents: list[tuple[str, bytes]],
+    processor,
+    *,
+    page_settings: dict[int, dict] | None = None,
+) -> list[BatchPageResult]:
+    """Run a caller-supplied page processor in stable document/page order."""
+    if not isinstance(documents, list) or not documents:
+        raise InputFormatError("Select at least one document for batch processing.")
+    if len(documents) > 50:
+        raise InputFormatError("A batch may contain at most 50 source documents.")
+    settings_by_page = page_settings or {}
+    results: list[BatchPageResult] = []
+    for source_name, raw in documents:
+        try:
+            pages = decode_input_pages(raw, source_name)
+        except InputFormatError as exc:
+            results.append(BatchPageResult(source_name, -1, {}, None, str(exc)))
+            continue
+        for page in pages:
+            settings = dict(settings_by_page.get(page.index, {}))
+            try:
+                value = processor(page, settings)
+                results.append(BatchPageResult(source_name, page.index, settings, value, None))
+            except Exception as exc:
+                results.append(BatchPageResult(
+                    source_name, page.index, settings, None,
+                    f"{type(exc).__name__}: {exc}",
+                ))
+    return results
