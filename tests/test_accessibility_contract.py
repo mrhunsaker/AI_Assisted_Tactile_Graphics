@@ -64,3 +64,12 @@ def test_accessible_companion_document_controls_are_named_and_status_is_live():
         assert field in source
     assert 'role="status" aria-live="polite" aria-atomic="true"' in source
     assert "Download accessible companion document (HTML)" in source
+
+
+def test_project_controls_have_accessible_names_and_revision_status():
+    source = APP.read_text(encoding="utf-8")
+    assert "Persistent project and revision history" in source
+    assert "Save project archive" in source
+    assert 'role="group" aria-label="Load tactile project archive"' in source
+    assert "Restore selected revision" in source
+    assert 'role="status" aria-live="polite" aria-atomic="true"' in source
