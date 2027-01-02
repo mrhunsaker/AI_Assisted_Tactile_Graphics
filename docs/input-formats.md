@@ -2,6 +2,24 @@
 
 The decoder in `app.input_formats` supports JPG/JPEG, PNG, BMP, WebP, TIFF, and PDF. TIFF frames, animated WebP frames, and PDF pages are expanded in source order and normalized to independent PNG pages. The original uploaded document is not modified.
 
+## Installation
+
+The default installation does not include PDFium. Install the optional PDF extra when PDF input is required:
+
+```bash
+uv sync --extra pdf
+```
+
+For development environments that also need the test and lint dependencies:
+
+```bash
+uv sync --extra dev --extra pdf
+```
+
+PDF rendering uses pypdfium2 (version 5.x), with PDFium as its rendering engine. The bindings are available under Apache-2.0 or BSD-3-Clause; PDFium uses a BSD-style license. Retain bundled third-party license notices when redistributing its binaries. This avoids adding PyMuPDF's AGPL licensing path to the project. The PDF extra is optional so raster-only installations do not acquire the additional binary dependency.
+
+The project lockfile must include the PDF extra before this installation command can be used with `--locked`. Until the regenerated lockfile is committed, run `uv lock` after checking out this branch, then use `uv sync --locked --extra pdf`. The lockfile update is intentionally tracked as part of this feature and must be completed before merge.
+
 ## Safety bounds
 
 - Maximum source document: 100 MB in the decoder (the current web upload control retains its 20 MB per-file limit).
@@ -14,8 +32,6 @@ The decoder in `app.input_formats` supports JPG/JPEG, PNG, BMP, WebP, TIFF, and 
 - Maximum batch page assets retained in a project archive: 150 MB.
 - PDF rasterization: 150 DPI.
 - Password-protected PDFs that cannot be opened without a password are rejected. Malformed PDFs rejected by PDFium are reported as input errors.
-
-PDF support uses pypdfium2, which is an optional runtime dependency. Install it into the application environment with `uv pip install pypdfium2`. [pypdfium2's licensing documentation](https://pypdfium2-team.github.io/pypdfium2/readme.html) states that the bindings are available under Apache-2.0 or BSD-3-Clause, while PDFium uses a BSD-style license. Retain the bundled third-party license notices when redistributing its binaries. This avoids adding PyMuPDF's AGPL licensing path to the project. The project lockfile does not yet declare a dedicated PDF extra; that dependency-lock update remains an explicit follow-up rather than an unverified lockfile edit.
 
 ## NiceGUI batch workflow
 
