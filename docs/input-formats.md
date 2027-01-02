@@ -23,7 +23,7 @@ Use the **Batch documents** uploader to add one or more files. Multipage PDF, TI
 
 Each queue entry retains its source identity, page index, local analysis, per-page output settings, and generated SVG/validity/provenance metadata. Switching pages saves the current page's result before activating the next page. A normal single-image upload detaches the active batch page without deleting the rest of the queue.
 
-Project archives retain the ordered batch queue, page source assets, per-page settings, generated SVGs, validity state, iteration, and provenance. On restore, page assets and SVGs are revalidated before they are made available.
+Project archives retain the ordered batch queue, page source assets, per-page settings, generated SVGs, validity state, iteration, and provenance. On restore, page assets and SVGs are revalidated; local analysis is rerun when a restored page is first activated.
 
 ## Batch API
 
