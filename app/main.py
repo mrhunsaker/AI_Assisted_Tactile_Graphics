@@ -14,8 +14,12 @@ from nicegui import ui
 from PIL import Image
 
 from app.batch_workflow import (
-    MAX_BATCH_DOCUMENTS, MAX_BATCH_PAGES, MAX_BATCH_SOURCE_BYTES, MAX_BATCH_TOTAL_PIXELS,
-    expand_batch_documents, update_page_result,
+    MAX_BATCH_DOCUMENTS,
+    MAX_BATCH_PAGES,
+    MAX_BATCH_SOURCE_BYTES,
+    MAX_BATCH_TOTAL_PIXELS,
+    expand_batch_documents,
+    update_page_result,
 )
 from app.companion import build_companion_worksheet
 from app.companion_document import (
@@ -664,7 +668,7 @@ def studio() -> None:
         batch_asset_bytes = 0
         for index, item in enumerate(batch_entries):
             if not isinstance(item, dict):
-                raise ValueError("Project batch page metadata is invalid.")
+                raise TypeError("Project batch page metadata must be an object.")
             source_ref = item.get("source_asset")
             batch_source_name = item.get("source_name")
             page_name = item.get("page_name")
