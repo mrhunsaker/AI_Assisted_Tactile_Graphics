@@ -31,6 +31,7 @@ nav:
   - Installation and Operations: installation.md
   - User Guide: user-guide.md
   - Local Figure Preprocessing: preprocessing.md
+  - Input Formats and Batch Workflows: input-formats.md
   - Semantic Diagram Understanding: semantic-understanding.md
   - SlimSAM Conversion: slimsam.md
   - Providers: providers.md
