@@ -366,7 +366,9 @@ def studio() -> None:
                 if (
                     not isinstance(item, dict) or not isinstance(item.get("text"), str)
                     or not isinstance(item.get("accepted", True), bool)
+                    or not isinstance(item.get("source", "ocr"), str)
                     or item.get("source", "ocr") not in {"ocr", "manual"}
+                    or (item.get("region_id") is not None and not isinstance(item.get("region_id"), str))
                 ):
                     raise ValueError(f"Project label {index + 1} is invalid.")
                 normalized = validate_label(
@@ -385,7 +387,9 @@ def studio() -> None:
                             isinstance(value, bool) or value not in (1, 2)
                         ):
                             raise ValueError("Project label contains an unsupported UEB grade.")
-                        if key == "ueb_table" and value not in {"en-ueb-g1.ctb", "en-ueb-g2.ctb"}:
+                        if key == "ueb_table" and (
+                            not isinstance(value, str) or value not in {"en-ueb-g1.ctb", "en-ueb-g2.ctb"}
+                        ):
                             raise ValueError("Project label contains an unsupported UEB table.")
                         if key in {"id", "ueb_table", "ueb_unicode", "braille_ascii"} and (
                             not isinstance(value, str) or len(value) > 2000
@@ -411,7 +415,10 @@ def studio() -> None:
             with Image.open(analysis_path) as image:
                 width, height = image.size
             for item in prompts:
-                if not isinstance(item, dict) or item.get("kind") not in {"positive", "negative", "box"}:
+                if (
+                    not isinstance(item, dict) or not isinstance(item.get("kind"), str)
+                    or item.get("kind") not in {"positive", "negative", "box"}
+                ):
                     raise ValueError("Project contains an invalid manual segmentation prompt.")
                 region = item.get("region")
                 if not isinstance(region, str) or not region.strip() or len(region) > 120:
@@ -674,7 +681,7 @@ def studio() -> None:
             filename = f"{Path(state['name']).stem or 'tactile-project'}.tactileproj"
             ui.download(archive, filename)
             announce(f"Saved project archive with {len(revisions)} revision(s) · {len(archive):,} bytes.")
-        except (OSError, ValueError, ProjectArchiveError) as exc:
+        except (OSError, TypeError, ValueError, ProjectArchiveError) as exc:
             report_error(f"Project could not be saved: {exc}")
 
     async def on_project_upload(event) -> None:
@@ -701,7 +708,7 @@ def studio() -> None:
             announce(f"Loaded project archive with {len(state['project_revisions'])} saved revision(s).")
         except ClientDisconnected:
             pass
-        except (OSError, ValueError, ProjectArchiveError) as exc:
+        except (OSError, TypeError, ValueError, ProjectArchiveError) as exc:
             if not state["cleanup_pending"]:
                 report_error(f"Project archive rejected: {exc}")
         finally:
