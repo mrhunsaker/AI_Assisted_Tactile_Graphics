@@ -35,7 +35,7 @@ def test_privacy_mode_rejects_unknown_value_in_fresh_process():
     env["PRIVACY_MODE"] = "unknown"
     result = subprocess.run(
         [sys.executable, "-c", "from app.config import Settings; Settings().validate()"],
-        capture_output=True, text=True, env=env,
+        check=False, capture_output=True, text=True, env=env,
     )
     assert result.returncode != 0
     assert "PRIVACY_MODE must be local_only or provider" in result.stderr
