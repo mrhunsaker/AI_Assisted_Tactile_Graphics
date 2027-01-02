@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from io import BytesIO
 from math import ceil
 from pathlib import Path
+from threading import Lock
 
 from PIL import Image, ImageSequence, UnidentifiedImageError
 
@@ -13,6 +14,7 @@ MAX_DOCUMENT_PAGES = 100
 MAX_PAGE_PIXELS = 40_000_000
 MAX_TOTAL_PIXELS = 80_000_000
 PDF_DPI = 150
+_PDFIUM_LOCK = Lock()
 SUPPORTED_INPUT_SUFFIXES = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff", ".pdf"}
 
 
@@ -34,7 +36,7 @@ class InputPage:
 def decode_input_pages(raw: bytes, filename: str) -> list[InputPage]:
     """Decode a supported input into bounded PNG pages, preserving source order.
 
-    PDF support is optional and uses PyMuPDF when installed. Raster frames are
+    PDF support is optional and uses pypdfium2 when installed. Raster frames are
     decoded with Pillow. Every output page is RGB/RGBA-normalized and encoded
     independently; the source document is never modified.
     """
@@ -59,7 +61,7 @@ def _check_page(width: int, height: int, total_pixels: int) -> int:
         )
     total_pixels += pixels
     if total_pixels > MAX_TOTAL_PIXELS:
-        raise InputFormatError("The document exceeds the 200-megapixel total decoded-pixel limit.")
+        raise InputFormatError("The document exceeds the 80-million-pixel total decoded-pixel limit.")
     return total_pixels
 
 
@@ -102,45 +104,68 @@ def _decode_raster(raw: bytes, suffix: str, filename: str) -> list[InputPage]:
 
 def _decode_pdf(raw: bytes, filename: str) -> list[InputPage]:
     try:
-        import fitz
+        import pypdfium2 as pdfium
     except ImportError as exc:
         raise InputFormatError(
-            "PDF input requires PyMuPDF. Install it into the app environment, for example: uv pip install PyMuPDF"
+            "PDF input requires pypdfium2. Install it into the app environment, "
+            "for example: uv pip install pypdfium2"
         ) from exc
 
     pages: list[InputPage] = []
     total_pixels = 0
-    try:
-        with fitz.open(stream=raw, filetype="pdf") as document:
-            if document.needs_pass:
-                raise InputFormatError("Password-protected PDF files are not supported.")
-            if document.is_repaired:
-                raise InputFormatError("The PDF required repair and was rejected.")
-            if document.page_count < 1 or document.page_count > MAX_DOCUMENT_PAGES:
-                raise InputFormatError(f"PDFs must contain between 1 and {MAX_DOCUMENT_PAGES} pages.")
-            scale = PDF_DPI / 72
-            matrix = fitz.Matrix(scale, scale)
-            for index, page in enumerate(document):
-                rect = page.rect
-                estimated_width = max(1, ceil(rect.width * scale))
-                estimated_height = max(1, ceil(rect.height * scale))
-                total_pixels = _check_page(estimated_width, estimated_height, total_pixels)
-                pixmap = page.get_pixmap(matrix=matrix, colorspace=fitz.csRGB, alpha=False)
-                actual_pixels = pixmap.width * pixmap.height
-                estimated_pixels = estimated_width * estimated_height
-                if actual_pixels > estimated_pixels:
-                    total_pixels = _check_page(pixmap.width, pixmap.height, total_pixels - estimated_pixels)
-                image = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
-                output = BytesIO()
-                image.save(output, format="PNG", optimize=True)
-                pages.append(InputPage(index, f"{Path(filename).stem}-page-{index + 1:03d}.png",
-                                       output.getvalue(), pixmap.width, pixmap.height))
-    except InputFormatError:
-        raise
-    except Exception as exc:
-        raise InputFormatError(f"The PDF could not be decoded safely: {type(exc).__name__}: {exc}") from exc
+    scale = PDF_DPI / 72
+    # PDFium is not thread-safe across concurrent calls; serialize document work.
+    with _PDFIUM_LOCK:
+        try:
+            with pdfium.PdfDocument(raw) as document:
+                page_count = len(document)
+                if page_count < 1 or page_count > MAX_DOCUMENT_PAGES:
+                    raise InputFormatError(
+                        f"PDFs must contain between 1 and {MAX_DOCUMENT_PAGES} pages."
+                    )
+                for index in range(page_count):
+                    page = document[index]
+                    bitmap = None
+                    try:
+                        width_points, height_points = page.get_size()
+                        if page.get_rotation() in (90, 270):
+                            width_points, height_points = height_points, width_points
+                        estimated_width = max(1, ceil(width_points * scale))
+                        estimated_height = max(1, ceil(height_points * scale))
+                        total_pixels = _check_page(
+                            estimated_width, estimated_height, total_pixels
+                        )
+                        bitmap = page.render(
+                            scale=scale,
+                            rotation=0,
+                            fill_color=(255, 255, 255, 255),
+                            force_bitmap_format=pdfium.raw.FPDFBitmap_BGRA,
+                            rev_byteorder=True,
+                        )
+                        estimated_pixels = estimated_width * estimated_height
+                        actual_pixels = bitmap.width * bitmap.height
+                        if actual_pixels > estimated_pixels:
+                            total_pixels = _check_page(
+                                bitmap.width, bitmap.height, total_pixels - estimated_pixels
+                            )
+                        image = bitmap.to_pil().convert("RGB").copy()
+                        output = BytesIO()
+                        image.save(output, format="PNG", optimize=True)
+                        pages.append(InputPage(
+                            index, f"{Path(filename).stem}-page-{index + 1:03d}.png",
+                            output.getvalue(), bitmap.width, bitmap.height,
+                        ))
+                    finally:
+                        if bitmap is not None:
+                            bitmap.close()
+                        page.close()
+        except InputFormatError:
+            raise
+        except Exception as exc:
+            raise InputFormatError(
+                f"The PDF could not be decoded safely: {type(exc).__name__}: {exc}"
+            ) from exc
     return pages
-
 
 @dataclass(frozen=True)
 class BatchPageResult:
