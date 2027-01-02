@@ -15,7 +15,7 @@ The decoder in `app.input_formats` supports JPG/JPEG, PNG, BMP, WebP, TIFF, and 
 - PDF rasterization: 150 DPI.
 - Password-protected PDFs that cannot be opened without a password are rejected. Malformed PDFs rejected by PDFium are reported as input errors.
 
-PDF support uses pypdfium2, which is an optional runtime dependency. Install it into the application environment with `uv pip install pypdfium2`. pypdfium2 is available under Apache-2.0 or BSD-3-Clause, and PDFium uses a BSD-style license; retain the bundled third-party license notices when redistributing its binaries. This avoids adding PyMuPDF's AGPL licensing path to the project. The project lockfile does not yet declare a dedicated PDF extra; that dependency-lock update remains an explicit follow-up rather than an unverified lockfile edit.
+PDF support uses pypdfium2, which is an optional runtime dependency. Install it into the application environment with `uv pip install pypdfium2`. [pypdfium2's licensing documentation](https://pypdfium2-team.github.io/pypdfium2/readme.html) states that the bindings are available under Apache-2.0 or BSD-3-Clause, while PDFium uses a BSD-style license. Retain the bundled third-party license notices when redistributing its binaries. This avoids adding PyMuPDF's AGPL licensing path to the project. The project lockfile does not yet declare a dedicated PDF extra; that dependency-lock update remains an explicit follow-up rather than an unverified lockfile edit.
 
 ## NiceGUI batch workflow
 
