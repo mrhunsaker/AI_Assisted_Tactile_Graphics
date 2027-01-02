@@ -186,6 +186,12 @@ def studio() -> None:
             report_error(str(exc))
             show_analysis()
 
+    def invalidate_generated_output() -> None:
+        if state.get("svg") is not None:
+            state["svg_valid"] = False
+            download_button.disable()
+            announce("Reviewed labels or UEB settings changed. Regenerate the SVG before downloading.")
+
     def refresh_companion_worksheet() -> None:
         if state.get("companion") is None or state.get("name") is None:
             return
@@ -206,6 +212,7 @@ def studio() -> None:
                 for key in ("ueb_grade", "ueb_table", "ueb_unicode", "braille_ascii"):
                     label.pop(key, None)
             refresh_companion_worksheet()
+            invalidate_generated_output()
             show_analysis()
             announce(f"UEB grade changed to Grade {state['ueb_grade']}; prior translations were cleared.")
         except ValueError as exc:
@@ -220,6 +227,7 @@ def studio() -> None:
                 state["reviewed_labels"], state["ueb_grade"]
             )
             refresh_companion_worksheet()
+            invalidate_generated_output()
             show_analysis()
             translated = sum(
                 1 for item in state["reviewed_labels"]
@@ -241,6 +249,7 @@ def studio() -> None:
                 image_width=width, image_height=height,
             )
             refresh_companion_worksheet()
+            invalidate_generated_output()
             show_analysis()
             announce("Added a manual label. It will be included in generation unless excluded.")
         except (OSError, ValueError) as exc:
@@ -250,6 +259,7 @@ def studio() -> None:
         try:
             state["reviewed_labels"] = remove_label(state["reviewed_labels"], index)
             refresh_companion_worksheet()
+            invalidate_generated_output()
             show_analysis()
             announce(f"Removed label {index + 1}.")
         except IndexError as exc:
