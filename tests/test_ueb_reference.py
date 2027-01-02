@@ -1,9 +1,12 @@
 """Reference vectors exercised against the actual Liblouis UEB tables."""
 import pytest
 
-pytest.importorskip("louis_py")
-
 from app.ueb import translate_ueb
+
+
+@pytest.fixture(scope="module", autouse=True)
+def require_louis_py():
+    pytest.importorskip("louis_py")
 
 
 @pytest.mark.parametrize(
