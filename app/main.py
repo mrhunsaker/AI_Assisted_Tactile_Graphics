@@ -456,11 +456,12 @@ def studio() -> None:
         metadata_keys = {"title", "overview", "long_description", "reading_order", "key_entries", "tactile_conventions"}
         if not isinstance(metadata, dict) or set(metadata) != metadata_keys:
             raise ValueError("Project accessible companion metadata is incomplete.")
-        archived_companion = snapshot.get("companion_document")
-        if archived_companion is not None and (
-            not isinstance(archived_companion, str) or len(archived_companion) > 5_000_000
+        archived_companion_ref = snapshot.get("companion_document_asset")
+        if archived_companion_ref is not None and (
+            not isinstance(archived_companion_ref, str) or archived_companion_ref not in assets
+            or len(assets[archived_companion_ref]) > 5_000_000
         ):
-            raise ValueError("Project accessible companion document is invalid.")
+            raise ValueError("Project accessible companion document asset is invalid.")
         limits = {"title": 200, "overview": 4000, "long_description": 20000,
                   "reading_order": 20000, "key_entries": 20000, "tactile_conventions": 20000}
         if any(not isinstance(metadata[key], str) or len(metadata[key]) > limit for key, limit in limits.items()):
@@ -470,32 +471,48 @@ def studio() -> None:
             limit = 60000 if key == "prompt_preview" else 20000
             if not isinstance(value, str) or len(value) > limit:
                 raise ValueError(f"Project {key.replace('_', ' ')} is invalid.")
-        svg = snapshot.get("svg")
+        def read_text_asset(reference_key: str, label: str, limit: int) -> str | None:
+            reference = snapshot.get(reference_key)
+            if reference is None:
+                return None
+            if not isinstance(reference, str) or reference not in assets:
+                raise ValueError(f"Project {label} asset reference is invalid.")
+            content = assets[reference]
+            if len(content) > limit:
+                raise ValueError(f"Project {label} exceeds its size limit.")
+            try:
+                return content.decode("utf-8")
+            except UnicodeDecodeError as exc:
+                raise ValueError(f"Project {label} is not UTF-8 text.") from exc
+
+        svg = read_text_asset("svg_asset", "SVG", MAX_UPLOAD_BYTES)
         if svg is not None:
-            if not isinstance(svg, str) or len(svg.encode("utf-8")) > MAX_UPLOAD_BYTES:
-                raise ValueError("Project SVG is invalid or exceeds the 20 MB limit.")
             validate_svg_safety(svg)
-        geometry_initial = snapshot.get("geometry_initial_svg")
+        geometry_initial = read_text_asset("geometry_initial_asset", "geometry baseline", MAX_UPLOAD_BYTES)
         if geometry_initial is not None:
-            if not isinstance(geometry_initial, str) or len(geometry_initial.encode("utf-8")) > MAX_UPLOAD_BYTES:
-                raise ValueError("Project geometry baseline is invalid.")
             validate_svg_safety(geometry_initial)
         selected_geometry = snapshot.get("geometry_selected_id")
         if selected_geometry is not None and (
             not isinstance(selected_geometry, str) or len(selected_geometry) > 200
         ):
             raise ValueError("Project selected geometry ID is invalid.")
-        geometry_history = snapshot.get("geometry_history", [])
-        if not isinstance(geometry_history, list) or len(geometry_history) > 30:
+        history_refs = snapshot.get("geometry_history_assets", [])
+        if not isinstance(history_refs, list) or len(history_refs) > 30:
             raise ValueError("Project geometry history is invalid.")
-        for previous_svg in geometry_history:
-            if not isinstance(previous_svg, str) or len(previous_svg.encode("utf-8")) > MAX_UPLOAD_BYTES:
-                raise ValueError("Project geometry history contains an invalid SVG.")
+        geometry_history = []
+        for reference in history_refs:
+            if not isinstance(reference, str) or reference not in assets:
+                raise ValueError("Project geometry history asset reference is invalid.")
+            try:
+                previous_svg = assets[reference].decode("utf-8")
+            except UnicodeDecodeError as exc:
+                raise ValueError("Project geometry history contains non-UTF-8 SVG.") from exc
+            if len(assets[reference]) > MAX_UPLOAD_BYTES:
+                raise ValueError("Project geometry history SVG exceeds the 20 MB limit.")
             validate_svg_safety(previous_svg)
+            geometry_history.append(previous_svg)
 
-        companion = snapshot.get("companion")
-        if companion is not None and (not isinstance(companion, str) or len(companion) > 5_000_000):
-            raise ValueError("Project UEB worksheet is invalid.")
+        companion = read_text_asset("companion_asset", "UEB worksheet", 5_000_000)
         source_path = work_dir / ("project-source" + Path(source_name).suffix.lower())
         source_path.write_bytes(raw)
         state.update(
@@ -505,7 +522,7 @@ def studio() -> None:
             manual_prompts=prompts, mask_labels=mask_labels, mask_masks=masks,
             mask_initial=initial_masks, mask_initial_labels=initial_labels,
             mask_history=mask_history, geometry_initial_svg=geometry_initial,
-            geometry_history=geometry_history, geometry_selected_id=snapshot.get("geometry_selected_id"),
+            geometry_history=geometry_history, geometry_selected_id=selected_geometry,
             ueb_grade=grade, companion=companion,
             companion_document=None, companion_document_issues=[], companion_parity_issues=[],
             companion_metadata=metadata,
