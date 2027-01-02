@@ -183,12 +183,6 @@ def studio() -> None:
         assets.update(mask_assets)
         initial_refs, initial_assets = _mask_assets("mask_initial", state["mask_initial"])
         assets.update(initial_assets)
-        history = []
-        for index, (masks, labels) in enumerate(state["mask_history"][-30:]):
-            refs, history_assets = _mask_assets(f"mask_history_{index:02d}", masks)
-            assets.update(history_assets)
-            history.append({"mask_refs": refs, "labels": labels})
-
         svg_asset = None
         if state["svg"] is not None:
             svg_asset = "svg_current.svg"
@@ -230,7 +224,7 @@ def studio() -> None:
             "mask_refs": mask_refs,
             "mask_initial_refs": initial_refs,
             "mask_initial_labels": state["mask_initial_labels"],
-            "mask_history": history,
+            "mask_history": [],
             "geometry_selected_id": state["geometry_selected_id"],
             "ueb_grade": state["ueb_grade"],
             "companion_metadata": state["companion_metadata"],
@@ -454,22 +448,9 @@ def studio() -> None:
             raise ValueError("Project mask counts do not match their region labels.")
         if expected_size is None and (any(mask is not None for mask in masks + initial_masks)):
             raise ValueError("Project masks require a normalized raster analysis image.")
-        history_data = snapshot.get("mask_history", [])
-        if not isinstance(history_data, list) or len(history_data) > 30:
-            raise ValueError("Project mask history is invalid.")
+        # The archive's revision snapshots provide durable rollback. The short-lived
+        # in-editor mask undo stack is intentionally reset when a project is restored.
         mask_history = []
-        for entry in history_data:
-            if (
-                not isinstance(entry, dict) or not isinstance(entry.get("labels"), list)
-                or len(entry["labels"]) > 200
-                or any(not isinstance(item, dict) for item in entry["labels"])
-            ):
-                raise ValueError("Project mask history entry is invalid.")
-            historical_masks = _decode_mask_refs(entry.get("mask_refs"), assets, expected_size)
-            historical_labels = clean_mask_labels(entry["labels"])
-            if len(historical_masks) != len(historical_labels):
-                raise ValueError("Project mask history counts do not match.")
-            mask_history.append((historical_masks, historical_labels))
 
         iteration = snapshot.get("iteration", 0)
         if isinstance(iteration, bool) or not isinstance(iteration, int) or not 0 <= iteration <= 100000:
