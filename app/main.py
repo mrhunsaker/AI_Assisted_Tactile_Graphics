@@ -288,7 +288,7 @@ def studio() -> None:
             "prompt_preview": prompt_preview.value or "",
             "generation_provenance": state["generation_provenance"],
             "batch_pages": batch_page_entries,
-            "batch_errors": state["batch_errors"][:100],
+            "batch_errors": [str(error)[:1000] for error in state["batch_errors"][:100]],
             "batch_document_count": state["batch_document_count"],
             "batch_source_bytes": state["batch_source_bytes"],
         }
@@ -677,9 +677,12 @@ def studio() -> None:
             page_settings = item.get("settings", {})
             if (
                 not isinstance(source_ref, str) or source_ref not in assets
-                or not isinstance(batch_source_name, str) or Path(batch_source_name).name != batch_source_name
-                or not isinstance(page_name, str) or Path(page_name).name != page_name
-                or isinstance(page_index, bool) or not isinstance(page_index, int) or page_index < 0
+                or not isinstance(batch_source_name, str) or not batch_source_name
+                or Path(batch_source_name).name != batch_source_name or len(batch_source_name) > 255
+                or not isinstance(page_name, str) or not page_name
+                or Path(page_name).name != page_name or len(page_name) > 255
+                or isinstance(page_index, bool) or not isinstance(page_index, int)
+                or not 0 <= page_index < 100
                 or any(isinstance(v, bool) or not isinstance(v, int) or v < 1 for v in (width, height))
                 or width * height > 40_000_000 or not isinstance(page_settings, dict) or len(page_settings) > 100
             ):
