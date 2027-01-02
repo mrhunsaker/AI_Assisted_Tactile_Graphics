@@ -8,7 +8,7 @@ import re
 import stat
 import zipfile
 import zlib
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 FORMAT_NAME = "tactile-graphics-project"
@@ -134,7 +134,7 @@ def build_project_archive(
     manifest = {
         "format": FORMAT_NAME,
         "schema_version": SCHEMA_VERSION,
-        "created_at": datetime.now(timezone.utc).isoformat(),
+        "created_at": datetime.now(UTC).isoformat(),
         "files": {
             name: {"size": len(content), "sha256": hashlib.sha256(content).hexdigest()}
             for name, content in sorted(files.items())
@@ -288,7 +288,7 @@ def load_project_archive(raw: bytes) -> dict[str, Any]:
 
 def new_revision(project: dict[str, Any], assets: dict[str, bytes], *, label: str) -> dict[str, Any]:
     """Build a timestamped revision snapshot."""
-    now = datetime.now(timezone.utc)
+    now = datetime.now(UTC)
     return {
         "id": now.strftime("%Y%m%dT%H%M%S%fZ"),
         "label": str(label)[:200],
