@@ -104,6 +104,7 @@ def update_page_result(
     svg_valid: bool,
     iteration: int,
     provenance: dict[str, Any] | None,
+    parity_clear: bool = True,
 ) -> None:
     """Replace the serializable result metadata for a page after editing/generation."""
     if not isinstance(settings, dict) or len(settings) > 100:
@@ -114,11 +115,14 @@ def update_page_result(
         raise ValueError("Batch page result status is invalid.")
     if provenance is not None and not isinstance(provenance, dict):
         raise ValueError("Batch page provenance must be an object.")
+    if not isinstance(parity_clear, bool):
+        raise ValueError("Batch page companion parity state is invalid.")
     result = {
         "svg": svg,
         "svg_valid": svg_valid,
         "iteration": iteration,
         "provenance": dict(provenance) if provenance else None,
+        "parity_clear": parity_clear,
     }
     if isinstance(page, dict):
         page["settings"] = dict(settings)
