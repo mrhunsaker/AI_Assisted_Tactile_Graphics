@@ -45,10 +45,18 @@ def word_error_rate(reference: str, candidate: str) -> float:
 
 def mask_overlap(reference: Iterable[Iterable[bool]], candidate: Iterable[Iterable[bool]]) -> dict[str, float]:
     """Return pixel IoU and Dice for same-shaped binary masks."""
-    expected = [bool(value) for row in reference for value in row]
-    actual = [bool(value) for row in candidate for value in row]
-    if not expected or len(expected) != len(actual):
+    reference_rows = [list(row) for row in reference]
+    candidate_rows = [list(row) for row in candidate]
+    if (
+        not reference_rows or not candidate_rows
+        or len(reference_rows) != len(candidate_rows)
+        or any(len(left) != len(right) for left, right in zip(reference_rows, candidate_rows, strict=True))
+        or not reference_rows[0]
+        or any(len(row) != len(reference_rows[0]) for row in reference_rows + candidate_rows)
+    ):
         raise ValueError("Segmentation masks must be non-empty and have identical dimensions.")
+    expected = [bool(value) for row in reference_rows for value in row]
+    actual = [bool(value) for row in candidate_rows for value in row]
     intersection = sum(left and right for left, right in zip(expected, actual, strict=True))
     union = sum(left or right for left, right in zip(expected, actual, strict=True))
     total = sum(expected) + sum(actual)
