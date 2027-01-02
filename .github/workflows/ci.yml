@@ -32,8 +32,10 @@ jobs:
         run: uv run --with pip-audit python scripts/run_dependency_audit.py
       - run: uv run python -m compileall -q app validate_tactile_svg.py
       - run: uv run pytest -q
+      - name: Install the locked optional PDF dependency
+        run: uv sync --locked --extra dev --extra pdf
       - name: Smoke-test optional PDFium rendering
-        run: uv run --with "pypdfium2>=5,<6" pytest -q tests/test_input_formats.py::test_pdf_single_page_renders_when_pdfium_is_installed
+        run: uv run --locked pytest -q tests/test_input_formats.py::test_pdf_single_page_renders_when_pdfium_is_installed
       - run: uv run ruff check app validate_tactile_svg.py tests
 
   dependency-resolution:
