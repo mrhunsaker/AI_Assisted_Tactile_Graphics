@@ -108,6 +108,7 @@ def studio() -> None:
         "geometry_initial_svg": None, "geometry_history": [], "geometry_selected_id": None,
         "ueb_grade": 1, "ueb_preview_labels": {},
         "companion_document": None, "companion_document_issues": [],
+        "companion_parity_issues": [],
         "companion_metadata": {
             "title": "", "overview": "", "long_description": "",
             "reading_order": "", "key_entries": "", "tactile_conventions": "",
@@ -215,6 +216,7 @@ def studio() -> None:
         if source_svg is None or state.get("name") is None:
             state["companion_document"] = None
             state["companion_document_issues"] = []
+            state["companion_parity_issues"] = []
             companion_document_button.disable()
             companion_document_status.text = "Generate an SVG before preparing the accessible companion document."
             companion_document_status.update()
@@ -236,6 +238,10 @@ def studio() -> None:
             **metadata,
         )
         state["companion_document_issues"] = issues
+        state["companion_parity_issues"] = [
+            issue for issue in issues
+            if "not present in the SVG Braille label layer" in issue or "SVG XML is invalid" in issue
+        ]
         if issues:
             companion_document_status.text = (
                 f"Accessible companion document needs {len(issues)} correction(s): "
@@ -609,7 +615,7 @@ def studio() -> None:
             (work_dir / "geometry-edited.svg").write_text(edited, encoding="utf-8")
             show_svg(edited)
             render_geometry_validation(report)
-            if can_download_svg(edited, report.valid):
+            if can_download_svg(edited, report.valid) and not state["companion_parity_issues"]:
                 download_button.enable()
             else:
                 download_button.disable()
@@ -638,7 +644,7 @@ def studio() -> None:
             refresh_accessible_companion_document(previous)
             show_svg(previous)
             render_geometry_validation(report)
-            if can_download_svg(previous, report.valid):
+            if can_download_svg(previous, report.valid) and not state["companion_parity_issues"]:
                 download_button.enable()
             else:
                 download_button.disable()
@@ -666,7 +672,7 @@ def studio() -> None:
             state["geometry_history"] = []
             show_svg(baseline)
             render_geometry_validation(report)
-            if can_download_svg(baseline, report.valid):
+            if can_download_svg(baseline, report.valid) and not state["companion_parity_issues"]:
                 download_button.enable()
             else:
                 download_button.disable()
@@ -772,7 +778,7 @@ def studio() -> None:
                 )
                 ui.label(f"{report.error_count} errors · {report.warning_count} warnings")
                 ui.code(json.dumps(report.to_dict(), indent=2), language="json").classes("w-full")
-            if can_download_svg(state["svg"], state["svg_valid"]):
+            if can_download_svg(state["svg"], state["svg_valid"]) and not state["companion_parity_issues":
                 download_button.enable()
             else:
                 download_button.disable()
@@ -911,7 +917,7 @@ def studio() -> None:
             companion_text=state["companion_document"] or state["companion"] or "", output_config=output_config)
         state["iteration"] += 1
         state["svg"], state["svg_valid"] = svg, report.valid
-        refresh_accessible_companion_document(svg, figure_number=state["iteration"] + 1)
+        refresh_accessible_companion_document(svg, figure_number=state["iteration"])
         state["geometry_initial_svg"] = svg
         state["geometry_history"] = []
         state["geometry_selected_id"] = None
@@ -923,7 +929,7 @@ def studio() -> None:
             ui.badge("No detected errors" if report.valid else "Errors detected", color="positive" if report.valid else "negative")
             ui.label(f"{report.error_count} errors; {report.warning_count} warnings")
             ui.code(json.dumps(report.to_dict(), indent=2), language="json").classes("w-full")
-        if can_download_svg(svg, report.valid):
+        if can_download_svg(svg, report.valid) and not state["companion_parity_issues":
             download_button.enable()
         else:
             download_button.disable()
@@ -1208,6 +1214,7 @@ def studio() -> None:
                 analysis_report={}, analysis_preview=None, analysis_image=None,
                 reviewed_labels=[], manual_prompts=[], companion=None,
                 companion_document=None, companion_document_issues=[],
+                companion_parity_issues=[],
                 companion_metadata={
                     "title": "", "overview": "", "long_description": "",
                     "reading_order": "", "key_entries": "", "tactile_conventions": "",
