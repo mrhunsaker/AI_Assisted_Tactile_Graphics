@@ -29,7 +29,7 @@ def test_generation_includes_analysis_and_streams_observable_events(tmp_path, mo
         return chunks()
 
     monkeypatch.setattr(llm, "acompletion", fake_completion)
-    monkeypatch.setattr(llm, "settings", SimpleNamespace(provider="openai", model="test-model"))
+    monkeypatch.setattr(llm, "settings", SimpleNamespace(privacy_mode="provider", provider="openai", model="test-model"))
 
     result = asyncio.run(llm.generate_svg(
         guidance="Follow the tactile guidance.",
