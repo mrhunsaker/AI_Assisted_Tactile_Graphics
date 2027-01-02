@@ -37,6 +37,7 @@ nav:
   - Providers: providers.md
   - Privacy and FERPA: privacy.md
   - Quality Evaluation: evaluation.md
+  - Security and Dependency Governance: security-governance.md
   - SVG Safety and Validation: validation.md
   - Accessibility: accessibility.md
   - Development: development.md
