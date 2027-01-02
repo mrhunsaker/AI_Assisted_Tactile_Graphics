@@ -25,25 +25,7 @@ _MODEL = None
 _MODEL_LOCK = threading.Lock()
 _INFERENCE_LOCK = threading.Lock()
 
-# Uncontracted English Grade 1 alphabet. Braille is emitted as vector dots, not
-# font glyphs, so the result does not depend on a particular braille font.
-_LETTER_DOTS = {
-    "a": (1,), "b": (1, 2), "c": (1, 4), "d": (1, 4, 5),
-    "e": (1, 5), "f": (1, 2, 4), "g": (1, 2, 4, 5),
-    "h": (1, 2, 5), "i": (2, 4), "j": (2, 4, 5),
-    "k": (1, 3), "l": (1, 2, 3), "m": (1, 3, 4),
-    "n": (1, 3, 4, 5), "o": (1, 3, 5), "p": (1, 2, 3, 4),
-    "q": (1, 2, 3, 4, 5), "r": (1, 2, 3, 5),
-    "s": (2, 3, 4), "t": (2, 3, 4, 5), "u": (1, 3, 6),
-    "v": (1, 2, 3, 6), "w": (2, 4, 5, 6),
-    "x": (1, 3, 4, 6), "y": (1, 3, 4, 5, 6),
-    "z": (1, 3, 5, 6),
-}
-_PUNCT_DOTS = {
-    ".": (2, 5, 6), ",": (2,), ";": (2, 3), ":": (2, 5),
-    "?": (2, 3, 6), "!": (2, 3, 5), "-": (3, 6),
-    "'": (3,), "/": (3, 4), "(": (1, 2, 6), ")": (3, 4, 5),
-}
+# Unicode Braille cell positions (UEB translation is supplied by app.ueb).
 _DOT_POSITIONS = {
     1: (0, 0), 2: (0, 1), 3: (0, 2),
     4: (1, 0), 5: (1, 1), 6: (1, 2),
@@ -348,32 +330,21 @@ def _select_mask(torch, processor, model, device, image, embedding, points, poin
 
 
 def _braille_cells(text: str) -> list[tuple[int, ...] | None]:
-    """Convert supported uncontracted English Grade 1 text or reject it explicitly."""
+    """Decode six-dot Unicode Braille cells produced by the selected UEB table."""
     cells: list[tuple[int, ...] | None] = []
-    numeric = False
     for index, char in enumerate(text):
         if char.isspace():
             cells.append(None)
-            numeric = False
-        elif char in "0123456789":
-            if not numeric:
-                cells.append((3, 4, 5, 6))  # number sign
-                numeric = True
-            digit_index = 9 if char == "0" else int(char) - 1
-            cells.append(_LETTER_DOTS["abcdefghij"[digit_index]])
-        elif char.isalpha() and char.lower() in _LETTER_DOTS:
-            numeric = False
-            if char.isupper():
-                cells.append((6,))  # capital indicator
-            cells.append(_LETTER_DOTS[char.lower()])
-        elif char in _PUNCT_DOTS:
-            numeric = False
-            cells.append(_PUNCT_DOTS[char])
-        else:
+            continue
+        if not "\u2800" <= char <= "\u28ff":
             raise ValueError(
-                f"Unsupported Braille character {char!r} at position {index + 1}; "
-                "edit the OCR label or provide an approved transcription."
+                f"Expected Unicode Braille at cell {index + 1}, got {char!r}."
             )
+        bits = ord(char) - 0x2800
+        if bits & 0xC0:
+            raise ValueError("Only six-dot literary UEB cells can be embossed by this output path.")
+        dots = tuple(dot for dot in range(1, 7) if bits & (1 << (dot - 1)))
+        cells.append(dots or None)
     return cells
 
 
@@ -590,8 +561,9 @@ def _svg_from_masks(
     ])
     occupied_braille: list[tuple[float, float, float, float]] = []
     for index, label in enumerate(labels, start=1):
-        text = str(label.get("text", "")).strip()
+        text = str(label.get("ueb_unicode", ""))
         if not text:
+            # Braille geometry is emitted only from an explicit, reviewed UEB translation.
             continue
         x_mm = max(page_margin_x, float(label["x"]) * scale + offset_x)
         y_mm = max(
@@ -708,6 +680,8 @@ def generate_slimsam_svg(
             "y": int(item.get("y", 0)),
             "width": int(item.get("width", 0)),
             "height": int(item.get("height", 0)),
+            "ueb_unicode": str(item.get("ueb_unicode", "")),
+            "ueb_grade": item.get("ueb_grade"),
         }
         for item in labels
         if item.get("accepted", True) and str(item.get("text", "")).strip()
