@@ -284,6 +284,8 @@ def studio() -> None:
             "generation_provenance": state["generation_provenance"],
             "batch_pages": batch_page_entries,
             "batch_errors": state["batch_errors"][:100],
+            "batch_document_count": state["batch_document_count"],
+            "batch_source_bytes": state["batch_source_bytes"],
         }
         project = {
             "state": snapshot,
@@ -748,10 +750,21 @@ def studio() -> None:
                            "iteration": iteration_value, "provenance": provenance_value},
             })
         batch_errors = snapshot.get("batch_errors", [])
-        if not isinstance(batch_errors, list) or len(batch_errors) > 100 or any(
-            not isinstance(value, str) or len(value) > 1000 for value in batch_errors
+        batch_document_count = snapshot.get(
+            "batch_document_count", len({page["source_name"] for page in restored_batch_pages})
+        )
+        batch_source_bytes = snapshot.get(
+            "batch_source_bytes", sum(Path(page["source_path"]).stat().st_size for page in restored_batch_pages)
+        )
+        if (
+            not isinstance(batch_errors, list) or len(batch_errors) > 100
+            or any(not isinstance(value, str) or len(value) > 1000 for value in batch_errors)
+            or isinstance(batch_document_count, bool) or not isinstance(batch_document_count, int)
+            or not 0 <= batch_document_count <= MAX_BATCH_DOCUMENTS
+            or isinstance(batch_source_bytes, bool) or not isinstance(batch_source_bytes, int)
+            or not 0 <= batch_source_bytes <= MAX_BATCH_SOURCE_BYTES
         ):
-            raise ValueError("Project batch errors are invalid.")
+            raise ValueError("Project batch metadata or errors are invalid.")
 
         source_path = work_dir / ("project-source" + Path(source_name).suffix.lower())
         source_path.write_bytes(raw)
@@ -767,8 +780,8 @@ def studio() -> None:
             companion_document=None, companion_document_issues=[], companion_parity_issues=[],
             companion_metadata=metadata, generation_provenance=generation_provenance,
             batch_pages=restored_batch_pages, batch_errors=batch_errors, active_batch_index=None,
-            batch_document_count=len({page["source_name"] for page in restored_batch_pages}),
-            batch_source_bytes=sum(Path(page["source_path"]).stat().st_size for page in restored_batch_pages),
+            batch_document_count=batch_document_count,
+            batch_source_bytes=batch_source_bytes,
             batch_total_pixels=sum(page["width"] * page["height"] for page in restored_batch_pages),
         )
         render_batch_pages()
