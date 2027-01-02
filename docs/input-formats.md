@@ -18,7 +18,7 @@ uv sync --extra dev --extra pdf
 
 PDF rendering uses pypdfium2 (version 5.x), with PDFium as its rendering engine. The bindings are available under Apache-2.0 or BSD-3-Clause; PDFium uses a BSD-style license. Retain bundled third-party license notices when redistributing its binaries. This avoids adding PyMuPDF's AGPL licensing path to the project. The PDF extra is optional so raster-only installations do not acquire the additional binary dependency.
 
-The project lockfile must include the PDF extra before this installation command can be used with `--locked`. Until the regenerated lockfile is committed, run `uv lock` after checking out this branch, then use `uv sync --locked --extra pdf`. The lockfile update is intentionally tracked as part of this feature and must be completed before merge.
+The PDF extra is included in `uv.lock`, so it can be installed reproducibly with `uv sync --locked --extra pdf`. For development and test dependencies, use `uv sync --locked --extra dev --extra pdf`. The default `uv sync --locked` installation remains raster-only and does not install PDFium.
 
 ## Safety bounds
 
