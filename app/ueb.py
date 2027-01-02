@@ -73,6 +73,8 @@ def translate_ueb(text: str, grade: int | str) -> dict[str, Any]:
         raise ValueError("UEB translator returned no Unicode Braille cells.")
     if any(not ("\u2800" <= char <= "\u28ff" or char.isspace()) for char in unicode_braille):
         raise ValueError("UEB translator returned characters outside the Unicode Braille block.")
+    if not braille_ascii or any(not 32 <= ord(char) <= 126 for char in braille_ascii):
+        raise ValueError("UEB translator returned invalid Braille ASCII output.")
     return {
         "source_text": source,
         "grade": selected_grade,
