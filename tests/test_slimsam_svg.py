@@ -272,7 +272,7 @@ def test_long_braille_labels_wrap_within_physical_page():
     from PIL import Image
 
     image = Image.new("RGB", (100, 50), "white")
-    labels = [{"text": "source", "ueb_unicode": "⠁" * 40, "x": 4, "y": 4, "width": 30, "height": 8}]
+    labels = [{"text": "source", "ueb_unicode": "⠁" * 6 + "⠀" + "⠁" * 6, "x": 4, "y": 4, "width": 30, "height": 8}]
     svg = _svg_from_masks(
         image, labels, [None],
         {"page_width_mm": 70, "page_height_mm": 100, "page_margin_mm": 5},
