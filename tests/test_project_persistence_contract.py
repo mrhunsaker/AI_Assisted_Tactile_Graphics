@@ -12,7 +12,7 @@ def test_project_controls_are_named_and_support_save_load_and_revision_restore()
     assert "Restore selected revision" in APP
     assert "project_revisions" in APP
     assert "new_revision(" in APP
-    assert "build_project_archive(" in APP
+    assert "to_thread(build_project_archive," in APP
     assert "load_project_archive(raw)" in APP
 
 
