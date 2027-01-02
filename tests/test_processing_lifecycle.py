@@ -80,7 +80,8 @@ def test_llm_and_slimsam_exports_are_gated_by_structural_validation():
     source = (Path(__file__).resolve().parents[1] / "app" / "main.py").read_text(
         encoding="utf-8"
     )
-    assert source.count('state["svg_valid"] = report.valid') == 2
+    # LLM generation, SlimSAM conversion, and project restoration each validate the current SVG.
+    assert source.count('state["svg_valid"] = report.valid') == 3
     assert source.count("can_download_svg(state[\"svg\"], state[\"svg_valid\"])") >= 4
     assert "Structural validation errors block SVG download." in source
     assert "SVG download is disabled." in source
