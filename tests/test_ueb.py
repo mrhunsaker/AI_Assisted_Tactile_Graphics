@@ -1,5 +1,6 @@
 import sys
 from types import ModuleType
+from typing import ClassVar
 
 import pytest
 
@@ -17,7 +18,7 @@ class FakeEncoding:
 
 
 class FakeTranslator:
-    calls = []
+    calls: ClassVar[list] = []
 
     def __init__(self, tables, direction, *, braille_encoding=None):
         self.tables = tables
@@ -76,10 +77,15 @@ def test_rejects_implicit_or_unsupported_grade(grade):
         validate_ueb_input("hello", grade)
 
 
-@pytest.mark.parametrize("text", ["", "   ", "x" * 501, None, "hello\x00world"])
+@pytest.mark.parametrize("text", ["", "   ", "x" * 501, "hello\x00world"])
 def test_rejects_invalid_source_text(text):
     with pytest.raises(ValueError):
         validate_ueb_input(text, 1)
+
+
+def test_rejects_non_string_source_text():
+    with pytest.raises(TypeError, match="must be a string"):
+        validate_ueb_input(None, 1)
 
 
 def test_translation_preserves_source_label_metadata_and_skips_rejected_labels(fake_louis):
