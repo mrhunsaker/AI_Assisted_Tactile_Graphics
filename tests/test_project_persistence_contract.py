@@ -45,6 +45,7 @@ def test_project_archive_has_versioned_manifest_hashes_and_bounded_parsing():
     assert "MAX_MEMBER_BYTES" in STORE
     assert "hashlib.sha256" in STORE
     assert "archive.extractall" not in STORE
-    assert "stat.S_ISLNK" in STORE
+    assert "stat.S_IFMT" in STORE
+    assert "stat.S_IFREG" in STORE
     assert "excessive compression ratio" in STORE
     assert "Unsupported project schema version" in STORE
