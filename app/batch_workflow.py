@@ -9,6 +9,7 @@ from app.input_formats import InputFormatError, InputPage, decode_input_pages
 MAX_BATCH_DOCUMENTS = 50
 MAX_BATCH_PAGES = 500
 MAX_BATCH_SOURCE_BYTES = 250_000_000
+MAX_BATCH_TOTAL_PIXELS = 80_000_000
 
 
 @dataclass
@@ -61,18 +62,27 @@ def expand_batch_documents(documents: list[tuple[str, bytes]]) -> BatchExpansion
 
     pages: list[BatchPage] = []
     errors: list[BatchDocumentError] = []
+    total_pixels = 0
     for source_name, raw in documents:
         try:
             decoded: list[InputPage] = decode_input_pages(raw, source_name)
         except (InputFormatError, TypeError) as exc:
             errors.append(BatchDocumentError(str(source_name), str(exc)))
             continue
+        document_pixels = sum(page.width * page.height for page in decoded)
         if len(pages) + len(decoded) > MAX_BATCH_PAGES:
             errors.append(BatchDocumentError(
                 str(source_name),
                 f"Adding this document would exceed the {MAX_BATCH_PAGES}-page batch limit.",
             ))
             continue
+        if total_pixels + document_pixels > MAX_BATCH_TOTAL_PIXELS:
+            errors.append(BatchDocumentError(
+                str(source_name),
+                f"Adding this document would exceed the {MAX_BATCH_TOTAL_PIXELS:,}-pixel batch limit.",
+            ))
+            continue
+        total_pixels += document_pixels
         for page in decoded:
             pages.append(BatchPage(
                 batch_index=len(pages),
