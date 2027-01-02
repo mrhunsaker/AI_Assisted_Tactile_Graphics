@@ -12,9 +12,9 @@ def require_louis_py():
 @pytest.mark.parametrize(
     ("source", "grade", "unicode_braille", "braille_ascii"),
     [
-        ("hello", 1, "⠓⠑⠇⠇⠕", "hello"),
-        ("12", 1, "⠼⠁⠃", "#ab"),
-        ("hi.", 1, "⠓⠊⠲", "hi4"),
+        ("hello", 1, "⠓⠑⠇⠇⠕", "HELLO"),
+        ("12", 1, "⠼⠁⠃", "#AB"),
+        ("hi.", 1, "⠓⠊⠲", "HI4"),
         ("the", 2, "⠮", "!"),
     ],
 )
