@@ -685,7 +685,7 @@ def studio() -> None:
         encoded = base64.b64encode(svg.encode("utf-8")).decode("ascii")
         with output_frame:
             ui.label(f"Generated SVG · iteration {state['iteration']}").classes("text-subtitle1")
-            ui.label("Visual preview only. The SVG artwork is not described to screen readers.").classes("text-caption")
+            ui.label("The SVG preview is visual-only. Use the accessible HTML companion document for the long description and reading order.").classes("text-caption")
             ui.html(
                 f'<iframe class="preview" title="Generated tactile SVG" sandbox="" '
                 f'src="data:image/svg+xml;base64,{encoded}"></iframe>'
