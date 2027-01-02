@@ -50,9 +50,15 @@ The refinement panel operates on the generated binary masks without rerunning mo
 
 The source image and initial masks remain unchanged. Edits are session-local and are discarded on a new upload or browser-session cleanup. The coordinate-based controls are keyboard-accessible; they are not yet a pointer-driven canvas editor.
 
-## Braille and transcription limitations
+## UEB translation and Braille output
 
-The current braille output is a preliminary uncontracted English character mapping for letters, digits, and a limited punctuation set. It is not a complete UEB translator and does not implement all indicators, contractions, capitalization, numeric mode, or context-sensitive rules. Do not use it as production transcription. A qualified braille transcriber must verify and correct every cell and its association with the print label.
+Braille dots are emitted only when a reviewer explicitly translates accepted source labels in the local analysis panel. The reviewer selects UEB Grade 1 (uncontracted) or Grade 2 (contracted); the application uses the corresponding Liblouis tables and retains both Unicode Braille and six-dot Braille ASCII. Install the optional translator after the normal project sync:
+
+~~~bash
+uv pip install -r requirements-ueb.txt
+~~~
+
+The SlimSAM renderer converts the saved Unicode Braille cells directly into editable vector dots. It does not perform a second character mapping. Labels without an explicit UEB translation are not assigned Braille dots. Changing source label text or the selected grade invalidates its prior translation. A qualified transcriber must still verify every translation, indicators, technical notation, context, and association with the print label. The output is a draft, not BANA certification or production approval.
 
 ## Output, safety, and review
 
