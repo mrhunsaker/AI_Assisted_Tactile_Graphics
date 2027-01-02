@@ -189,6 +189,28 @@ def studio() -> None:
             assets.update(history_assets)
             history.append({"mask_refs": refs, "labels": labels})
 
+        svg_asset = None
+        if state["svg"] is not None:
+            svg_asset = "svg_current.svg"
+            assets[svg_asset] = state["svg"].encode("utf-8")
+        geometry_initial_asset = None
+        if state["geometry_initial_svg"] is not None:
+            geometry_initial_asset = "svg_geometry_baseline.svg"
+            assets[geometry_initial_asset] = state["geometry_initial_svg"].encode("utf-8")
+        geometry_history_assets = []
+        for index, previous_svg in enumerate(state["geometry_history"][-30:]):
+            name = f"svg_geometry_history_{index:02d}.svg"
+            assets[name] = previous_svg.encode("utf-8")
+            geometry_history_assets.append(name)
+        companion_asset = None
+        if state["companion"] is not None:
+            companion_asset = "companion_ueb.md"
+            assets[companion_asset] = state["companion"].encode("utf-8")
+        companion_document_asset = None
+        if state["companion_document"] is not None:
+            companion_document_asset = "companion_accessible.html"
+            assets[companion_document_asset] = state["companion_document"].encode("utf-8")
+
         output_config = current_output_config()
         snapshot = {
             "source_name": source_name,
@@ -196,7 +218,11 @@ def studio() -> None:
             "analysis_image_asset": analysis_asset,
             "analysis_preview_asset": preview_asset,
             "iteration": int(state["iteration"]),
-            "svg": state["svg"],
+            "svg_asset": svg_asset,
+            "geometry_initial_asset": geometry_initial_asset,
+            "geometry_history_assets": geometry_history_assets,
+            "companion_asset": companion_asset,
+            "companion_document_asset": companion_document_asset,
             "analysis_report": state["analysis_report"],
             "reviewed_labels": state["reviewed_labels"],
             "manual_prompts": state["manual_prompts"],
@@ -205,12 +231,8 @@ def studio() -> None:
             "mask_initial_refs": initial_refs,
             "mask_initial_labels": state["mask_initial_labels"],
             "mask_history": history,
-            "geometry_initial_svg": state["geometry_initial_svg"],
-            "geometry_history": state["geometry_history"][-30:],
             "geometry_selected_id": state["geometry_selected_id"],
             "ueb_grade": state["ueb_grade"],
-            "companion": state["companion"],
-            "companion_document": state["companion_document"],
             "companion_metadata": state["companion_metadata"],
             "output_config": output_config,
             "initial_instructions": initial.value or "",
@@ -590,7 +612,10 @@ def studio() -> None:
             return
         try:
             project, assets = _capture_project_snapshot()
-            revision_assets = {name: content for name, content in assets.items() if name.startswith("mask_")}
+            revision_assets = {
+                name: content for name, content in assets.items()
+                if name.startswith(("mask_", "svg_", "companion_"))
+            }
             revision = new_revision(
                 project, revision_assets,
                 label=f"Iteration {state['iteration']} · {state['name']}",
@@ -599,7 +624,8 @@ def studio() -> None:
             archive = build_project_archive(project, assets, revisions)
             state["project_revisions"] = revisions
             state["project_shared_assets"] = {
-                name: content for name, content in assets.items() if not name.startswith("mask_")
+                name: content for name, content in assets.items()
+                if not name.startswith(("mask_", "svg_", "companion_"))
             }
             refresh_project_revision_controls()
             filename = f"{Path(state['name']).stem or 'tactile-project'}.tactileproj"
@@ -623,7 +649,7 @@ def studio() -> None:
             loaded = load_project_archive(raw)
             shared_assets = {
                 name: content for name, content in loaded["assets"].items()
-                if not name.startswith("mask_")
+                if not name.startswith(("mask_", "svg_", "companion_"))
             }
             _restore_project(loaded["project"], loaded["assets"])
             state["project_revisions"] = loaded["revisions"]
