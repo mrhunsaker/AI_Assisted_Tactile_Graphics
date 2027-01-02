@@ -210,6 +210,7 @@ def studio() -> None:
             "geometry_selected_id": state["geometry_selected_id"],
             "ueb_grade": state["ueb_grade"],
             "companion": state["companion"],
+            "companion_document": state["companion_document"],
             "companion_metadata": state["companion_metadata"],
             "output_config": output_config,
             "initial_instructions": initial.value or "",
@@ -433,6 +434,11 @@ def studio() -> None:
         metadata_keys = {"title", "overview", "long_description", "reading_order", "key_entries", "tactile_conventions"}
         if not isinstance(metadata, dict) or set(metadata) != metadata_keys:
             raise ValueError("Project accessible companion metadata is incomplete.")
+        archived_companion = snapshot.get("companion_document")
+        if archived_companion is not None and (
+            not isinstance(archived_companion, str) or len(archived_companion) > 5_000_000
+        ):
+            raise ValueError("Project accessible companion document is invalid.")
         limits = {"title": 200, "overview": 4000, "long_description": 20000,
                   "reading_order": 20000, "key_entries": 20000, "tactile_conventions": 20000}
         if any(not isinstance(metadata[key], str) or len(metadata[key]) > limit for key, limit in limits.items()):
@@ -572,8 +578,11 @@ def studio() -> None:
         project_revision_select.update()
         if options:
             restore_revision_button.enable()
+            project_revision_status.text = f"{len(options)} saved revision(s) available."
         else:
             restore_revision_button.disable()
+            project_revision_status.text = "No project revisions saved yet."
+        project_revision_status.update()
 
     def save_project() -> None:
         if state["busy"] or state["preprocessing"] or state["semantic_busy"]:
