@@ -1,5 +1,3 @@
-import pytest
-
 from app.companion_document import (
     build_accessible_companion_document,
     extract_svg_braille_runs,
@@ -155,3 +153,16 @@ def test_extract_svg_braille_runs_from_slimsam_vector_metadata():
         "aria_label": "",
         "braille": "⠓⠂",
     }
+
+
+def test_parity_accepts_a_translation_wrapped_across_multiple_svg_runs():
+    wrapped_svg = SVG.replace(
+        '<text id="label-heart" aria-label="Heart abbreviation">⠓⠂</text>',
+        '<text id="label-heart-line-1">⠓</text><text id="label-heart-line-2">⠂</text>',
+    )
+    issues = validate_companion_content(
+        svg=wrapped_svg,
+        labels=[{"text": "heart", "accepted": True, "ueb_unicode": "⠓⠂"}],
+        **complete_fields(),
+    )
+    assert issues == []
