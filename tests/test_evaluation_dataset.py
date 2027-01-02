@@ -2,13 +2,11 @@ import json
 
 from PIL import Image
 
-from evaluation import generate_fixtures
+from app import evaluation_dataset
 
 
 def test_synthetic_evaluation_fixtures_are_reproducibly_generated(tmp_path, monkeypatch):
-    monkeypatch.setattr(generate_fixtures, "OUTPUT", tmp_path)
-    generate_fixtures.main()
-    paths = sorted(tmp_path.glob("fixture-*.png"))
+    paths = sorted(evaluation_dataset.generate_fixtures(tmp_path))
     assert len(paths) == 3
     for path in paths:
         with Image.open(path) as image:
@@ -17,7 +15,7 @@ def test_synthetic_evaluation_fixtures_are_reproducibly_generated(tmp_path, monk
 
 
 def test_evaluation_manifest_is_versioned_and_contains_no_private_data():
-    manifest_path = generate_fixtures.ROOT / "manifest.json"
+    manifest_path = evaluation_dataset.ROOT / "manifest.json"
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     assert manifest["dataset"] == "synthetic-tactile-ocr"
     assert manifest["version"] == "1.0.0"
