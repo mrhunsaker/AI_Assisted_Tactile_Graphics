@@ -169,6 +169,8 @@ The application uses a temporary directory per browser page. A user can explicit
 
 ## 6. Trust boundaries and data handling
 
+The application now defaults to `PRIVACY_MODE=local_only`. Before prompt assembly or provider submission, `app/privacy.py` rejects hosted providers, non-loopback Ollama endpoints, and Ollama cloud model identifiers. Hosted provider access requires an explicit `PRIVACY_MODE=provider` opt-in. This routing control is not PII detection or legal certification. See the root [Privacy and data handling policy](../privacy.md) for the payload inventory and Mermaid data-flow diagram.
+
 | Data | Processing location | Sent to configured LLM provider? |
 |---|---|---|
 | Original raster upload | Temporary page workspace; locally analyzed | Yes, as a provider-ready image attachment on the LLM route |
