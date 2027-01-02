@@ -25,7 +25,7 @@ def test_segmentation_overlap_metrics():
 
 def test_segmentation_overlap_rejects_shape_mismatch():
     try:
-        mask_overlap([[1, 0]], [[1], [0]])
+        mask_overlap([[1, 0], [0, 1]], [[1, 0, 0, 1]])
     except ValueError as exc:
         assert "identical dimensions" in str(exc)
     else:
