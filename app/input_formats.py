@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from io import BytesIO
+from math import ceil
 from pathlib import Path
 
 from PIL import Image, ImageSequence, UnidentifiedImageError
@@ -10,7 +11,7 @@ from PIL import Image, ImageSequence, UnidentifiedImageError
 MAX_DOCUMENT_BYTES = 100_000_000
 MAX_DOCUMENT_PAGES = 100
 MAX_PAGE_PIXELS = 40_000_000
-MAX_TOTAL_PIXELS = 200_000_000
+MAX_TOTAL_PIXELS = 80_000_000
 PDF_DPI = 150
 SUPPORTED_INPUT_SUFFIXES = {".jpg", ".jpeg", ".png", ".bmp", ".webp", ".tif", ".tiff", ".pdf"}
 
@@ -77,10 +78,10 @@ def _decode_raster(raw: bytes, suffix: str, filename: str) -> list[InputPage]:
             if frame_count < 1 or frame_count > MAX_DOCUMENT_PAGES:
                 raise InputFormatError(f"Documents must contain between 1 and {MAX_DOCUMENT_PAGES} pages.")
             for index, frame in enumerate(ImageSequence.Iterator(source)):
+                width, height = frame.size
+                total_pixels = _check_page(width, height, total_pixels)
                 frame.load()
                 oriented = frame.copy()
-                width, height = oriented.size
-                total_pixels = _check_page(width, height, total_pixels)
                 if oriented.mode in ("RGBA", "LA") or "transparency" in oriented.info:
                     rgba = oriented.convert("RGBA")
                     background = Image.new("RGBA", rgba.size, "white")
@@ -120,8 +121,15 @@ def _decode_pdf(raw: bytes, filename: str) -> list[InputPage]:
             scale = PDF_DPI / 72
             matrix = fitz.Matrix(scale, scale)
             for index, page in enumerate(document):
+                rect = page.rect
+                estimated_width = max(1, ceil(rect.width * scale))
+                estimated_height = max(1, ceil(rect.height * scale))
+                total_pixels = _check_page(estimated_width, estimated_height, total_pixels)
                 pixmap = page.get_pixmap(matrix=matrix, colorspace=fitz.csRGB, alpha=False)
-                total_pixels = _check_page(pixmap.width, pixmap.height, total_pixels)
+                actual_pixels = pixmap.width * pixmap.height
+                estimated_pixels = estimated_width * estimated_height
+                if actual_pixels > estimated_pixels:
+                    total_pixels = _check_page(pixmap.width, pixmap.height, total_pixels - estimated_pixels)
                 image = Image.frombytes("RGB", (pixmap.width, pixmap.height), pixmap.samples)
                 output = BytesIO()
                 image.save(output, format="PNG", optimize=True)
