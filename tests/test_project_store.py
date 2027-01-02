@@ -136,3 +136,36 @@ def test_loader_rejects_excessive_compression_ratio():
         archive.writestr("project.json", b"{}")
     with pytest.raises(ProjectArchiveError, match="excessive compression ratio"):
         load_project_archive(archive_data.getvalue())
+
+
+def test_batch_page_metadata_and_assets_survive_project_archive_round_trip():
+    current = {
+        "state": {
+            "source_name": "current.png",
+            "batch_pages": [{
+                "source_name": "atlas.tiff",
+                "page_index": 1,
+                "page_name": "atlas-page-002.png",
+                "source_asset": "batch_source_000.png",
+                "svg_asset": "batch_svg_000.svg",
+                "settings": {"paper_size": "letter"},
+                "svg_valid": True,
+                "iteration": 3,
+                "provenance": {"route": "llm"},
+            }],
+        },
+        "provenance": {"application": "test"},
+    }
+    assets = {
+        "batch_source_000.png": b"normalized page",
+        "batch_svg_000.svg": b"<svg/>",
+    }
+    archive = build_project_archive(current, assets)
+    restored, restored_assets, _ = load_project_archive(archive)
+    page = restored["state"]["batch_pages"][0]
+    assert page["page_index"] == 1
+    assert page["settings"] == {"paper_size": "letter"}
+    assert page["svg_valid"] is True
+    assert page["iteration"] == 3
+    assert restored_assets["batch_source_000.png"] == b"normalized page"
+    assert restored_assets["batch_svg_000.svg"] == b"<svg/>"
