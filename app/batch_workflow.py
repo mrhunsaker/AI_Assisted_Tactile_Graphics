@@ -116,7 +116,7 @@ def update_page_result(
     if provenance is not None and not isinstance(provenance, dict):
         raise ValueError("Batch page provenance must be an object.")
     if not isinstance(parity_clear, bool):
-        raise ValueError("Batch page companion parity state is invalid.")
+        raise TypeError("Batch page companion parity state must be a boolean.")
     result = {
         "svg": svg,
         "svg_valid": svg_valid,
