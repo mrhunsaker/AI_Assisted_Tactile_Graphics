@@ -34,7 +34,13 @@ def word_error_rate(reference: str, candidate: str) -> float:
     expected, actual = tokenize(reference), tokenize(candidate)
     if not expected:
         return 0.0 if not actual else 1.0
-    return round(edit_distance(" ".join(expected), " ".join(actual)) / max(1, len(expected)), 4)
+    previous = list(range(len(actual) + 1))
+    for row, left in enumerate(expected, start=1):
+        current = [row]
+        for column, right in enumerate(actual, start=1):
+            current.append(min(current[-1] + 1, previous[column] + 1, previous[column - 1] + (left != right)))
+        previous = current
+    return round(previous[-1] / len(expected), 4)
 
 
 def mask_overlap(reference: Iterable[Iterable[bool]], candidate: Iterable[Iterable[bool]]) -> dict[str, float]:
