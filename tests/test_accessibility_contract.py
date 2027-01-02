@@ -26,7 +26,7 @@ def test_progress_log_does_not_announce_every_streamed_update():
 def test_preview_regions_explain_visual_only_content():
     source = APP.read_text(encoding="utf-8")
     assert "Visual preview only. The image content itself is not described to screen readers." in source
-    assert "Visual preview only. The SVG artwork is not described to screen readers." in source
+    assert "The SVG preview is visual-only. Use the accessible HTML companion document for the long description and reading order." in source
 
 
 def test_focus_and_reduced_motion_styles_are_present():
@@ -49,3 +49,18 @@ def test_uploader_has_programmatic_name_and_validation_report_region():
     assert 'Choose original image file' not in source
     assert "text_color=" not in source
     assert 'role="region" aria-label="SVG structural validation report"' in source
+
+
+def test_accessible_companion_document_controls_are_named_and_status_is_live():
+    source = APP.read_text(encoding="utf-8")
+    for field in (
+        "Companion document title",
+        "Overview",
+        "Long description",
+        "Reading order (one step per line)",
+        "Key and legend entries",
+        "Tactile conventions",
+    ):
+        assert field in source
+    assert 'role="status" aria-live="polite" aria-atomic="true"' in source
+    assert "Download accessible companion document (HTML)" in source
