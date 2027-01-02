@@ -134,6 +134,9 @@ def studio() -> None:
 
     ui.context.client.on_disconnect(cleanup_workspace)
 
+    project_revision_select = None
+    restore_revision_button = None
+
     class ClientDisconnected(Exception):
         """Stop an operation when its browser client disconnects."""
 
@@ -389,12 +392,14 @@ def studio() -> None:
                 elif not (0 <= coords[0] < width and 0 <= coords[1] < height):
                     raise ValueError("Project prompt point lies outside the normalized image.")
 
-        if len(snapshot.get("mask_labels", [])) > 200:
-            raise ValueError("Project contains too many mask labels.")
         mask_labels = snapshot.get("mask_labels", [])
         initial_labels = snapshot.get("mask_initial_labels", [])
-        if not isinstance(mask_labels, list) or not isinstance(initial_labels, list):
-            raise ValueError("Project mask labels are invalid.")
+        if (
+            not isinstance(mask_labels, list) or not isinstance(initial_labels, list)
+            or len(mask_labels) > 200 or len(initial_labels) > 200
+            or any(not isinstance(item, dict) for item in [*mask_labels, *initial_labels])
+        ):
+            raise ValueError("Project mask labels are invalid or exceed 200 entries.")
         expected_size = None
         if analysis_path is not None:
             with Image.open(analysis_path) as image:
@@ -404,6 +409,8 @@ def studio() -> None:
         initial_masks = _decode_mask_refs(snapshot.get("mask_initial_refs", []), assets, expected_size)
         if len(masks) != len(mask_labels) or len(initial_masks) != len(initial_labels):
             raise ValueError("Project mask counts do not match their region labels.")
+        if expected_size is None and (any(mask is not None for mask in masks + initial_masks)):
+            raise ValueError("Project masks require a normalized raster analysis image.")
         history_data = snapshot.get("mask_history", [])
         if not isinstance(history_data, list) or len(history_data) > 30:
             raise ValueError("Project mask history is invalid.")
@@ -445,6 +452,11 @@ def studio() -> None:
             if not isinstance(geometry_initial, str) or len(geometry_initial.encode("utf-8")) > MAX_UPLOAD_BYTES:
                 raise ValueError("Project geometry baseline is invalid.")
             validate_svg_safety(geometry_initial)
+        selected_geometry = snapshot.get("geometry_selected_id")
+        if selected_geometry is not None and (
+            not isinstance(selected_geometry, str) or len(selected_geometry) > 200
+        ):
+            raise ValueError("Project selected geometry ID is invalid.")
         geometry_history = snapshot.get("geometry_history", [])
         if not isinstance(geometry_history, list) or len(geometry_history) > 30:
             raise ValueError("Project geometry history is invalid.")
@@ -453,6 +465,9 @@ def studio() -> None:
                 raise ValueError("Project geometry history contains an invalid SVG.")
             validate_svg_safety(previous_svg)
 
+        companion = snapshot.get("companion")
+        if companion is not None and (not isinstance(companion, str) or len(companion) > 5_000_000):
+            raise ValueError("Project UEB worksheet is invalid.")
         source_path = work_dir / ("project-source" + Path(source_name).suffix.lower())
         source_path.write_bytes(raw)
         state.update(
@@ -463,7 +478,7 @@ def studio() -> None:
             mask_initial=initial_masks, mask_initial_labels=initial_labels,
             mask_history=mask_history, geometry_initial_svg=geometry_initial,
             geometry_history=geometry_history, geometry_selected_id=snapshot.get("geometry_selected_id"),
-            ueb_grade=grade, companion=snapshot.get("companion"),
+            ueb_grade=grade, companion=companion,
             companion_document=None, companion_document_issues=[], companion_parity_issues=[],
             companion_metadata=metadata,
         )
@@ -520,7 +535,10 @@ def studio() -> None:
             (companion_key_input, "key_entries"), (companion_conventions_input, "tactile_conventions"),
         ):
             control.value = metadata[key]
-        companion_button.set_enabled(bool(state["companion"]))
+        if state["companion"]:
+            companion_button.enable()
+        else:
+            companion_button.disable()
         if svg is not None and can_download_svg(svg, state["svg_valid"]) and not state["companion_parity_issues"]:
             download_button.enable()
         else:
@@ -529,14 +547,21 @@ def studio() -> None:
             companion_document_button.enable()
         else:
             companion_document_button.disable()
-        refine_button.set_enabled(svg is not None)
-        generate_button.set_enabled(True)
-        slimsam_button.set_enabled(analysis_path is not None)
-        semantic_button.set_enabled(analysis_path is not None)
+        if svg is not None:
+            refine_button.enable()
+        else:
+            refine_button.disable()
+        generate_button.enable()
+        if analysis_path is not None:
+            slimsam_button.enable()
+            semantic_button.enable()
+        else:
+            slimsam_button.disable()
+            semantic_button.disable()
         announce(f"Restored project {source_name} · iteration {iteration}. Revalidated the saved SVG before enabling downloads.")
 
     def refresh_project_revision_controls() -> None:
-        if "project_revision_select" not in locals() and "project_revision_select" not in globals():
+        if project_revision_select is None or restore_revision_button is None:
             return
         options = {
             str(index): f"{item.get('label', f'Revision {index + 1}')} · {item.get('created_at', '')}"
@@ -545,7 +570,10 @@ def studio() -> None:
         project_revision_select.options = options
         project_revision_select.value = next(iter(options), None)
         project_revision_select.update()
-        restore_revision_button.set_enabled(bool(options))
+        if options:
+            restore_revision_button.enable()
+        else:
+            restore_revision_button.disable()
 
     def save_project() -> None:
         if state["busy"] or state["preprocessing"] or state["semantic_busy"]:
@@ -1713,7 +1741,7 @@ def studio() -> None:
                 analysis_report={}, analysis_preview=None, analysis_image=None,
                 reviewed_labels=[], manual_prompts=[], companion=None,
                 companion_document=None, companion_document_issues=[],
-                companion_parity_issues=[],
+                companion_parity_issues=[], project_revisions=[], project_shared_assets={},
                 companion_metadata={
                     "title": "", "overview": "", "long_description": "",
                     "reading_order": "", "key_entries": "", "tactile_conventions": "",
@@ -1739,6 +1767,7 @@ def studio() -> None:
                 companion_reading_order_input, companion_key_input, companion_conventions_input,
             ):
                 control.value = ""
+            refresh_project_revision_controls()
             refine_button.disable()
             await log(f"STAGE: Source loaded ({len(raw):,} bytes); original retained unchanged.")
             await log("STAGE: Running local figure preprocessing…")
