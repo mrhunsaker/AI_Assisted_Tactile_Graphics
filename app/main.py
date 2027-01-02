@@ -2109,13 +2109,21 @@ def studio() -> None:
                         "Save project archive",
                         on_click=save_project,
                     ).props("color=secondary")
-                    ui.upload(
+                    project_uploader = ui.upload(
                         on_upload=on_project_upload,
                         auto_upload=True,
                         max_file_size=MAX_PROJECT_ARCHIVE_BYTES,
                     ).props(
                         'accept=".tactileproj,.zip" role="group" aria-label="Load tactile project archive"'
                     ).classes("w-full")
+                    ui.button("Choose project archive", color="secondary").on(
+                        "click",
+                        js_handler=f"""() => {{
+                            const root = getElement({project_uploader.id}).$refs.qRef.$el;
+                            const input = root.querySelector('input[type="file"]');
+                            if (input) input.click();
+                        }}""",
+                    )
                     project_revision_select = ui.select(
                         options={}, label="Saved project revision"
                     ).classes("w-full")
