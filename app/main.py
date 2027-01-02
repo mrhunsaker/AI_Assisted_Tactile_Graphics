@@ -13,6 +13,7 @@ from typing import Any
 from nicegui import ui
 from PIL import Image
 
+from app.batch_workflow import expand_batch_documents, update_page_result
 from app.companion import build_companion_worksheet
 from app.companion_document import (
     build_accessible_companion_document,
@@ -125,6 +126,7 @@ def studio() -> None:
         },
         "project_revisions": [], "project_shared_assets": {},
         "generation_provenance": None,
+        "batch_pages": [], "batch_errors": [], "active_batch_index": None,
     }
 
     def cleanup_workspace() -> None:
@@ -137,6 +139,8 @@ def studio() -> None:
 
     project_revision_select = None
     restore_revision_button = None
+    batch_page_select = None
+    batch_page_status = None
 
     class ClientDisconnected(Exception):
         """Stop an operation when its browser client disconnects."""
@@ -244,6 +248,8 @@ def studio() -> None:
             "refinement_instructions": feedback.value or "",
             "prompt_preview": prompt_preview.value or "",
             "generation_provenance": state["generation_provenance"],
+            "batch_pages": [],
+            "batch_errors": state["batch_errors"][:100],
         }
         project = {
             "state": snapshot,
@@ -1503,6 +1509,7 @@ def studio() -> None:
                 companion_button.enable()
             refine_button.enable()
             succeeded = True
+            save_active_batch_page()
             await log("STAGE: SVG validation complete.")
             await log("COMPLETE: Generation finished. Structural checks are not BANA certification.")
         except ClientDisconnected:
@@ -1799,6 +1806,7 @@ def studio() -> None:
             refine_button.enable()
             render_mask_editor()
             succeeded = True
+            save_active_batch_page()
             await log("COMPLETE: SlimSAM conversion finished. Verify every mask, print label, braille cell, and physical proof.")
         except ClientDisconnected:
             pass
