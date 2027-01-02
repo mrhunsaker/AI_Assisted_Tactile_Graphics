@@ -136,7 +136,7 @@ Both routes use the same post-generation checks:
 4. The report is displayed. Structural errors disable SVG download; warnings alone do not.
 5. The candidate remains available for inspection or refinement even when structural errors prevent export.
 
-The companion worksheet is generated from accepted, non-empty labels. It contains source text, confidence, analysis-image coordinates, and, when available, the selected UEB grade, Unicode Braille, and Braille ASCII. Translations are unverified drafts; the worksheet is not a certified transcription or emboss-ready companion document.
+The Markdown UEB worksheet is generated from accepted, non-empty labels and retains source text, confidence, analysis-image coordinates, selected grade, Unicode Braille, and Braille ASCII. Separately, the accessible HTML companion document requires author-supplied title, overview, long description, reading order, key/legend entries, and tactile conventions. It adds the reviewed-label inventory and extracts Braille sequences from both text-based LLM SVG labels and SlimSAM's vector Braille metadata. Completeness checks block HTML export while required sections are missing; saved UEB translations that do not appear in the SVG Braille layer block both companion and SVG export. Any exported companion remains a draft for qualified review, not a certified transcription or emboss-ready production document.
 
 Before production, inspect the SVG in Inkscape, verify transcription and keys, confirm physical dimensions and clearances, and test-emboss with tactile-reader evaluation.
 
