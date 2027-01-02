@@ -588,12 +588,13 @@ def studio() -> None:
                 })
             edited = edit_svg_element(state["svg"], element_id, changes)
             validate_svg_safety(edited)
+            refresh_accessible_companion_document(edited)
             guidance = json.loads(GUIDANCE.read_text(encoding="utf-8"))
             report = validate_tactile_svg(
                 edited,
                 svg_name=f"geometry-edited-{state['iteration']}.svg",
                 standards=guidance,
-                companion_text=state["companion"],
+                companion_text=state["companion_document"] or state["companion"],
                 output_config=current_output_config(),
             )
             state["geometry_history"].append(state["svg"])
@@ -619,11 +620,12 @@ def studio() -> None:
         previous = state["geometry_history"].pop()
         try:
             validate_svg_safety(previous)
+            refresh_accessible_companion_document(previous)
             report = validate_tactile_svg(
                 previous,
                 svg_name=f"geometry-undo-{state['iteration']}.svg",
                 standards=json.loads(GUIDANCE.read_text(encoding="utf-8")),
-                companion_text=state["companion"],
+                companion_text=state["companion_document"] or state["companion"],
                 output_config=current_output_config(),
             )
             state["svg"], state["svg_valid"] = previous, report.valid
@@ -644,11 +646,12 @@ def studio() -> None:
             return
         try:
             validate_svg_safety(baseline)
+            refresh_accessible_companion_document(baseline)
             report = validate_tactile_svg(
                 baseline,
                 svg_name=f"geometry-reset-{state['iteration']}.svg",
                 standards=json.loads(GUIDANCE.read_text(encoding="utf-8")),
-                companion_text=state["companion"],
+                companion_text=state["companion_document"] or state["companion"],
                 output_config=current_output_config(),
             )
             state["svg"], state["svg_valid"] = baseline, report.valid
@@ -733,11 +736,12 @@ def studio() -> None:
                 labels=export_reviewed_labels(state["reviewed_labels"]),
                 ueb_grade=state["ueb_grade"],
             )
+            refresh_accessible_companion_document(svg, figure_number=state["iteration"] + 1)
             report = validate_tactile_svg(
                 svg,
                 svg_name=f"iteration-{state['iteration'] + 1}.svg",
                 standards=json.loads(guidance),
-                companion_text=state["companion"],
+                companion_text=state["companion_document"] or state["companion"],
                 output_config=output_config,
             )
             state["iteration"] += 1
@@ -892,9 +896,10 @@ def studio() -> None:
         svg = apply_output_calibration(svg, output_config)
         svg = ensure_editable_ids(svg)
         validate_svg_safety(svg)
+        refresh_accessible_companion_document(svg, figure_number=state["iteration"] + 1)
         report = validate_tactile_svg(svg, svg_name=f"slimsam-refined-{state['iteration'] + 1}.svg",
             standards=json.loads(GUIDANCE.read_text(encoding="utf-8")),
-            companion_text=state["companion"] or "", output_config=output_config)
+            companion_text=state["companion_document"] or state["companion"] or "", output_config=output_config)
         state["iteration"] += 1
         state["svg"], state["svg_valid"] = svg, report.valid
         state["geometry_initial_svg"] = svg
@@ -1021,11 +1026,12 @@ def studio() -> None:
                 labels=[label for label in state["reviewed_labels"] if label.get("accepted") and label.get("text", "").strip()],
                 ueb_grade=state["ueb_grade"],
             )
+            refresh_accessible_companion_document(svg, figure_number=state["iteration"] + 1)
             report = validate_tactile_svg(
                 svg,
                 svg_name=f"slimsam-{state['iteration'] + 1}.svg",
                 standards=guidance,
-                companion_text=state["companion"],
+                companion_text=state["companion_document"] or state["companion"],
                 output_config=output_config,
             )
             state["iteration"] += 1
