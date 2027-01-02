@@ -392,6 +392,7 @@ def studio() -> None:
             raise ValueError("Project manual prompts are invalid or exceed 500 entries.")
         if prompts and analysis_path is None:
             raise ValueError("Project manual prompts require a normalized raster image.")
+        normalized_prompts = []
         if analysis_path is not None:
             with Image.open(analysis_path) as image:
                 width, height = image.size
@@ -412,8 +413,15 @@ def studio() -> None:
                     x1, y1, x2, y2 = coords
                     if not (0 <= x1 < x2 <= width and 0 <= y1 < y2 <= height):
                         raise ValueError("Project prompt box lies outside the normalized image.")
-                elif not (0 <= coords[0] < width and 0 <= coords[1] < height):
-                    raise ValueError("Project prompt point lies outside the normalized image.")
+                    normalized_prompts.append({"kind": "box", "region": region.strip(),
+                                                "x1": int(x1), "y1": int(y1), "x2": int(x2), "y2": int(y2)})
+                else:
+                    x, y = coords
+                    if not (0 <= x < width and 0 <= y < height):
+                        raise ValueError("Project prompt point lies outside the normalized image.")
+                    normalized_prompts.append({"kind": item["kind"], "region": region.strip(),
+                                                "x": int(x), "y": int(y)})
+        prompts = normalized_prompts
 
         mask_labels = snapshot.get("mask_labels", [])
         initial_labels = snapshot.get("mask_initial_labels", [])
@@ -423,6 +431,18 @@ def studio() -> None:
             or any(not isinstance(item, dict) for item in [*mask_labels, *initial_labels])
         ):
             raise ValueError("Project mask labels are invalid or exceed 200 entries.")
+        def clean_mask_labels(items: list[dict]) -> list[dict]:
+            cleaned = []
+            for item in items:
+                label = dict(item)
+                text = label.get("text", "")
+                if not isinstance(text, str) or len(text) > 500:
+                    raise ValueError("Project mask region labels must be strings of at most 500 characters.")
+                label["text"] = text
+                cleaned.append(label)
+            return cleaned
+        mask_labels = clean_mask_labels(mask_labels)
+        initial_labels = clean_mask_labels(initial_labels)
         expected_size = None
         if analysis_path is not None:
             with Image.open(analysis_path) as image:
@@ -439,12 +459,17 @@ def studio() -> None:
             raise ValueError("Project mask history is invalid.")
         mask_history = []
         for entry in history_data:
-            if not isinstance(entry, dict) or not isinstance(entry.get("labels"), list):
+            if (
+                not isinstance(entry, dict) or not isinstance(entry.get("labels"), list)
+                or len(entry["labels"]) > 200
+                or any(not isinstance(item, dict) for item in entry["labels"])
+            ):
                 raise ValueError("Project mask history entry is invalid.")
             historical_masks = _decode_mask_refs(entry.get("mask_refs"), assets, expected_size)
-            if len(historical_masks) != len(entry["labels"]):
+            historical_labels = clean_mask_labels(entry["labels"])
+            if len(historical_masks) != len(historical_labels):
                 raise ValueError("Project mask history counts do not match.")
-            mask_history.append((historical_masks, entry["labels"]))
+            mask_history.append((historical_masks, historical_labels))
 
         iteration = snapshot.get("iteration", 0)
         if isinstance(iteration, bool) or not isinstance(iteration, int) or not 0 <= iteration <= 100000:
