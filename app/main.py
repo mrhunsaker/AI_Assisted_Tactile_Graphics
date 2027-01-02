@@ -645,6 +645,94 @@ def studio() -> None:
             raise ValueError("Project geometry history requires a current SVG.")
 
         companion = read_text_asset("companion_asset", "UEB worksheet", 5_000_000)
+        batch_entries = snapshot.get("batch_pages", [])
+        if not isinstance(batch_entries, list) or len(batch_entries) > 500:
+            raise ValueError("Project batch page list is invalid or exceeds 500 pages.")
+        restored_batch_pages = []
+        batch_asset_bytes = 0
+        for index, item in enumerate(batch_entries):
+            if not isinstance(item, dict):
+                raise ValueError("Project batch page metadata is invalid.")
+            source_ref = item.get("source_asset")
+            batch_source_name = item.get("source_name")
+            page_name = item.get("page_name")
+            page_index = item.get("page_index")
+            width, height = item.get("width"), item.get("height")
+            page_settings = item.get("settings", {})
+            if (
+                not isinstance(source_ref, str) or source_ref not in assets
+                or not isinstance(batch_source_name, str) or Path(batch_source_name).name != batch_source_name
+                or not isinstance(page_name, str) or Path(page_name).name != page_name
+                or isinstance(page_index, bool) or not isinstance(page_index, int) or page_index < 0
+                or any(isinstance(v, bool) or not isinstance(v, int) or v < 1 for v in (width, height))
+                or width * height > 40_000_000 or not isinstance(page_settings, dict) or len(page_settings) > 100
+            ):
+                raise ValueError("Project batch page metadata or source reference is invalid.")
+            source_bytes = assets[source_ref]
+            batch_asset_bytes += len(source_bytes)
+            if batch_asset_bytes > 150_000_000:
+                raise ValueError("Project batch assets exceed the 150 MB persistence limit.")
+            try:
+                with Image.open(io.BytesIO(source_bytes)) as image:
+                    if image.format != "PNG" or image.size != (width, height):
+                        raise ValueError("Project batch page source must be a matching PNG.")
+                    image.verify()
+            except (OSError, Image.DecompressionBombError) as exc:
+                raise ValueError(f"Project batch page source is invalid: {exc}") from exc
+            page_settings = build_output_config(
+                paper_size=page_settings.get("paper_size", "letter"),
+                device_profile=page_settings.get("device_profile", "swell"),
+                index_braille_size_mm=page_settings.get("index_braille_size_mm") or 2.5,
+                viewplus_braille_standard=page_settings.get("viewplus_braille_standard") or "American Library of Congress",
+                margin_x_mm=page_settings.get("page_margin_x_mm"),
+                margin_y_mm=page_settings.get("page_margin_y_mm"),
+                calibration_scale_x_pct=page_settings.get("calibration_scale_x_pct", 100),
+                calibration_scale_y_pct=page_settings.get("calibration_scale_y_pct", 100),
+                calibration_offset_x_mm=page_settings.get("calibration_offset_x_mm", 0),
+                calibration_offset_y_mm=page_settings.get("calibration_offset_y_mm", 0),
+                minimum_feature_spacing_mm=page_settings.get("minimum_feature_spacing_mm"),
+                braille_dot_pitch_mm=page_settings.get("braille_dot_pitch_mm", 2.5),
+                braille_dot_radius_mm=page_settings.get("braille_dot_radius_mm", 0.72),
+                braille_cell_pitch_mm=page_settings.get("braille_cell_pitch_mm", 6.2),
+            )
+            batch_source_path = work_dir / f"project-batch-{index:03d}.png"
+            batch_source_path.write_bytes(source_bytes)
+            svg_ref = item.get("svg_asset")
+            batch_svg = None
+            if svg_ref is not None:
+                if not isinstance(svg_ref, str) or svg_ref not in assets or len(assets[svg_ref]) > 50_000_000:
+                    raise ValueError("Project batch SVG reference is invalid or oversized.")
+                batch_asset_bytes += len(assets[svg_ref])
+                if batch_asset_bytes > 150_000_000:
+                    raise ValueError("Project batch assets exceed the 150 MB persistence limit.")
+                try:
+                    batch_svg = assets[svg_ref].decode("utf-8")
+                except UnicodeDecodeError as exc:
+                    raise ValueError("Project batch SVG is not UTF-8.") from exc
+                validate_svg_safety(batch_svg)
+            valid_flag = item.get("svg_valid", False)
+            iteration_value = item.get("iteration", 0)
+            provenance_value = item.get("provenance")
+            if (
+                not isinstance(valid_flag, bool) or isinstance(iteration_value, bool)
+                or not isinstance(iteration_value, int) or not 0 <= iteration_value <= 100000
+                or (provenance_value is not None and not isinstance(provenance_value, dict))
+            ):
+                raise ValueError("Project batch result metadata is invalid.")
+            restored_batch_pages.append({
+                "source_name": batch_source_name, "page_index": page_index, "page_name": page_name,
+                "width": width, "height": height, "source_path": batch_source_path,
+                "analysis_path": batch_source_path, "preview_path": None, "report": {},
+                "settings": page_settings,
+                "result": {"svg": batch_svg, "svg_valid": valid_flag, "iteration": iteration_value,
+                           "provenance": provenance_value},
+            })
+        batch_errors = snapshot.get("batch_errors", [])
+        if not isinstance(batch_errors, list) or len(batch_errors) > 100 or any(
+            not isinstance(value, str) or len(value) > 1000 for value in batch_errors
+        ):
+            raise ValueError("Project batch errors are invalid.")
+
         source_path = work_dir / ("project-source" + Path(source_name).suffix.lower())
         source_path.write_bytes(raw)
         state.update(
@@ -658,7 +746,9 @@ def studio() -> None:
             ueb_grade=grade, companion=companion,
             companion_document=None, companion_document_issues=[], companion_parity_issues=[],
             companion_metadata=metadata, generation_provenance=generation_provenance,
+            batch_pages=restored_batch_pages, batch_errors=batch_errors, active_batch_index=None,
         )
+        render_batch_pages()
         paper_size.value = output_config["paper_size"]
         device_profile.value = output_config["device_profile"]
         index_braille_size.value = output_config["index_braille_size_mm"] or 2.5
