@@ -230,6 +230,8 @@ def studio() -> None:
         for index, page in enumerate(state["batch_pages"]):
             source_ref = f"batch_source_{index:03d}.png"
             source_bytes = Path(page["source_path"]).read_bytes()
+            if len(source_bytes) > 50_000_000:
+                raise ValueError("A batch page source exceeds the 50 MB project asset limit.")
             batch_asset_bytes += len(source_bytes)
             if batch_asset_bytes > 150_000_000:
                 raise ValueError("Batch page assets exceed the 150 MB project persistence limit.")
@@ -239,6 +241,8 @@ def studio() -> None:
             if result.get("svg") is not None:
                 svg_ref = f"batch_svg_{index:03d}.svg"
                 svg_bytes = result["svg"].encode("utf-8")
+                if len(svg_bytes) > 50_000_000:
+                    raise ValueError("A batch page SVG exceeds the 50 MB project asset limit.")
                 batch_asset_bytes += len(svg_bytes)
                 if batch_asset_bytes > 150_000_000:
                     raise ValueError("Batch page assets exceed the 150 MB project persistence limit.")
@@ -2045,9 +2049,11 @@ def studio() -> None:
         }
         batch_page_select.update()
         if batch_page_status is not None:
+            details = "\\n".join(state["batch_errors"][-5:])
             batch_page_status.text = (
                 f"{len(state['batch_pages'])} page(s) queued; "
                 f"{len(state['batch_errors'])} document/page error(s)."
+                + (f"\\nRecent errors: {details}" if details else "")
             )
             batch_page_status.update()
 
@@ -2079,6 +2085,7 @@ def studio() -> None:
         slimsam_button.disable()
         semantic_button.disable()
         try:
+            save_active_batch_page()
             filename = Path(event.file.name).name
             raw = await event.file.read()
             if state["cleanup_pending"]:
