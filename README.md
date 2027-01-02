@@ -22,7 +22,7 @@ A local-first NiceGUI studio for creating, inspecting, refining, and exporting I
 
 ## What the application does
 
-1. Accepts JPG/JPEG, PNG, BMP, and SVG source files up to 20 MB.
+1. Accepts JPG/JPEG, PNG, BMP, and SVG source files up to 20 MB; the batch uploader additionally accepts multipage PDF, TIFF, and WebP documents.
 2. Retains the original upload unchanged in a temporary, per-browser-page workspace.
 3. Analyzes raster figures locally with Pillow, optional OpenCV geometry extraction, and PaddleOCR through RapidOCR/ONNX Runtime.
 4. Presents OCR text and geometry candidates for human correction, inclusion, or exclusion.
@@ -30,16 +30,17 @@ A local-first NiceGUI studio for creating, inspecting, refining, and exporting I
 6. Offers two distinct output routes: configured LLM-based SVG generation/refinement, or explicit local SlimSAM raster segmentation and SVG assembly.
 7. Applies the same SVG active-content safety gate and Python structural validator to outputs from both routes.
 8. Provides a shared physical page/device profile, SVG preview, validation report, editable SVG download, UEB review worksheet, and a complete accessible HTML companion document with a long description and reading order.
+9. Provides an ordered multipage/batch queue with page-level settings and generated results, and preserves that queue in versioned project archives.
 
 ## Processing pipeline
 
-The application has two input branches and two output-generation routes. Local analysis is not equivalent to local generation: the default LLM route sends the source figure to the configured provider, while SlimSAM runs locally.
+The application has two input branches and two output-generation routes. The batch uploader expands supported multipage documents into ordered pages; generation remains user-triggered per page. See [input format and batch workflow details](docs/input-formats.md). Local analysis is not equivalent to local generation: the default LLM route sends the source figure to the configured provider, while SlimSAM runs locally.
 
 ### End-to-end pipeline
 
 ```mermaid
 flowchart TD
-    A["Upload JPG / PNG / BMP / SVG"] --> B["Validate extension, size and file content"]
+    A["Upload JPG / PNG / BMP / SVG or batch PDF / TIFF / WebP"] --> B["Validate extension, size and file content"]
     B --> C{"Source type"}
     C -->|"Raster"| D["Preserve original in session workspace"]
     D --> E["Pillow: EXIF, pixel guard, resize, RGB"]
