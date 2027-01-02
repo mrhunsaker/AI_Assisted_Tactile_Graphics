@@ -4,7 +4,7 @@
 
 The application is a single-process NiceGUI web application. It coordinates local image analysis, optional local model inference, a configured LLM provider through LiteLLM, SVG safety checks, structural validation, and downloads. It is an authoring and review aid—not a complete drawing editor, qualified transcription service, embosser driver, or standards-certification system.
 
-The browser UI is implemented in `app/main.py`. Each browser page invocation creates a temporary workspace and session-local state. There is no database, user account system, project persistence service, or background job queue.
+The browser UI is implemented in `app/main.py`. Each browser page invocation creates a temporary workspace and session-local state. Explicit project archives provide portable persistence and revision rollback; there is no database, user account system, server-side project repository, or background job queue.
 
 ## 2. Component map
 
@@ -31,6 +31,7 @@ flowchart LR
     Validator --> Py["validate_tactile_svg.py"]
     Node["validate-tactile-svg.ts"] --> XML["fast-xml-parser"]
     Main --> Worksheet["app/companion.py"]
+    Main --> Project["app/project_store.py"]
     Bench["app/ocr_benchmark.py"] --> Pre
     Guidance["prompts/*.json"] --> LLM
     Guidance --> Py
@@ -51,6 +52,7 @@ flowchart LR
 | `app/ueb.py` | Translates explicitly accepted source labels with Liblouis UEB Grade 1/2 tables into Unicode Braille and Braille ASCII | Optional beta runtime; output requires qualified proofreading |
 | `app/companion.py` | Creates a Markdown transcription-review worksheet with source labels and saved UEB draft translations | Does not certify transcription or production readiness |
 | `app/companion_document.py` | Builds a semantic, self-contained HTML companion document; extracts SVG Braille runs and validates completeness and saved-translation parity | Requires human-authored descriptive fields; does not certify BANA compliance |
+| `app/project_store.py` | Serializes versioned ZIP project archives, hashes all members, validates archive structure, and stores revision snapshots | No filesystem extraction; import limits and schema checks are enforced before application-level validation |
 | `app/ocr_benchmark.py` | Evaluates OCR text overlap on a local labelled manifest | No localization or production-quality metric |
 
 ## 3. End-to-end data flow
@@ -156,11 +158,14 @@ A page creates a temporary workspace and a state dictionary containing:
 | `companion_document` | Accessible HTML companion document built from authored descriptions and final SVG Braille data |
 | `companion_metadata` | User-authored title, overview, long description, reading order, key entries, and tactile conventions |
 | `companion_parity_issues` | Saved UEB translations not present in the current SVG Braille layer; blocks SVG and HTML export |
+| `project_revisions` | Up to 20 portable revision snapshots, including revision-specific mask and SVG assets | Stored in downloaded project archives; no server-side persistence |
+| `project_shared_assets` | Immutable source and analysis assets shared by revisions during restore | In-memory only; cleared when a new source is uploaded |
+| `generation_provenance` | Original generation route, configured provider/model when applicable, and generation timestamp | Distinct from the environment used later to save or restore the project |
 | `ueb_grade` | Explicitly selected UEB Grade 1 or Grade 2 for the current session |
 
 The upload handler rejects replacement while preprocessing or generation is active. A new accepted upload resets the generated SVG, iteration, OCR review and companion worksheet. Refinement is enabled only after an SVG exists. A failed generation does not increment the iteration or replace the previously stored SVG.
 
-The application uses a temporary directory per browser page. It does not provide project-save or recovery functionality. Do not treat the workspace as durable storage.
+The application uses a temporary directory per browser page. A user can explicitly download a versioned project archive and later restore it; temporary server workspaces remain ephemeral and are not durable storage. Archive integrity checks are not encryption, access control, or a substitute for protecting sensitive source material.
 
 ## 6. Trust boundaries and data handling
 

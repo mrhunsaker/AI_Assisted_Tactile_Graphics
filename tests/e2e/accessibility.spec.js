@@ -23,7 +23,13 @@ test("skip link is the first tab stop and moves focus to main", async ({ page })
 test("workspace controls expose accessible names", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("group", { name: "Upload original image file" })).toBeVisible();
-  await expect(page.locator(".q-uploader__header")).toBeHidden();
+  const uploaderHeaders = page.locator(".q-uploader__header");
+  await expect(uploaderHeaders).toHaveCount(2);
+  await expect(uploaderHeaders.nth(0)).toBeHidden();
+  await expect(uploaderHeaders.nth(1)).toBeHidden();
+  await page.getByText("Persistent project and revision history").click();
+  await expect(page.getByRole("group", { name: "Load tactile project archive" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Choose project archive" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Choose image file" })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Initial instructions" })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Refinement instructions" })).toBeVisible();

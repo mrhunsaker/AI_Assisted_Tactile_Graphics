@@ -8,7 +8,7 @@ Install and configure the project as described in [Installation](installation.md
 
 Supported files: JPG, JPEG, PNG, BMP, and SVG. The upload limit is 20 MB.
 
-The original source is displayed and retained unchanged in the page workspace. A new accepted upload clears the previous generated result, iteration count, reviewed OCR labels, and companion worksheet.
+The original source is displayed and retained unchanged in the page workspace. A new accepted upload clears the previous generated result, iteration count, reviewed OCR labels, companion content, and project revision history.
 
 Invalid extensions, oversized files, malformed SVG XML, and SVGs rejected by the safety gate are not accepted.
 
@@ -115,11 +115,19 @@ The worksheet lists accepted labels, confidence estimates, and analysis-image co
 
 The worksheet is deliberately not a certified transcription or emboss-ready document. The accessible HTML companion document is a separate deliverable: enter a title, overview, long description, reading order (one step per line), key/legend entries (one 'abbreviation: meaning' per line), and tactile conventions (one per line). It also includes reviewed source labels, saved UEB translations, Braille sequences extracted from the final SVG, and a production-review notice. The app checks required sections and verifies that every saved reviewed UEB translation appears in the SVG Braille layer. A mismatch blocks both companion-document and SVG export until the source labels or generated SVG are corrected. The HTML export remains a draft for qualified review, not BANA certification.
 
-## 10. Prompt and progress inspection
+## 10. Persistent projects and revision history
+
+Expand **Persistent project and revision history** to save the current session as a `.tactileproj` archive or load an existing archive. A project contains the original source file, normalized analysis and preview images, physical output settings, initial/refinement instructions, analysis findings, reviewed OCR/manual labels and UEB translations, manual segmentation prompts, SlimSAM masks and initial masks, generated SVG, geometry baseline and geometry undo history, accessible companion-document fields and generated content, the UEB worksheet, and provenance (original generation route/provider/model/time, plus save time and the environment used to create the archive).
+
+Select **Save project archive** after meaningful editing milestones. Each save appends a revision snapshot; the archive retains up to 20 revisions. Choose a saved revision and select **Restore selected revision** to roll the authoring session back to that snapshot. Save again to record the restored state as a new revision. A new source upload starts a new project history. Project restoration preserves current masks and their initial reset baseline, but resets the short-lived mask-editor undo stack; use the saved project revisions for durable rollback.
+
+Project archives are ZIP containers with a versioned manifest and SHA-256 hashes for every stored file. The importer does not extract archive paths to disk. It rejects path traversal, links, duplicate/unlisted members, unsupported schema versions, oversized files/archives, excessive compression ratios, missing assets, and hash mismatches. It validates the source upload and re-runs SVG safety and structural checks before re-enabling downloads. Project archives can contain sensitive source material and should be stored and shared accordingly. They are not encrypted and do not include hosted-provider credentials.
+
+## 11. Prompt and progress inspection
 
 The progress panel distinguishes application status messages from streamed model output. Expand the prompt-inspection area to see the assembled text prompt. Image attachments are not rendered inside that text field. The application does not display private model reasoning or hidden chain-of-thought.
 
-## 11. Production review checklist
+## 12. Production review checklist
 
 - [ ] Source content and spatial relationships are accurate.
 - [ ] Every OCR label is verified against the original.

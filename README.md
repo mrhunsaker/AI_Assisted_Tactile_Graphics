@@ -108,6 +108,8 @@ Both output routes pass through the same checks:
 3. Structural errors disable SVG download; warnings alone do not. The candidate can remain available for inspection or refinement.
 4. A clean report is not proof of semantic correctness, braille accuracy, physical clearance, tactile readability, or standards compliance.
 
+Projects can be saved as versioned `.tactileproj` archives containing the original source, normalized analysis assets, output settings, reviewed labels and prompts, editable masks, SVG and geometry history, companion-document content, and provenance. Project archives include SHA-256 integrity metadata, schema versioning, strict member/path limits, and revision snapshots with rollback. Imported projects are validated and their SVG is rechecked before downloads are enabled.
+
 The Markdown UEB worksheet preserves reviewed source labels and draft translations for a qualified transcriber. The separate HTML companion document includes an overview, long description, explicit reading order, key/legend entries, tactile conventions, reviewed labels, and the Braille sequences present in the SVG. Its completeness and saved-translation parity are checked before export. Neither document certifies BANA compliance or replaces qualified review and physical proofing.
 
 ## Quick start

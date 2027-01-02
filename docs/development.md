@@ -16,7 +16,7 @@ Node.js 24 or newer is required for Node validator and Playwright accessibility 
 
 | Path | Purpose |
 |---|---|
-| app/main.py | NiceGUI page, session state, upload/generation orchestration and downloads |
+| app/main.py | NiceGUI page, session state, upload/generation orchestration, project capture/restore, and downloads |
 | app/config.py | Environment-backed provider/model/host/port settings |
 | app/preprocess.py | Pillow, optional OpenCV and PaddleOCR local analysis |
 | app/semantic.py | Lazy optional Florence-2 local region captioning and OCR overlap hints |
@@ -28,6 +28,7 @@ Node.js 24 or newer is required for Node validator and Playwright accessibility 
 | app/ueb.py | Optional Liblouis UEB Grade 1/2 translation and Unicode/Braille ASCII conversion |
 | app/companion.py | Draft Markdown UEB transcription-review worksheet |
 | app/companion_document.py | Semantic HTML companion document, SVG Braille extraction, completeness and parity validation |
+| app/project_store.py | Versioned ZIP archives, SHA-256 integrity checks, bounded archive parsing, and revision snapshots |
 | app/ocr_benchmark.py | Local manifest-driven OCR text benchmark |
 | validate_tactile_svg.py | Standalone Python structural validator |
 | validate-tactile-svg.ts | Standalone Node XML validator |
@@ -89,7 +90,8 @@ Use `uv run mkdocs serve` or `uv run zensical serve` for local preview. Both doc
 - Keep prompt text and source content distinct from instructions.
 - Preserve graceful failure for optional CV/OCR dependencies and model routes.
 - Keep provider credentials out of source, fixtures, logs, and documentation.
-- Add regression tests for security checks and parser edge cases.
+- Add regression tests for security checks, archive traversal/size/integrity limits, and parser edge cases.
+- Project archives are untrusted input: do not extract archive members directly to disk; keep schema, path, decompression, hash, and application-level content validation in place.
 - Document the difference between a machine-checkable property and a human tactile judgment.
 - Never describe a generated result or validator pass as BANA certification.
 - Avoid committing private source images or personal information.
