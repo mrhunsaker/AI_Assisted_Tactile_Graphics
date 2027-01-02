@@ -265,8 +265,8 @@ def studio() -> None:
             try:
                 with Image.open(io.BytesIO(assets[name])) as image:
                     image.load()
-                    if image.width < 1 or image.height < 1 or image.width * image.height > 50_000_000:
-                        raise ValueError("A project mask exceeds the 50-megapixel limit.")
+                    if image.format != "PNG" or image.width < 1 or image.height < 1 or image.width * image.height > 50_000_000:
+                        raise ValueError("A project mask must be PNG and no larger than 50 megapixels.")
                     if image.mode not in {"1", "L"}:
                         image = image.convert("L")
                     if expected_size is not None and image.size != expected_size:
@@ -326,10 +326,14 @@ def studio() -> None:
         analysis_path = None
         preview_path = None
         if analysis_name is not None:
+            if Path(source_name).suffix.lower() == ".svg":
+                raise ValueError("SVG-source projects must not contain raster analysis assets.")
             if not isinstance(analysis_name, str) or analysis_name not in assets:
                 raise ValueError("Project normalized analysis image is missing.")
             try:
                 with Image.open(io.BytesIO(assets[analysis_name])) as image:
+                    if image.format != "PNG":
+                        raise ValueError("Project normalized analysis image must be PNG.")
                     image.verify()
                 with Image.open(io.BytesIO(assets[analysis_name])) as image:
                     if image.width < 1 or image.height < 1 or image.width * image.height > 50_000_000:
@@ -344,6 +348,8 @@ def studio() -> None:
                 raise ValueError("Project analysis preview is missing.")
             try:
                 with Image.open(io.BytesIO(assets[preview_name])) as image:
+                    if image.format != "PNG" or image.width * image.height > 50_000_000:
+                        raise ValueError("Project analysis preview must be a PNG within the 50-megapixel limit.")
                     image.verify()
             except (OSError, Image.DecompressionBombError) as exc:
                 raise ValueError(f"Project analysis preview is invalid: {exc}") from exc
@@ -473,7 +479,7 @@ def studio() -> None:
         initial_masks = _decode_mask_refs(snapshot.get("mask_initial_refs", []), assets, expected_size)
         if len(masks) != len(mask_labels) or len(initial_masks) != len(initial_labels):
             raise ValueError("Project mask counts do not match their region labels.")
-        if expected_size is None and (any(mask is not None for mask in masks + initial_masks)):
+        if expected_size is None and (masks or initial_masks):
             raise ValueError("Project masks require a normalized raster analysis image.")
         # The archive's revision snapshots provide durable rollback. The short-lived
         # in-editor mask undo stack is intentionally reset when a project is restored.
