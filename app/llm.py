@@ -11,6 +11,7 @@ from litellm import acompletion
 from PIL import Image, ImageOps
 
 from app.config import settings
+from app.privacy import validate_llm_destination
 
 
 MAX_PROVIDER_IMAGE_SIDE = 2048
@@ -68,6 +69,11 @@ async def generate_svg(
     output_config: dict | None = None,
     on_prompt=None,
 ) -> str:
+    validate_llm_destination(
+        privacy_mode=settings.privacy_mode,
+        provider=settings.provider,
+        model=settings.model,
+    )
     system = (
         "You design accessible tactile graphics. Follow the supplied guidance. "
         "Create a NEW standalone, Inkscape-editable SVG from the original asset. "

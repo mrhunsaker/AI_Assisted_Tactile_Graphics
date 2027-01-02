@@ -17,6 +17,7 @@ DEFAULT_MODELS = {
 
 @dataclass(frozen=True)
 class Settings:
+    privacy_mode: str = os.getenv("PRIVACY_MODE", "local_only").strip().lower()
     provider: str = os.getenv("LLM_PROVIDER", "ollama").strip().lower()
     model: str = os.getenv(
         "LLM_MODEL",
@@ -26,6 +27,8 @@ class Settings:
     port: int = int(os.getenv("PORT", "7572"))
 
     def validate(self) -> None:
+        if self.privacy_mode not in {"local_only", "provider"}:
+            raise ValueError("PRIVACY_MODE must be local_only or provider.")
         supported = set(DEFAULT_MODELS)
         if self.provider not in supported:
             raise ValueError(

@@ -31,9 +31,12 @@ nav:
   - Installation and Operations: installation.md
   - User Guide: user-guide.md
   - Local Figure Preprocessing: preprocessing.md
+  - Input Formats and Batch Workflows: input-formats.md
   - Semantic Diagram Understanding: semantic-understanding.md
   - SlimSAM Conversion: slimsam.md
   - Providers: providers.md
+  - Privacy and FERPA: privacy.md
+  - Quality Evaluation: evaluation.md
   - SVG Safety and Validation: validation.md
   - Accessibility: accessibility.md
   - Development: development.md

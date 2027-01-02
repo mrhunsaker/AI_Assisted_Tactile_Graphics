@@ -15,8 +15,11 @@
 [![Contributions welcome](https://img.shields.io/badge/contributions-welcome-ff6b6b)](CONTRIBUTING.md)
 [![Code of Conduct](https://img.shields.io/badge/code%20of%20conduct-Contributor%20Covenant-ffb547)](CODE_OF_CONDUCT.md)
 [![Security policy](https://img.shields.io/badge/security-policy-blue)](SECURITY.md)
+[![Privacy mode](https://img.shields.io/badge/privacy-local--only%20default-40a02b)](privacy.md)
 
 A local-first NiceGUI studio for creating, inspecting, refining, and exporting Inkscape-editable SVG tactile-graphics drafts with AI assistance and explicit human review.
+
+> **Privacy default:** `PRIVACY_MODE=local_only` is the default and blocks hosted LLM providers. Prompts, source images, OCR/analysis data, and SVG content are routed only to a loopback Ollama service when using the LLM route. Use a genuinely local Ollama model to keep student FERPA-protected information on the computer. Hosted OpenAI, Anthropic/Claude, Gemini, or OpenRouter processing requires the explicit `PRIVACY_MODE=provider` opt-in and must not be used for protected student information. See [privacy.md](privacy.md) for the full payload inventory and data-flow diagram.
 
 > **Important:** This project is an authoring and review aid. A generated SVG, a successful structural validation report, and the companion worksheet do not certify BANA compliance, correct UEB transcription, tactile readability, or embosser suitability. Qualified review and physical test embossing remain necessary.
 
@@ -110,6 +113,8 @@ Both output routes pass through the same checks:
 4. A clean report is not proof of semantic correctness, braille accuracy, physical clearance, tactile readability, or standards compliance.
 
 Projects can be saved as versioned `.tactileproj` archives containing the original source, normalized analysis assets, output settings, reviewed labels and prompts, editable masks, SVG and geometry history, companion-document content, and provenance. Project archives include SHA-256 integrity metadata, schema versioning, strict member/path limits, and revision snapshots with rollback. Imported projects are validated and their SVG is rechecked before downloads are enabled.
+
+See the [quality evaluation guide](docs/evaluation.md) for synthetic fixtures and OCR, segmentation, Braille, SVG, and tactile-review metrics.
 
 The Markdown UEB worksheet preserves reviewed source labels and draft translations for a qualified transcriber. The separate HTML companion document includes an overview, long description, explicit reading order, key/legend entries, tactile conventions, reviewed labels, and the Braille sequences present in the SVG. Its completeness and saved-translation parity are checked before export. Neither document certifies BANA compliance or replaces qualified review and physical proofing.
 

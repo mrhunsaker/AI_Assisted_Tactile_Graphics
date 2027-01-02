@@ -24,7 +24,8 @@ flowchart LR
     Florence --> Torch["PyTorch"]
     Slim --> Torch
     Main --> LLM["app/llm.py"]
-    LLM --> Lite["LiteLLM"]
+    LLM --> Privacy["app/privacy.py"]
+    Privacy --> Lite["LiteLLM"]
     Lite --> Provider["Configured provider"]
     Main --> Safe["app/svg_safety.py"]
     Main --> Validator["app/validator.py"]
@@ -45,6 +46,7 @@ flowchart LR
 | `app/semantic.py` | Lazy Florence-2 dense-region captioning, bounding-box normalization and tentative OCR overlap hints | Explicit opt-in; local inference; suggestions remain unverified |
 | `app/slimsam.py` | Explicit local SlimSAM point-prompted segmentation and editable SVG assembly | Raster-only opt-in route; does not call LiteLLM |
 | `app/llm.py` | Provider image derivative, prompt assembly, LiteLLM streaming and SVG extraction | Sends the configured payload to the selected provider; does not certify output |
+| `app/privacy.py` | Enforces local-only LLM routing by default | Blocks hosted providers, non-loopback Ollama endpoints, and Ollama cloud models unless provider mode is explicitly enabled |
 | `app/svg_safety.py` | Rejects selected active SVG content and external references | Conservative allow/reject gate, not a complete sanitizer |
 | `app/validator.py` | Re-exports the Python validator API | Thin adapter |
 | `validate_tactile_svg.py` | Standalone Python structural and approximate geometry checks | Machine-checkable subset only |
@@ -53,7 +55,9 @@ flowchart LR
 | `app/companion.py` | Creates a Markdown transcription-review worksheet with source labels and saved UEB draft translations | Does not certify transcription or production readiness |
 | `app/companion_document.py` | Builds a semantic, self-contained HTML companion document; extracts SVG Braille runs and validates completeness and saved-translation parity | Requires human-authored descriptive fields; does not certify BANA compliance |
 | `app/project_store.py` | Serializes versioned ZIP project archives, hashes all members, validates archive structure, and stores revision snapshots | No filesystem extraction; import limits and schema checks are enforced before application-level validation |
-| `app/ocr_benchmark.py` | Evaluates OCR text overlap on a local labelled manifest | No localization or production-quality metric |
+| `app/ocr_benchmark.py` | Evaluates OCR text overlap, CER and WER on a local labelled manifest | No localization or production-quality metric |
+| `app/quality_metrics.py` | Computes OCR, segmentation, Braille sequence and SVG validation metrics | Scores are not certification or proof of tactile usability |
+| `app/evaluation_dataset.py` | Generates synthetic, non-student OCR fixture images | Fixtures are CC0 and contain no student data |
 
 ## 3. End-to-end data flow
 
@@ -168,6 +172,8 @@ The upload handler rejects replacement while preprocessing or generation is acti
 The application uses a temporary directory per browser page. A user can explicitly download a versioned project archive and later restore it; temporary server workspaces remain ephemeral and are not durable storage. Archive integrity checks are not encryption, access control, or a substitute for protecting sensitive source material.
 
 ## 6. Trust boundaries and data handling
+
+The application now defaults to `PRIVACY_MODE=local_only`. Before prompt assembly or provider submission, `app/privacy.py` rejects hosted providers, non-loopback Ollama endpoints, and Ollama cloud model identifiers. Hosted provider access requires an explicit `PRIVACY_MODE=provider` opt-in. This routing control is not PII detection or legal certification. See the root [Privacy and data handling policy](privacy.md) for the payload inventory and Mermaid data-flow diagram.
 
 | Data | Processing location | Sent to configured LLM provider? |
 |---|---|---|

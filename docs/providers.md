@@ -1,5 +1,11 @@
 # LLM provider configuration
 
+## Privacy mode and FERPA boundary
+
+The application defaults to `PRIVACY_MODE=local_only`. In this mode, the app rejects OpenAI, Anthropic/Claude, Gemini, and OpenRouter requests, rejects non-loopback Ollama endpoints, and rejects Ollama cloud model identifiers before assembling or sending an LLM request. Use a genuinely local Ollama model. This prevents the application from sending prompts, source images, OCR/analysis data, or SVG content to hosted LLMs in the default mode.
+
+`PRIVACY_MODE=provider` is an explicit opt-in that permits the configured hosted provider. It does not redact or detect FERPA-protected information. Never use provider mode for student education records or other content that must remain on the computer unless the institution has independently approved the exact provider, model, routing, retention, and contractual controls. See the root [Privacy and data handling policy](privacy.md).
+
 ## 1. Provider abstraction
 
 The application uses LiteLLM to normalize provider requests. Configure a provider and model in .env. The provider must support the message format and content types required by the source type.
