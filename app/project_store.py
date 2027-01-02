@@ -248,19 +248,23 @@ def load_project_archive(raw: bytes) -> dict[str, Any]:
         if not isinstance(revision_entries, list) or len(revision_entries) > MAX_REVISIONS:
             raise ProjectArchiveError("Project revision manifest is invalid.")
         revisions = []
-        for item in revision_entries:
+        referenced_revision_paths: set[str] = set()
+        for index, item in enumerate(revision_entries, start=1):
             if not isinstance(item, dict):
                 raise ProjectArchiveError("Project revision metadata is invalid.")
             project_path = item.get("project_path")
             prefix = item.get("asset_prefix")
+            expected_project_path = f"revisions/{index:02d}/project.json"
+            expected_prefix = f"revisions/{index:02d}/assets/"
             if (
-                not isinstance(project_path, str)
-                or not re.fullmatch(r"revisions/\d{2}/project\.json", project_path)
-                or not isinstance(prefix, str)
-                or not re.fullmatch(r"revisions/\d{2}/assets/", prefix)
+                project_path != expected_project_path or prefix != expected_prefix
                 or project_path not in verified
             ):
-                raise ProjectArchiveError("Project revision references an unsafe path.")
+                raise ProjectArchiveError("Project revision references an unsafe or out-of-order path.")
+            referenced_revision_paths.add(project_path)
+            referenced_revision_paths.update(
+                path for path in verified if path.startswith(prefix)
+            )
             revision_assets = {
                 path.removeprefix(prefix): content
                 for path, content in verified.items() if path.startswith(prefix)
@@ -275,6 +279,9 @@ def load_project_archive(raw: bytes) -> dict[str, Any]:
                 ),
                 "assets": revision_assets,
             })
+        actual_revision_paths = {path for path in verified if path.startswith("revisions/")}
+        if actual_revision_paths != referenced_revision_paths:
+            raise ProjectArchiveError("Project archive contains unreferenced revision files.")
         return {"project": project, "assets": assets, "revisions": revisions}
 
 
