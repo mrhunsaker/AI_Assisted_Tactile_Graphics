@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from html import escape
 from typing import Any
+
 from defusedxml import ElementTree as ET
 
 
