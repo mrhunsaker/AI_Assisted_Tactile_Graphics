@@ -25,7 +25,7 @@ Node.js 24 or newer is required for Node validator and Playwright accessibility 
 | app/llm.py | Image preparation, LiteLLM prompt and streaming generation |
 | app/svg_safety.py | SVG active-content and external-reference rejection |
 | app/validator.py | Adapter to Python validator |
-| app/companion.py | Draft companion transcription worksheet |
+| app/ueb.py | Optional Liblouis UEB Grade 1/2 translation and Unicode/Braille ASCII conversion |\n| app/companion.py | Draft companion transcription worksheet with UEB translation provenance |
 | app/ocr_benchmark.py | Local manifest-driven OCR text benchmark |
 | validate_tactile_svg.py | Standalone Python structural validator |
 | validate-tactile-svg.ts | Standalone Node XML validator |
