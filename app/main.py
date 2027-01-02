@@ -855,10 +855,11 @@ def studio() -> None:
         semantic_button.disable()
         announce("Preparing a versioned project archive.")
         try:
+            save_active_batch_page()
             project, assets = _capture_project_snapshot()
             revision_assets = {
                 name: content for name, content in assets.items()
-                if name.startswith(("mask_", "svg_", "companion_"))
+                if name.startswith(("mask_", "svg_", "companion_", "batch_"))
             }
             revision = new_revision(
                 project, revision_assets,
