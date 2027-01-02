@@ -778,7 +778,7 @@ def studio() -> None:
                 )
                 ui.label(f"{report.error_count} errors · {report.warning_count} warnings")
                 ui.code(json.dumps(report.to_dict(), indent=2), language="json").classes("w-full")
-            if can_download_svg(state["svg"], state["svg_valid"]) and not state["companion_parity_issues":
+            if can_download_svg(state["svg"], state["svg_valid"]) and not state["companion_parity_issues"]:
                 download_button.enable()
             else:
                 download_button.disable()
@@ -830,7 +830,7 @@ def studio() -> None:
                     refine_button.enable()
                 else:
                     refine_button.disable()
-                if can_download_svg(state["svg"], state["svg_valid"]):
+                if can_download_svg(state["svg"], state["svg_valid"]) and not state["companion_parity_issues"]:
                     download_button.enable()
                 else:
                     download_button.disable()
@@ -929,7 +929,7 @@ def studio() -> None:
             ui.badge("No detected errors" if report.valid else "Errors detected", color="positive" if report.valid else "negative")
             ui.label(f"{report.error_count} errors; {report.warning_count} warnings")
             ui.code(json.dumps(report.to_dict(), indent=2), language="json").classes("w-full")
-        if can_download_svg(svg, report.valid) and not state["companion_parity_issues":
+        if can_download_svg(svg, report.valid) and not state["companion_parity_issues"]:
             download_button.enable()
         else:
             download_button.disable()
@@ -1070,7 +1070,7 @@ def studio() -> None:
                 )
                 ui.label(f"{report.error_count} errors · {report.warning_count} warnings")
                 ui.code(json.dumps(report.to_dict(), indent=2), language="json").classes("w-full")
-            if can_download_svg(state["svg"], state["svg_valid"]):
+            if can_download_svg(state["svg"], state["svg_valid"]) and not state["companion_parity_issues"]:
                 download_button.enable()
             else:
                 download_button.disable()
@@ -1112,7 +1112,7 @@ def studio() -> None:
                     semantic_button.enable()
                 if state["svg"] is not None:
                     refine_button.enable()
-                if can_download_svg(state["svg"], state["svg_valid"]):
+                if can_download_svg(state["svg"], state["svg_valid"]) and not state["companion_parity_issues"]:
                     download_button.enable()
                 else:
                     download_button.disable()
