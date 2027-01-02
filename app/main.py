@@ -242,9 +242,14 @@ def studio() -> None:
                 + " ".join(issues)
             )
             companion_document_button.disable()
+        elif not state.get("svg_valid") or state.get("svg") != source_svg:
+            companion_document_status.text = (
+                "The current SVG must pass structural validation before the companion document can be exported."
+            )
+            companion_document_button.disable()
         else:
             companion_document_status.text = (
-                "Accessible companion document is complete and its saved UEB labels match the SVG."
+                "Accessible companion document is complete; saved UEB labels match the SVG."
             )
             companion_document_button.enable()
         companion_document_status.update()
@@ -600,6 +605,7 @@ def studio() -> None:
             state["geometry_history"].append(state["svg"])
             state["geometry_history"] = state["geometry_history"][-30:]
             state.update(svg=edited, svg_valid=report.valid)
+            refresh_accessible_companion_document(edited)
             (work_dir / "geometry-edited.svg").write_text(edited, encoding="utf-8")
             show_svg(edited)
             render_geometry_validation(report)
@@ -629,6 +635,7 @@ def studio() -> None:
                 output_config=current_output_config(),
             )
             state["svg"], state["svg_valid"] = previous, report.valid
+            refresh_accessible_companion_document(previous)
             show_svg(previous)
             render_geometry_validation(report)
             if can_download_svg(previous, report.valid):
@@ -655,6 +662,7 @@ def studio() -> None:
                 output_config=current_output_config(),
             )
             state["svg"], state["svg_valid"] = baseline, report.valid
+            refresh_accessible_companion_document(baseline)
             state["geometry_history"] = []
             show_svg(baseline)
             render_geometry_validation(report)
@@ -750,6 +758,7 @@ def studio() -> None:
             state["geometry_history"] = []
             state["geometry_selected_id"] = None
             state["svg_valid"] = report.valid
+            refresh_accessible_companion_document(svg, figure_number=state["iteration"])
             (work_dir / f"iteration-{state['iteration']}.svg").write_text(svg, encoding="utf-8")
             show_svg(svg)
             validation.clear()
@@ -902,6 +911,7 @@ def studio() -> None:
             companion_text=state["companion_document"] or state["companion"] or "", output_config=output_config)
         state["iteration"] += 1
         state["svg"], state["svg_valid"] = svg, report.valid
+        refresh_accessible_companion_document(svg, figure_number=state["iteration"] + 1)
         state["geometry_initial_svg"] = svg
         state["geometry_history"] = []
         state["geometry_selected_id"] = None
@@ -1040,6 +1050,7 @@ def studio() -> None:
             state["geometry_history"] = []
             state["geometry_selected_id"] = None
             state["svg_valid"] = report.valid
+            refresh_accessible_companion_document(svg, figure_number=state["iteration"])
             (work_dir / f"slimsam-{state['iteration']}.svg").write_text(svg, encoding="utf-8")
             show_svg(svg)
             validation.clear()
@@ -1196,6 +1207,11 @@ def studio() -> None:
                 original=path, name=event.file.name, svg=None, svg_valid=False, iteration=0,
                 analysis_report={}, analysis_preview=None, analysis_image=None,
                 reviewed_labels=[], manual_prompts=[], companion=None,
+                companion_document=None, companion_document_issues=[],
+                companion_metadata={
+                    "title": "", "overview": "", "long_description": "",
+                    "reading_order": "", "key_entries": "", "tactile_conventions": "",
+                },
                 mask_labels=[], mask_masks=[], mask_initial=[], mask_initial_labels=[], mask_history=[],
                 geometry_initial_svg=None, geometry_history=[], geometry_selected_id=None,
                 ueb_grade=1, ueb_preview_labels={},
@@ -1209,6 +1225,14 @@ def studio() -> None:
             validation.clear()
             download_button.disable()
             companion_button.disable()
+            companion_document_button.disable()
+            companion_document_status.text = "Complete the accessible companion document fields before export."
+            companion_document_status.update()
+            for control in (
+                companion_title_input, companion_overview_input, companion_long_description_input,
+                companion_reading_order_input, companion_key_input, companion_conventions_input,
+            ):
+                control.value = ""
             refine_button.disable()
             await log(f"STAGE: Source loaded ({len(raw):,} bytes); original retained unchanged.")
             await log("STAGE: Running local figure preprocessing…")
