@@ -2204,11 +2204,11 @@ def studio() -> None:
         }
         batch_page_select.update()
         if batch_page_status is not None:
-            details = "\\n".join(state["batch_errors"][-5:])
+            details = "\n".join(state["batch_errors"][-5:])
             batch_page_status.text = (
                 f"{len(state['batch_pages'])} page(s) queued; "
                 f"{len(state['batch_errors'])} document/page error(s)."
-                + (f"\\nRecent errors: {details}" if details else "")
+                + (f"\nRecent errors: {details}" if details else "")
             )
             batch_page_status.update()
 
