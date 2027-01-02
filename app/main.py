@@ -168,7 +168,10 @@ def studio() -> None:
         if state["original"] is None or state["name"] is None:
             raise ValueError("Upload a source figure before saving a project.")
         source_name = Path(state["name"]).name
-        if source_name != state["name"] or "\\" in source_name or len(source_name) > 255:
+        if (
+            source_name != state["name"] or "\\" in source_name or len(source_name) > 255
+            or any(ord(char) < 32 or ord(char) == 127 for char in source_name)
+        ):
             raise ValueError("The source filename is not safe to store in a project.")
         if (
             len(state["reviewed_labels"]) > 200 or len(state["manual_prompts"]) > 500
@@ -298,6 +301,7 @@ def studio() -> None:
         if (
             not isinstance(source_name, str) or Path(source_name).name != source_name
             or "\\" in source_name or len(source_name) > 255
+            or any(ord(char) < 32 or ord(char) == 127 for char in source_name)
             or Path(source_name).suffix.lower() not in ALLOWED_SUFFIXES
             or not isinstance(source_asset, str) or source_asset not in assets
         ):
@@ -749,7 +753,11 @@ def studio() -> None:
                 if not name.startswith(("mask_", "svg_", "companion_"))
             }
             refresh_project_revision_controls()
-            filename = f"{Path(state['name']).stem or 'tactile-project'}.tactileproj"
+            safe_stem = "".join(
+                char if char.isalnum() or char in "._-" else "_"
+                for char in Path(state["name"]).stem
+            ).strip("._") or "tactile-project"
+            filename = f"{safe_stem}.tactileproj"
             ui.download(archive, filename)
             announce(f"Saved project archive with {len(revisions)} revision(s) · {len(archive):,} bytes.")
         except ClientDisconnected:
