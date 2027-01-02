@@ -142,6 +142,8 @@ def studio() -> None:
 
     def _mask_assets(prefix: str, masks: list) -> tuple[list[str | None], dict[str, bytes]]:
         """Encode editable masks as bounded grayscale PNG assets."""
+        if len(masks) > 200:
+            raise ValueError("Projects support at most 200 editable masks per state.")
         refs: list[str | None] = []
         assets: dict[str, bytes] = {}
         for index, mask in enumerate(masks):
@@ -167,6 +169,11 @@ def studio() -> None:
         source_name = Path(state["name"]).name
         if source_name != state["name"] or "\\" in source_name or len(source_name) > 255:
             raise ValueError("The source filename is not safe to store in a project.")
+        if (
+            len(state["reviewed_labels"]) > 200 or len(state["manual_prompts"]) > 500
+            or len(state["mask_labels"]) > 200 or len(state["mask_initial_labels"]) > 200
+        ):
+            raise ValueError("Project state exceeds the supported label, prompt, or mask count.")
         assets: dict[str, bytes] = {}
         source_asset = "source" + Path(source_name).suffix.lower()
         assets[source_asset] = Path(state["original"]).read_bytes()
@@ -522,7 +529,7 @@ def studio() -> None:
         if isinstance(iteration, bool) or not isinstance(iteration, int) or not 0 <= iteration <= 100000:
             raise ValueError("Project generation iteration is invalid.")
         grade = snapshot.get("ueb_grade", 1)
-        if grade not in (1, 2):
+        if isinstance(grade, bool) or not isinstance(grade, int) or grade not in (1, 2):
             raise ValueError("Project UEB grade must be 1 or 2.")
         metadata = snapshot.get("companion_metadata", {})
         metadata_keys = {"title", "overview", "long_description", "reading_order", "key_entries", "tactile_conventions"}
