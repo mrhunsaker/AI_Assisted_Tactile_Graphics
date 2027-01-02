@@ -701,6 +701,10 @@ def studio() -> None:
         if state["busy"] or state["preprocessing"] or state["semantic_busy"]:
             report_error("Wait for all processing to finish before saving a project.")
             return
+        state["preprocessing"] = True
+        generate_button.disable()
+        slimsam_button.disable()
+        semantic_button.disable()
         try:
             project, assets = _capture_project_snapshot()
             revision_assets = {
@@ -728,6 +732,16 @@ def studio() -> None:
             pass
         except (OSError, TypeError, ValueError, ProjectArchiveError) as exc:
             report_error(f"Project could not be saved: {exc}")
+        finally:
+            state["preprocessing"] = False
+            if state["cleanup_pending"]:
+                shutil.rmtree(work_dir, ignore_errors=True)
+            else:
+                if state["original"] is not None:
+                    generate_button.enable()
+                if state["analysis_image"] is not None:
+                    slimsam_button.enable()
+                    semantic_button.enable()
 
     async def on_project_upload(event) -> None:
         if state["busy"] or state["preprocessing"] or state["semantic_busy"]:
@@ -770,6 +784,8 @@ def studio() -> None:
 
     def restore_selected_revision() -> None:
         try:
+            if state["busy"] or state["preprocessing"] or state["semantic_busy"]:
+                raise ValueError("Wait for current processing to finish before restoring a revision.")
             if project_revision_select.value is None:
                 raise ValueError("Load or save a project before restoring a revision.")
             index = int(project_revision_select.value)
