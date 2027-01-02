@@ -57,3 +57,19 @@ def test_page_result_keeps_independent_settings_and_result_metadata():
     assert page.result["svg"] == "<svg/>"
     assert page.result["iteration"] == 2
     assert page.result["provenance"] == {"route": "llm"}
+
+
+def test_page_result_updates_dictionary_backed_ui_record():
+    page = {"settings": {}, "result": {}}
+    update_page_result(
+        page,
+        settings={"paper_size": "letter"},
+        svg="<svg/>",
+        svg_valid=True,
+        iteration=1,
+        provenance={"route": "slimsam"},
+        parity_clear=False,
+    )
+    assert page["settings"]["paper_size"] == "letter"
+    assert page["result"]["svg"] == "<svg/>"
+    assert page["result"]["parity_clear"] is False
