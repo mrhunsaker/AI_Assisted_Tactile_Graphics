@@ -14,7 +14,7 @@ from nicegui import ui
 from PIL import Image
 
 from app.batch_workflow import (
-    MAX_BATCH_DOCUMENTS, MAX_BATCH_PAGES, MAX_BATCH_SOURCE_BYTES,
+    MAX_BATCH_DOCUMENTS, MAX_BATCH_PAGES, MAX_BATCH_SOURCE_BYTES, MAX_BATCH_TOTAL_PIXELS,
     expand_batch_documents, update_page_result,
 )
 from app.companion import build_companion_worksheet
@@ -130,7 +130,7 @@ def studio() -> None:
         "project_revisions": [], "project_shared_assets": {},
         "generation_provenance": None,
         "batch_pages": [], "batch_errors": [], "active_batch_index": None,
-        "batch_document_count": 0, "batch_source_bytes": 0,
+        "batch_document_count": 0, "batch_source_bytes": 0, "batch_total_pixels": 0,
     }
 
     def cleanup_workspace() -> None:
@@ -753,6 +753,7 @@ def studio() -> None:
             batch_pages=restored_batch_pages, batch_errors=batch_errors, active_batch_index=None,
             batch_document_count=len({page["source_name"] for page in restored_batch_pages}),
             batch_source_bytes=sum(Path(page["source_path"]).stat().st_size for page in restored_batch_pages),
+            batch_total_pixels=sum(page["width"] * page["height"] for page in restored_batch_pages),
         )
         render_batch_pages()
         paper_size.value = output_config["paper_size"]
@@ -2089,8 +2090,12 @@ def studio() -> None:
             expansion = expand_batch_documents([(filename, raw)])
             if len(state["batch_pages"]) + len(expansion.pages) > MAX_BATCH_PAGES:
                 raise ValueError(f"A batch may contain at most {MAX_BATCH_PAGES} expanded pages.")
+            added_pixels = sum(page.width * page.height for page in expansion.pages)
+            if state["batch_total_pixels"] + added_pixels > MAX_BATCH_TOTAL_PIXELS:
+                raise ValueError(f"A batch may contain at most {MAX_BATCH_TOTAL_PIXELS:,} decoded pixels.")
             state["batch_document_count"] += 1
             state["batch_source_bytes"] += len(raw)
+            state["batch_total_pixels"] += added_pixels
             for error in expansion.errors:
                 state["batch_errors"].append(f"{error.source_name}: {error.error}")
             for page in expansion.pages:
