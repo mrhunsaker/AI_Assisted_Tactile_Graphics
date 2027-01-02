@@ -1,12 +1,13 @@
+import asyncio
 from io import BytesIO
 from pathlib import Path
-
-import pytest
+from types import SimpleNamespace
 
 from PIL import Image
+import pytest
 
+from app import llm
 from app.llm import prepare_provider_image
-
 
 def test_provider_image_is_bounded_jpeg_and_original_is_unchanged(tmp_path: Path):
     source = tmp_path / "source.png"
@@ -26,7 +27,6 @@ def test_provider_image_is_bounded_jpeg_and_original_is_unchanged(tmp_path: Path
 def test_secondary_analysis_preview_is_bounded_before_provider_submission(tmp_path, monkeypatch):
     import asyncio
     import base64
-    from types import SimpleNamespace
 
     from app import llm
 
@@ -72,9 +72,6 @@ def test_secondary_analysis_preview_is_bounded_before_provider_submission(tmp_pa
 
 
 def test_local_only_policy_blocks_before_provider_call(tmp_path, monkeypatch):
-    import asyncio
-    from app import llm
-
     source = tmp_path / "source.png"
     Image.new("RGB", (10, 10), "white").save(source)
     called = False
