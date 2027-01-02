@@ -394,6 +394,14 @@ def studio() -> None:
                     or not isinstance(item.get("source", "ocr"), str)
                     or item.get("source", "ocr") not in {"ocr", "manual"}
                     or (item.get("region_id") is not None and not isinstance(item.get("region_id"), str))
+                    or any(
+                        isinstance(item.get(key), bool) or not isinstance(item.get(key), (int, float))
+                        for key in ("x", "y", "width", "height")
+                    )
+                    or (item.get("confidence") is not None and (
+                        isinstance(item["confidence"], bool)
+                        or not isinstance(item["confidence"], (int, float))
+                    ))
                 ):
                     raise ValueError(f"Project label {index + 1} is invalid.")
                 normalized = validate_label(
@@ -450,7 +458,13 @@ def studio() -> None:
                     raise ValueError("Project prompt region names must contain 1–120 characters.")
                 keys = ("x1", "y1", "x2", "y2") if item["kind"] == "box" else ("x", "y")
                 try:
-                    coords = [float(item[key]) for key in keys]
+                    raw_coords = [item[key] for key in keys]
+                    if any(
+                        isinstance(value, bool) or not isinstance(value, (int, float))
+                        for value in raw_coords
+                    ):
+                        raise ValueError("Project prompt coordinates must be numeric pixels.")
+                    coords = [float(value) for value in raw_coords]
                 except (KeyError, TypeError, ValueError) as exc:
                     raise ValueError("Project prompt coordinates are invalid.") from exc
                 if not all(value.is_integer() for value in coords):
@@ -543,10 +557,10 @@ def studio() -> None:
             except UnicodeDecodeError as exc:
                 raise ValueError(f"Project {label} is not UTF-8 text.") from exc
 
-        svg = read_text_asset("svg_asset", "SVG", MAX_UPLOAD_BYTES)
+        svg = read_text_asset("svg_asset", "SVG", 50_000_000)
         if svg is not None:
             validate_svg_safety(svg)
-        geometry_initial = read_text_asset("geometry_initial_asset", "geometry baseline", MAX_UPLOAD_BYTES)
+        geometry_initial = read_text_asset("geometry_initial_asset", "geometry baseline", 50_000_000)
         if geometry_initial is not None:
             validate_svg_safety(geometry_initial)
         selected_geometry = snapshot.get("geometry_selected_id")
@@ -565,10 +579,12 @@ def studio() -> None:
                 previous_svg = assets[reference].decode("utf-8")
             except UnicodeDecodeError as exc:
                 raise ValueError("Project geometry history contains non-UTF-8 SVG.") from exc
-            if len(assets[reference]) > MAX_UPLOAD_BYTES:
-                raise ValueError("Project geometry history SVG exceeds the 20 MB limit.")
+            if len(assets[reference]) > 50_000_000:
+                raise ValueError("Project geometry history SVG exceeds the 50 MB limit.")
             validate_svg_safety(previous_svg)
             geometry_history.append(previous_svg)
+        if svg is None and (geometry_initial is not None or geometry_history):
+            raise ValueError("Project geometry history requires a current SVG.")
 
         companion = read_text_asset("companion_asset", "UEB worksheet", 5_000_000)
         source_path = work_dir / ("project-source" + Path(source_name).suffix.lower())
