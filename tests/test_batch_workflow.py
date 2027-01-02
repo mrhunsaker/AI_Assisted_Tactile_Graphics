@@ -1,5 +1,6 @@
 from io import BytesIO
 
+import pytest
 from PIL import Image
 
 from app.batch_workflow import expand_batch_documents, update_page_result
@@ -35,12 +36,27 @@ def test_bad_document_is_isolated_from_valid_documents():
 
 
 def test_empty_and_oversized_document_lists_are_rejected():
-    import pytest
-
     with pytest.raises(InputFormatError):
         expand_batch_documents([])
     with pytest.raises(InputFormatError):
         expand_batch_documents([("x.png", png())] * 51)
+
+
+@pytest.mark.parametrize("record", [
+    "not-a-pair",
+    ("name-only.png",),
+    ("too", "many", "values"),
+    (None, png()),
+    ("", png()),
+    ("   ", png()),
+    ("bad\x00name.png", png()),
+    ("x" * 256 + ".png", png()),
+    ("image.png", bytearray(png())),
+    ("image.png", None),
+])
+def test_malformed_batch_records_are_rejected_before_decoding(record):
+    with pytest.raises(InputFormatError):
+        expand_batch_documents([record])
 
 
 def test_page_result_keeps_independent_settings_and_result_metadata():

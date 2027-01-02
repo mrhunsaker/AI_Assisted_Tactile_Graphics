@@ -10,6 +10,7 @@ MAX_BATCH_DOCUMENTS = 50
 MAX_BATCH_PAGES = 500
 MAX_BATCH_SOURCE_BYTES = 250_000_000
 MAX_BATCH_TOTAL_PIXELS = 80_000_000
+MAX_BATCH_FILENAME_LENGTH = 255
 
 
 @dataclass
@@ -44,19 +45,40 @@ class BatchExpansion:
 
 
 def expand_batch_documents(documents: list[tuple[str, bytes]]) -> BatchExpansion:
-    """Expand multiple supported documents while preserving document and page order.
+    """Expand supported documents while preserving order and enforcing input contracts.
 
-    The batch has aggregate source-byte and page-count bounds in addition to the
-    per-document decoder limits. A malformed document is recorded as an error;
-    subsequent documents are still decoded.
+    The batch has aggregate source-byte, page-count, and pixel-count bounds in
+    addition to per-document decoder limits. Malformed document contents are
+    isolated as document errors; malformed batch records are rejected before
+    any document is decoded.
     """
     if not isinstance(documents, list) or not documents:
         raise InputFormatError("Select at least one document for batch processing.")
     if len(documents) > MAX_BATCH_DOCUMENTS:
         raise InputFormatError(f"A batch may contain at most {MAX_BATCH_DOCUMENTS} source documents.")
-    if any(not isinstance(item, tuple) or len(item) != 2 for item in documents):
-        raise InputFormatError("Each batch document must be a (filename, bytes) pair.")
-    total_bytes = sum(len(raw) for _, raw in documents if isinstance(raw, bytes))
+
+    for index, item in enumerate(documents, start=1):
+        if not isinstance(item, tuple) or len(item) != 2:
+            raise InputFormatError(
+                f"Batch item {index} must be a (filename, bytes) pair."
+            )
+        source_name, raw = item
+        if (
+            not isinstance(source_name, str)
+            or not source_name.strip()
+            or len(source_name) > MAX_BATCH_FILENAME_LENGTH
+            or any(ord(char) < 32 or ord(char) == 127 for char in source_name)
+        ):
+            raise InputFormatError(
+                f"Batch item {index} must have a non-empty filename of at most "
+                f"{MAX_BATCH_FILENAME_LENGTH} printable characters."
+            )
+        if not isinstance(raw, bytes):
+            raise InputFormatError(
+                f"Batch item {index} ({source_name!r}) must contain document bytes."
+            )
+
+    total_bytes = sum(len(raw) for _, raw in documents)
     if total_bytes > MAX_BATCH_SOURCE_BYTES:
         raise InputFormatError("The combined batch exceeds the 250 MB source-data limit.")
 
@@ -67,18 +89,18 @@ def expand_batch_documents(documents: list[tuple[str, bytes]]) -> BatchExpansion
         try:
             decoded: list[InputPage] = decode_input_pages(raw, source_name)
         except (InputFormatError, TypeError) as exc:
-            errors.append(BatchDocumentError(str(source_name), str(exc)))
+            errors.append(BatchDocumentError(source_name, str(exc)))
             continue
         document_pixels = sum(page.width * page.height for page in decoded)
         if len(pages) + len(decoded) > MAX_BATCH_PAGES:
             errors.append(BatchDocumentError(
-                str(source_name),
+                source_name,
                 f"Adding this document would exceed the {MAX_BATCH_PAGES}-page batch limit.",
             ))
             continue
         if total_pixels + document_pixels > MAX_BATCH_TOTAL_PIXELS:
             errors.append(BatchDocumentError(
-                str(source_name),
+                source_name,
                 f"Adding this document would exceed the {MAX_BATCH_TOTAL_PIXELS:,}-pixel batch limit.",
             ))
             continue
