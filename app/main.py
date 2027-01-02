@@ -2211,8 +2211,10 @@ def studio() -> None:
             path.write_bytes(raw)
             progress.text = ""
             progress.update()
+            save_active_batch_page()
             state.update(
                 original=path, name=event.file.name, svg=None, svg_valid=False, iteration=0,
+                active_batch_index=None,
                 analysis_report={}, analysis_preview=None, analysis_image=None,
                 reviewed_labels=[], manual_prompts=[], companion=None,
                 companion_document=None, companion_document_issues=[],
