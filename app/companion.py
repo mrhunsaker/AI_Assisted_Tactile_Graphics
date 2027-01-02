@@ -28,7 +28,7 @@ def build_companion_worksheet(
                 f"(Braille ASCII: {braille_ascii}) — human verification required"
             )
         else:
-            transcription = "Not translated — transcriber to complete"
+            transcription = "Not translated — Transcriber to complete"
         rows.append(
             f"| {index} | {text} | {confidence}% | {box} | {transcription} |"
         )
