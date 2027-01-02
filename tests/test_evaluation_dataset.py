@@ -5,7 +5,7 @@ from PIL import Image
 from app import evaluation_dataset
 
 
-def test_synthetic_evaluation_fixtures_are_reproducibly_generated(tmp_path, monkeypatch):
+def test_synthetic_evaluation_fixtures_are_reproducibly_generated(tmp_path):
     paths = sorted(evaluation_dataset.generate_fixtures(tmp_path))
     assert len(paths) == 3
     for path in paths:
