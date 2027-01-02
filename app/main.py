@@ -2036,6 +2036,7 @@ def studio() -> None:
                 page, settings=current_output_config(), svg=state["svg"],
                 svg_valid=state["svg_valid"], iteration=state["iteration"],
                 provenance=state["generation_provenance"],
+                parity_clear=not state["companion_parity_issues"],
             )
         except (TypeError, ValueError) as exc:
             report_error(f"Could not retain batch page result: {exc}")
