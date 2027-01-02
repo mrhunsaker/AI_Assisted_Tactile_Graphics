@@ -63,7 +63,7 @@ jobs:
       - uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
-      - run: uv sync --locked
+      - run: uv sync --locked --extra dev
       - name: Install pinned optional UEB runtime and tables
         run: uv pip install --python .venv/bin/python -r requirements-ueb.txt
       - name: Audit the optional UEB dependency set
