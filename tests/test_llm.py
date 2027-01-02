@@ -1,6 +1,7 @@
-import pytest
 from io import BytesIO
 from pathlib import Path
+
+import pytest
 
 from PIL import Image
 
