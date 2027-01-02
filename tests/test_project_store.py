@@ -161,11 +161,11 @@ def test_batch_page_metadata_and_assets_survive_project_archive_round_trip():
         "batch_svg_000.svg": b"<svg/>",
     }
     archive = build_project_archive(current, assets)
-    restored, restored_assets, _ = load_project_archive(archive)
-    page = restored["state"]["batch_pages"][0]
+    restored = load_project_archive(archive)
+    page = restored["project"]["state"]["batch_pages"][0]
     assert page["page_index"] == 1
     assert page["settings"] == {"paper_size": "letter"}
     assert page["svg_valid"] is True
     assert page["iteration"] == 3
-    assert restored_assets["batch_source_000.png"] == b"normalized page"
-    assert restored_assets["batch_svg_000.svg"] == b"<svg/>"
+    assert restored["assets"]["batch_source_000.png"] == b"normalized page"
+    assert restored["assets"]["batch_svg_000.svg"] == b"<svg/>"
