@@ -29,7 +29,9 @@ Node.js 24 or newer is required for Node validator and Playwright accessibility 
 | app/companion.py | Draft Markdown UEB transcription-review worksheet |
 | app/companion_document.py | Semantic HTML companion document, SVG Braille extraction, completeness and parity validation |
 | app/project_store.py | Versioned ZIP archives, SHA-256 integrity checks, bounded archive parsing, and revision snapshots |
-| app/ocr_benchmark.py | Local manifest-driven OCR text benchmark |\n| app/quality_metrics.py | Deterministic OCR, segmentation, Braille sequence and SVG validation metrics |\n| app/privacy.py | Enforces local-only LLM destination policy unless provider mode is explicitly enabled |
+| app/ocr_benchmark.py | Local manifest-driven OCR text benchmark |
+| app/quality_metrics.py | Deterministic OCR, segmentation, Braille sequence and SVG validation metrics |
+| app/privacy.py | Enforces local-only LLM destination policy unless provider mode is explicitly enabled |
 | validate_tactile_svg.py | Standalone Python structural validator |
 | validate-tactile-svg.ts | Standalone Node XML validator |
 | prompts/generate-tactile-graphics-standards.json | Machine-readable generation guidance |
