@@ -532,19 +532,18 @@ def studio() -> None:
         if isinstance(iteration, bool) or not isinstance(iteration, int) or not 0 <= iteration <= 100000:
             raise ValueError("Project generation iteration is invalid.")
         generation_provenance = snapshot.get("generation_provenance")
-        if generation_provenance is not None:
-            if (
-                not isinstance(generation_provenance, dict)
-                or generation_provenance.get("route") not in {"llm", "slimsam"}
-                or not isinstance(generation_provenance.get("generated_at"), str)
-                or len(generation_provenance["generated_at"]) > 64
-                or any(
-                    generation_provenance.get(key) is not None
-                    and (not isinstance(generation_provenance[key], str) or len(generation_provenance[key]) > 256)
-                    for key in ("provider", "model")
-                )
-            ):
-                raise ValueError("Project generation provenance is invalid.")
+        if generation_provenance is not None and (
+            not isinstance(generation_provenance, dict)
+            or generation_provenance.get("route") not in {"llm", "slimsam"}
+            or not isinstance(generation_provenance.get("generated_at"), str)
+            or len(generation_provenance["generated_at"]) > 64
+            or any(
+                generation_provenance.get(key) is not None
+                and (not isinstance(generation_provenance[key], str) or len(generation_provenance[key]) > 256)
+                for key in ("provider", "model")
+            )
+        ):
+            raise ValueError("Project generation provenance is invalid.")
         grade = snapshot.get("ueb_grade", 1)
         if isinstance(grade, bool) or not isinstance(grade, int) or grade not in (1, 2):
             raise ValueError("Project UEB grade must be 1 or 2.")
