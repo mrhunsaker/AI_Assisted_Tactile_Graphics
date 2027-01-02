@@ -6,12 +6,18 @@ import mimetypes
 import shutil
 import tempfile
 from pathlib import Path
+from typing import Any
 
 from nicegui import ui
 from PIL import Image
 
 from app.companion import build_companion_worksheet
 from app.config import settings
+from app.geometry_editor import (
+    edit_svg_element,
+    ensure_editable_ids,
+    inspect_editable_elements,
+)
 from app.label_editor import (
     add_label,
     export_reviewed_labels,
@@ -94,6 +100,7 @@ def studio() -> None:
         "analysis_report": {}, "analysis_preview": None, "analysis_image": None, "preprocessing": False,
         "reviewed_labels": [], "manual_prompts": [], "semantic_busy": False, "companion": None, "cleanup_pending": False,
         "mask_labels": [], "mask_masks": [], "mask_initial": [], "mask_initial_labels": [], "mask_history": [],
+        "geometry_initial_svg": None, "geometry_history": [], "geometry_selected_id": None,
     }
 
     def cleanup_workspace() -> None:
@@ -312,6 +319,196 @@ def studio() -> None:
             with ui.expansion("Review detailed analysis findings", value=False).classes("w-full"):
                 ui.code(json.dumps(report, ensure_ascii=False, indent=2), language="json").classes("w-full")
 
+    def render_geometry_editor() -> None:
+        geometry_frame.clear()
+        if not state["svg"]:
+            with geometry_frame:
+                ui.label("Generate an SVG to edit tactile geometry.").classes("text-caption")
+            return
+        try:
+            elements = inspect_editable_elements(state["svg"])
+        except ValueError as exc:
+            with geometry_frame:
+                ui.label(f"Geometry inspection unavailable: {exc}").classes("text-caption")
+            return
+        with geometry_frame:
+            ui.label("Tactile geometry editor").classes("text-subtitle2")
+            ui.label(
+                "Select an identified line, point, or area. Edit SVG user-unit geometry and style, "
+                "or apply incremental translation/scaling. Every edit is rechecked by the SVG safety "
+                "and physical-output validators. Only visible primitive/path shapes are editable."
+            ).classes("text-caption")
+            if not elements:
+                ui.label("No editable shapes were found in this SVG.").classes("text-caption")
+                return
+            options = {item["id"]: item["label"] for item in elements}
+            if state["geometry_selected_id"] not in options:
+                state["geometry_selected_id"] = elements[0]["id"]
+            selected_id = state["geometry_selected_id"]
+            selected = next(item for item in elements if item["id"] == selected_id)
+            ui.select(
+                options=options,
+                value=selected_id,
+                label="Tactile element",
+                on_change=lambda event: select_geometry_element(event.value),
+            ).classes("w-full")
+            properties = selected["attributes"]
+            if state.get("geometry_property") not in properties:
+                state["geometry_property"] = next(
+                    (name for name in properties if name in selected["values"]),
+                    properties[0],
+                )
+            property_name = state["geometry_property"]
+            ui.select(
+                options=properties,
+                value=property_name,
+                label="Property to edit",
+                on_change=lambda event: select_geometry_property(event.value),
+            ).classes("w-full")
+            geometry_value = ui.input(
+                label=f"New {property_name} value",
+                value=selected["values"].get(property_name, ""),
+                placeholder="Enter a numeric value or hexadecimal color",
+            ).classes("w-full")
+            ui.label("Incremental placement and scale (SVG user units)").classes("text-caption")
+            with ui.row().classes("w-full"):
+                dx = ui.number("Translate X", value=0, step=0.5).classes("grow")
+                dy = ui.number("Translate Y", value=0, step=0.5).classes("grow")
+            with ui.row().classes("w-full"):
+                sx = ui.number("Scale X", value=1, min=0.1, max=10, step=0.05).classes("grow")
+                sy = ui.number("Scale Y", value=1, min=0.1, max=10, step=0.05).classes("grow")
+            ui.button(
+                "Apply geometry edit",
+                on_click=lambda: apply_geometry_edit(
+                    selected_id, property_name, geometry_value.value,
+                    dx.value, dy.value, sx.value, sy.value,
+                ),
+            ).props("color=secondary")
+            with ui.row().classes("w-full"):
+                ui.button("Undo geometry edit", on_click=undo_geometry_edit).props("flat")
+                ui.button("Reset geometry edits", on_click=reset_geometry_edits).props("flat")
+            ui.label(
+                f"{len(elements)} editable shapes · {len(state['geometry_history'])} undo step(s)"
+            ).classes("text-caption")
+
+    def select_geometry_element(element_id: str) -> None:
+        state["geometry_selected_id"] = element_id
+        state.pop("geometry_property", None)
+        render_geometry_editor()
+
+    def select_geometry_property(property_name: str) -> None:
+        state["geometry_property"] = property_name
+        render_geometry_editor()
+
+    def render_geometry_validation(report) -> None:
+        validation.clear()
+        with validation:
+            ui.label("Structural validation").classes("text-subtitle1").props(
+                'role="heading" aria-level="3"'
+            )
+            ui.badge(
+                "No detected errors" if report.valid else "Errors detected",
+                color="positive" if report.valid else "negative",
+            )
+            ui.label(f"{report.error_count} errors · {report.warning_count} warnings")
+            ui.code(json.dumps(report.to_dict(), indent=2), language="json").classes("w-full")
+
+    def apply_geometry_edit(
+        element_id: str, property_name: str, value: Any,
+        dx: float, dy: float, sx: float, sy: float,
+    ) -> None:
+        if not state["svg"] or state["busy"]:
+            report_error("A completed SVG is required before editing geometry.")
+            return
+        try:
+            changes = {property_name: value}
+            if any((
+                float(dx or 0) != 0,
+                float(dy or 0) != 0,
+                float(sx or 1) != 1,
+                float(sy or 1) != 1,
+            )):
+                changes.update({
+                    "translate_x": dx or 0, "translate_y": dy or 0,
+                    "scale_x": sx or 1, "scale_y": sy or 1,
+                })
+            edited = edit_svg_element(state["svg"], element_id, changes)
+            validate_svg_safety(edited)
+            guidance = json.loads(GUIDANCE.read_text(encoding="utf-8"))
+            report = validate_tactile_svg(
+                edited,
+                svg_name=f"geometry-edited-{state['iteration']}.svg",
+                standards=guidance,
+                companion_text=state["companion"],
+                output_config=current_output_config(),
+            )
+            state["geometry_history"].append(state["svg"])
+            state["geometry_history"] = state["geometry_history"][-30:]
+            state.update(svg=edited, svg_valid=report.valid)
+            (work_dir / "geometry-edited.svg").write_text(edited, encoding="utf-8")
+            show_svg(edited)
+            render_geometry_validation(report)
+            if can_download_svg(edited, report.valid):
+                download_button.enable()
+            else:
+                download_button.disable()
+            announce("Geometry edit applied and structurally revalidated.")
+            if not report.valid:
+                report_error("The geometry edit introduced validation errors. Review the report; download remains disabled.")
+        except (OSError, TypeError, ValueError) as exc:
+            report_error(f"Geometry edit rejected: {exc}")
+
+    def undo_geometry_edit() -> None:
+        if not state["geometry_history"]:
+            announce("No geometry edit is available to undo.")
+            return
+        previous = state["geometry_history"].pop()
+        try:
+            validate_svg_safety(previous)
+            report = validate_tactile_svg(
+                previous,
+                svg_name=f"geometry-undo-{state['iteration']}.svg",
+                standards=json.loads(GUIDANCE.read_text(encoding="utf-8")),
+                companion_text=state["companion"],
+                output_config=current_output_config(),
+            )
+            state["svg"], state["svg_valid"] = previous, report.valid
+            show_svg(previous)
+            render_geometry_validation(report)
+            if can_download_svg(previous, report.valid):
+                download_button.enable()
+            else:
+                download_button.disable()
+            announce("Undid the last geometry edit.")
+        except (OSError, ValueError) as exc:
+            report_error(f"Could not restore the previous geometry: {exc}")
+
+    def reset_geometry_edits() -> None:
+        baseline = state["geometry_initial_svg"]
+        if not baseline or baseline == state["svg"]:
+            announce("No geometry changes need resetting.")
+            return
+        try:
+            validate_svg_safety(baseline)
+            report = validate_tactile_svg(
+                baseline,
+                svg_name=f"geometry-reset-{state['iteration']}.svg",
+                standards=json.loads(GUIDANCE.read_text(encoding="utf-8")),
+                companion_text=state["companion"],
+                output_config=current_output_config(),
+            )
+            state["svg"], state["svg_valid"] = baseline, report.valid
+            state["geometry_history"] = []
+            show_svg(baseline)
+            render_geometry_validation(report)
+            if can_download_svg(baseline, report.valid):
+                download_button.enable()
+            else:
+                download_button.disable()
+            announce("Geometry edits reset to the latest generated SVG.")
+        except (OSError, ValueError) as exc:
+            report_error(f"Could not reset geometry edits: {exc}")
+
     def show_svg(svg: str) -> None:
         output_frame.clear()
         encoded = base64.b64encode(svg.encode("utf-8")).decode("ascii")
@@ -322,6 +519,7 @@ def studio() -> None:
                 f'<iframe class="preview" title="Generated tactile SVG" sandbox="" '
                 f'src="data:image/svg+xml;base64,{encoded}"></iframe>'
             ).classes("w-full")
+        render_geometry_editor()
 
     async def generate(instructions: str, refinement: bool = False) -> None:
         if state["busy"] or state["preprocessing"]:
@@ -372,7 +570,8 @@ def studio() -> None:
             if state["cleanup_pending"]:
                 raise ClientDisconnected
             svg = apply_output_calibration(svg, output_config)
-            await log("STAGE: Applied user physical calibration; running structural SVG validation…")
+            svg = ensure_editable_ids(svg)
+            await log("STAGE: Applied physical calibration and stable geometry IDs; running structural SVG validation…")
             validate_svg_safety(svg)
             state["companion"] = build_companion_worksheet(
                 source_name=state["name"],
@@ -388,6 +587,9 @@ def studio() -> None:
             )
             state["iteration"] += 1
             state["svg"] = svg
+            state["geometry_initial_svg"] = svg
+            state["geometry_history"] = []
+            state["geometry_selected_id"] = None
             state["svg_valid"] = report.valid
             (work_dir / f"iteration-{state['iteration']}.svg").write_text(svg, encoding="utf-8")
             show_svg(svg)
@@ -533,12 +735,16 @@ def studio() -> None:
         output_config = current_output_config()
         svg = render_slimsam_masks(state["analysis_image"], state["mask_labels"], state["mask_masks"], output_config)
         svg = apply_output_calibration(svg, output_config)
+        svg = ensure_editable_ids(svg)
         validate_svg_safety(svg)
         report = validate_tactile_svg(svg, svg_name=f"slimsam-refined-{state['iteration'] + 1}.svg",
             standards=json.loads(GUIDANCE.read_text(encoding="utf-8")),
             companion_text=state["companion"] or "", output_config=output_config)
         state["iteration"] += 1
         state["svg"], state["svg_valid"] = svg, report.valid
+        state["geometry_initial_svg"] = svg
+        state["geometry_history"] = []
+        state["geometry_selected_id"] = None
         (work_dir / f"slimsam-refined-{state['iteration']}.svg").write_text(svg, encoding="utf-8")
         show_svg(svg)
         validation.clear()
@@ -650,7 +856,8 @@ def studio() -> None:
             state["mask_initial_labels"] = [dict(label) for label in result["labels"]]
             state["mask_history"] = []
             svg = apply_output_calibration(result["svg"], output_config)
-            await log("STAGE: SlimSAM masks converted; user physical calibration applied.")
+            svg = ensure_editable_ids(svg)
+            await log("STAGE: SlimSAM masks converted; physical calibration and stable geometry IDs applied.")
             validate_svg_safety(svg)
             guidance = json.loads(GUIDANCE.read_text(encoding="utf-8"))
             state["companion"] = build_companion_worksheet(
@@ -667,6 +874,9 @@ def studio() -> None:
             )
             state["iteration"] += 1
             state["svg"] = svg
+            state["geometry_initial_svg"] = svg
+            state["geometry_history"] = []
+            state["geometry_selected_id"] = None
             state["svg_valid"] = report.valid
             (work_dir / f"slimsam-{state['iteration']}.svg").write_text(svg, encoding="utf-8")
             show_svg(svg)
@@ -825,6 +1035,7 @@ def studio() -> None:
                 analysis_report={}, analysis_preview=None, analysis_image=None,
                 reviewed_labels=[], manual_prompts=[], companion=None,
                 mask_labels=[], mask_masks=[], mask_initial=[], mask_initial_labels=[], mask_history=[],
+                geometry_initial_svg=None, geometry_history=[], geometry_selected_id=None,
             )
             render_manual_prompts()
             show_original(path)
@@ -1103,6 +1314,9 @@ def studio() -> None:
                 companion_button.disable()
                 validation = ui.column().props(
                     'role="region" aria-label="SVG structural validation report"'
+                ).classes("w-full")
+                geometry_frame = ui.column().props(
+                    'role="region" aria-label="Tactile geometry editing controls"'
                 ).classes("w-full")
         with ui.card().classes("w-full"):
             ui.label("LLM processing and feedback").classes("text-h6").props(
