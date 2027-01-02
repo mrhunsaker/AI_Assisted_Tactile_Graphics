@@ -3,8 +3,10 @@ import asyncio
 import base64
 import json
 import mimetypes
+import io
 import shutil
 import tempfile
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +29,7 @@ from app.label_editor import (
     export_reviewed_labels,
     remove_label,
     update_label,
+    validate_label,
 )
 from app.lifecycle import can_download_svg, operation_status_message
 from app.llm import generate_svg
@@ -39,6 +42,13 @@ from app.mask_editor import (
 )
 from app.output_profiles import apply_output_calibration, build_output_config
 from app.preprocess import analyze_figure
+from app.project_store import (
+    MAX_ARCHIVE_BYTES as MAX_PROJECT_ARCHIVE_BYTES,
+    ProjectArchiveError,
+    build_project_archive,
+    load_project_archive,
+    new_revision,
+)
 from app.semantic import analyze_semantics
 from app.slimsam import generate_slimsam_svg, render_slimsam_masks
 from app.svg_safety import validate_svg_safety
@@ -113,6 +123,7 @@ def studio() -> None:
             "title": "", "overview": "", "long_description": "",
             "reading_order": "", "key_entries": "", "tactile_conventions": "",
         },
+        "project_revisions": [], "project_shared_assets": {},
     }
 
     def cleanup_workspace() -> None:
@@ -125,6 +136,489 @@ def studio() -> None:
 
     class ClientDisconnected(Exception):
         """Stop an operation when its browser client disconnects."""
+
+    def _mask_assets(prefix: str, masks: list) -> tuple[list[str | None], dict[str, bytes]]:
+        """Encode editable masks as bounded grayscale PNG assets."""
+        refs: list[str | None] = []
+        assets: dict[str, bytes] = {}
+        for index, mask in enumerate(masks):
+            if mask is None:
+                refs.append(None)
+                continue
+            import numpy as np
+
+            binary = np.asarray(mask, dtype=bool)
+            if binary.ndim != 2 or binary.size > 50_000_000:
+                raise ValueError("Project masks must be two-dimensional and no larger than 50 megapixels.")
+            name = f"{prefix}_{index:03d}.png"
+            buffer = io.BytesIO()
+            Image.fromarray(binary.astype("uint8") * 255).save(buffer, format="PNG")
+            assets[name] = buffer.getvalue()
+            refs.append(name)
+        return refs, assets
+
+    def _capture_project_snapshot() -> tuple[dict, dict[str, bytes]]:
+        """Capture all durable session data without serializing live UI objects or paths."""
+        if state["original"] is None or state["name"] is None:
+            raise ValueError("Upload a source figure before saving a project.")
+        source_name = Path(state["name"]).name
+        if source_name != state["name"] or len(source_name) > 255:
+            raise ValueError("The source filename is not safe to store in a project.")
+        assets: dict[str, bytes] = {}
+        source_asset = "source" + Path(source_name).suffix.lower()
+        assets[source_asset] = Path(state["original"]).read_bytes()
+        analysis_asset = None
+        if state.get("analysis_image") is not None:
+            analysis_asset = "analysis.png"
+            assets[analysis_asset] = Path(state["analysis_image"]).read_bytes()
+        preview_asset = None
+        if state.get("analysis_preview") is not None:
+            preview_asset = "preview.png"
+            assets[preview_asset] = Path(state["analysis_preview"]).read_bytes()
+
+        mask_refs, mask_assets = _mask_assets("mask_current", state["mask_masks"])
+        assets.update(mask_assets)
+        initial_refs, initial_assets = _mask_assets("mask_initial", state["mask_initial"])
+        assets.update(initial_assets)
+        history = []
+        for index, (masks, labels) in enumerate(state["mask_history"][-30:]):
+            refs, history_assets = _mask_assets(f"mask_history_{index:02d}", masks)
+            assets.update(history_assets)
+            history.append({"mask_refs": refs, "labels": labels})
+
+        output_config = current_output_config()
+        snapshot = {
+            "source_name": source_name,
+            "source_asset": source_asset,
+            "analysis_image_asset": analysis_asset,
+            "analysis_preview_asset": preview_asset,
+            "iteration": int(state["iteration"]),
+            "svg": state["svg"],
+            "analysis_report": state["analysis_report"],
+            "reviewed_labels": state["reviewed_labels"],
+            "manual_prompts": state["manual_prompts"],
+            "mask_labels": state["mask_labels"],
+            "mask_refs": mask_refs,
+            "mask_initial_refs": initial_refs,
+            "mask_initial_labels": state["mask_initial_labels"],
+            "mask_history": history,
+            "geometry_initial_svg": state["geometry_initial_svg"],
+            "geometry_history": state["geometry_history"][-30:],
+            "geometry_selected_id": state["geometry_selected_id"],
+            "ueb_grade": state["ueb_grade"],
+            "companion": state["companion"],
+            "companion_metadata": state["companion_metadata"],
+            "output_config": output_config,
+            "initial_instructions": initial.value or "",
+            "refinement_instructions": feedback.value or "",
+            "prompt_preview": prompt_preview.value or "",
+        }
+        project = {
+            "state": snapshot,
+            "provenance": {
+                "application": "AI-Assisted Tactile Graphics Studio",
+                "schema_version": 1,
+                "saved_at": datetime.now(timezone.utc).isoformat(),
+                "provider": settings.provider,
+                "model": settings.model,
+                "generation_iteration": int(state["iteration"]),
+            },
+        }
+        return project, assets
+
+    def _decode_mask_refs(refs: Any, assets: dict[str, bytes], expected_size: tuple[int, int] | None) -> list:
+        if not isinstance(refs, list) or len(refs) > 200:
+            raise ValueError("Project mask references are invalid or exceed 200 slots.")
+        masks = []
+        for name in refs:
+            if name is None:
+                masks.append(None)
+                continue
+            if not isinstance(name, str) or name not in assets:
+                raise ValueError("A project mask asset is missing.")
+            try:
+                with Image.open(io.BytesIO(assets[name])) as image:
+                    image.load()
+                    if image.mode not in {"1", "L"}:
+                        image = image.convert("L")
+                    if expected_size is not None and image.size != expected_size:
+                        raise ValueError("A project mask does not match the normalized source dimensions.")
+                    import numpy as np
+
+                    masks.append(np.asarray(image, dtype="uint8").copy() > 0)
+            except (OSError, ValueError) as exc:
+                raise ValueError(f"Could not decode project mask {name!r}: {exc}") from exc
+        return masks
+
+    def _restore_project(project: dict, assets: dict[str, bytes]) -> None:
+        """Validate and restore a project snapshot; never trust archived paths or SVG validity."""
+        from app.output_profiles import build_output_config
+
+        snapshot = project.get("state")
+        if not isinstance(snapshot, dict):
+            raise ValueError("Project state is missing.")
+        source_name = snapshot.get("source_name")
+        source_asset = snapshot.get("source_asset")
+        if (
+            not isinstance(source_name, str) or Path(source_name).name != source_name
+            or "\\" in source_name or len(source_name) > 255
+            or Path(source_name).suffix.lower() not in ALLOWED_SUFFIXES
+            or not isinstance(source_asset, str) or source_asset not in assets
+        ):
+            raise ValueError("Project source filename or asset reference is invalid.")
+        raw = assets[source_asset]
+        if len(raw) > MAX_UPLOAD_BYTES:
+            raise ValueError("Project source exceeds the 20 MB upload limit.")
+        upload_error = validate_upload(raw, Path(source_name).suffix.lower())
+        if upload_error:
+            raise ValueError(f"Project source failed validation: {upload_error}")
+        if Path(source_name).suffix.lower() == ".svg":
+            validate_svg_safety(raw.decode("utf-8-sig"))
+
+        output = snapshot.get("output_config")
+        if not isinstance(output, dict):
+            raise ValueError("Project output settings are missing.")
+        output_config = build_output_config(
+            paper_size=output.get("paper_size", "letter"),
+            device_profile=output.get("device_profile", "swell"),
+            index_braille_size_mm=output.get("index_braille_size_mm") or 2.5,
+            viewplus_braille_standard=output.get("viewplus_braille_standard") or "American Library of Congress",
+            margin_x_mm=output.get("page_margin_x_mm"),
+            margin_y_mm=output.get("page_margin_y_mm"),
+            calibration_scale_x_pct=output.get("calibration_scale_x_pct", 100),
+            calibration_scale_y_pct=output.get("calibration_scale_y_pct", 100),
+            calibration_offset_x_mm=output.get("calibration_offset_x_mm", 0),
+            calibration_offset_y_mm=output.get("calibration_offset_y_mm", 0),
+            minimum_feature_spacing_mm=output.get("minimum_feature_spacing_mm"),
+            braille_dot_pitch_mm=output.get("braille_dot_pitch_mm", 2.5),
+            braille_dot_radius_mm=output.get("braille_dot_radius_mm", 0.72),
+            braille_cell_pitch_mm=output.get("braille_cell_pitch_mm", 6.2),
+        )
+
+        analysis_name = snapshot.get("analysis_image_asset")
+        preview_name = snapshot.get("analysis_preview_asset")
+        analysis_path = None
+        preview_path = None
+        if analysis_name is not None:
+            if not isinstance(analysis_name, str) or analysis_name not in assets:
+                raise ValueError("Project normalized analysis image is missing.")
+            try:
+                with Image.open(io.BytesIO(assets[analysis_name])) as image:
+                    image.verify()
+                with Image.open(io.BytesIO(assets[analysis_name])) as image:
+                    if image.width < 1 or image.height < 1 or image.width * image.height > 50_000_000:
+                        raise ValueError("Project analysis image exceeds the 50-megapixel limit.")
+                    image.load()
+            except (OSError, Image.DecompressionBombError) as exc:
+                raise ValueError(f"Project analysis image is invalid: {exc}") from exc
+            analysis_path = work_dir / "project-analysis.png"
+            analysis_path.write_bytes(assets[analysis_name])
+        if preview_name is not None:
+            if not isinstance(preview_name, str) or preview_name not in assets:
+                raise ValueError("Project analysis preview is missing.")
+            try:
+                with Image.open(io.BytesIO(assets[preview_name])) as image:
+                    image.verify()
+            except (OSError, Image.DecompressionBombError) as exc:
+                raise ValueError(f"Project analysis preview is invalid: {exc}") from exc
+            preview_path = work_dir / "project-preview.png"
+            preview_path.write_bytes(assets[preview_name])
+
+        report = snapshot.get("analysis_report", {})
+        if not isinstance(report, dict):
+            raise ValueError("Project analysis report must be an object.")
+        labels = snapshot.get("reviewed_labels", [])
+        if not isinstance(labels, list) or len(labels) > 200:
+            raise ValueError("Project reviewed labels are invalid or exceed 200 entries.")
+        if labels and analysis_path is None:
+            raise ValueError("Project labels require a normalized raster analysis image.")
+        if analysis_path is not None:
+            with Image.open(analysis_path) as image:
+                width, height = image.size
+            normalized_labels = []
+            for index, item in enumerate(labels):
+                if not isinstance(item, dict):
+                    raise ValueError(f"Project label {index + 1} is invalid.")
+                normalized = validate_label(
+                    **{key: item.get(key) for key in ("text", "x", "y", "width", "height")},
+                    image_width=width,
+                    image_height=height,
+                    confidence=item.get("confidence"),
+                    accepted=item.get("accepted", True),
+                    region_id=item.get("region_id"),
+                    source=item.get("source", "ocr"),
+                )
+                for key in ("id", "ueb_grade", "ueb_table", "ueb_unicode", "braille_ascii", "quad"):
+                    if key in item:
+                        value = item[key]
+                        if key == "ueb_grade" and value not in (1, 2):
+                            raise ValueError("Project label contains an unsupported UEB grade.")
+                        if key in {"id", "ueb_table", "ueb_unicode", "braille_ascii"} and (
+                            not isinstance(value, str) or len(value) > 2000
+                        ):
+                            raise ValueError(f"Project label field {key!r} is invalid.")
+                        normalized[key] = value
+                normalized_labels.append(normalized)
+            labels = normalized_labels
+
+        prompts = snapshot.get("manual_prompts", [])
+        if not isinstance(prompts, list) or len(prompts) > 500:
+            raise ValueError("Project manual prompts are invalid or exceed 500 entries.")
+        if prompts and analysis_path is None:
+            raise ValueError("Project manual prompts require a normalized raster image.")
+        if analysis_path is not None:
+            with Image.open(analysis_path) as image:
+                width, height = image.size
+            for item in prompts:
+                if not isinstance(item, dict) or item.get("kind") not in {"positive", "negative", "box"}:
+                    raise ValueError("Project contains an invalid manual segmentation prompt.")
+                region = item.get("region")
+                if not isinstance(region, str) or not region.strip() or len(region) > 120:
+                    raise ValueError("Project prompt region names must contain 1–120 characters.")
+                keys = ("x1", "y1", "x2", "y2") if item["kind"] == "box" else ("x", "y")
+                try:
+                    coords = [float(item[key]) for key in keys]
+                except (KeyError, TypeError, ValueError) as exc:
+                    raise ValueError("Project prompt coordinates are invalid.") from exc
+                if not all(value.is_integer() for value in coords):
+                    raise ValueError("Project prompt coordinates must be integer pixels.")
+                if item["kind"] == "box":
+                    x1, y1, x2, y2 = coords
+                    if not (0 <= x1 < x2 <= width and 0 <= y1 < y2 <= height):
+                        raise ValueError("Project prompt box lies outside the normalized image.")
+                elif not (0 <= coords[0] < width and 0 <= coords[1] < height):
+                    raise ValueError("Project prompt point lies outside the normalized image.")
+
+        if len(snapshot.get("mask_labels", [])) > 200:
+            raise ValueError("Project contains too many mask labels.")
+        mask_labels = snapshot.get("mask_labels", [])
+        initial_labels = snapshot.get("mask_initial_labels", [])
+        if not isinstance(mask_labels, list) or not isinstance(initial_labels, list):
+            raise ValueError("Project mask labels are invalid.")
+        expected_size = None
+        if analysis_path is not None:
+            with Image.open(analysis_path) as image:
+                expected_size = image.size
+        mask_refs = snapshot.get("mask_refs", [])
+        masks = _decode_mask_refs(mask_refs, assets, expected_size)
+        initial_masks = _decode_mask_refs(snapshot.get("mask_initial_refs", []), assets, expected_size)
+        if len(masks) != len(mask_labels) or len(initial_masks) != len(initial_labels):
+            raise ValueError("Project mask counts do not match their region labels.")
+        history_data = snapshot.get("mask_history", [])
+        if not isinstance(history_data, list) or len(history_data) > 30:
+            raise ValueError("Project mask history is invalid.")
+        mask_history = []
+        for entry in history_data:
+            if not isinstance(entry, dict) or not isinstance(entry.get("labels"), list):
+                raise ValueError("Project mask history entry is invalid.")
+            historical_masks = _decode_mask_refs(entry.get("mask_refs"), assets, expected_size)
+            if len(historical_masks) != len(entry["labels"]):
+                raise ValueError("Project mask history counts do not match.")
+            mask_history.append((historical_masks, entry["labels"]))
+
+        iteration = snapshot.get("iteration", 0)
+        if isinstance(iteration, bool) or not isinstance(iteration, int) or not 0 <= iteration <= 100000:
+            raise ValueError("Project generation iteration is invalid.")
+        grade = snapshot.get("ueb_grade", 1)
+        if grade not in (1, 2):
+            raise ValueError("Project UEB grade must be 1 or 2.")
+        metadata = snapshot.get("companion_metadata", {})
+        metadata_keys = {"title", "overview", "long_description", "reading_order", "key_entries", "tactile_conventions"}
+        if not isinstance(metadata, dict) or set(metadata) != metadata_keys:
+            raise ValueError("Project accessible companion metadata is incomplete.")
+        limits = {"title": 200, "overview": 4000, "long_description": 20000,
+                  "reading_order": 20000, "key_entries": 20000, "tactile_conventions": 20000}
+        if any(not isinstance(metadata[key], str) or len(metadata[key]) > limit for key, limit in limits.items()):
+            raise ValueError("Project accessible companion metadata contains invalid text.")
+        for key in ("initial_instructions", "refinement_instructions", "prompt_preview"):
+            value = snapshot.get(key, "")
+            limit = 60000 if key == "prompt_preview" else 20000
+            if not isinstance(value, str) or len(value) > limit:
+                raise ValueError(f"Project {key.replace('_', ' ')} is invalid.")
+        svg = snapshot.get("svg")
+        if svg is not None:
+            if not isinstance(svg, str) or len(svg.encode("utf-8")) > MAX_UPLOAD_BYTES:
+                raise ValueError("Project SVG is invalid or exceeds the 20 MB limit.")
+            validate_svg_safety(svg)
+        geometry_initial = snapshot.get("geometry_initial_svg")
+        if geometry_initial is not None:
+            if not isinstance(geometry_initial, str) or len(geometry_initial.encode("utf-8")) > MAX_UPLOAD_BYTES:
+                raise ValueError("Project geometry baseline is invalid.")
+            validate_svg_safety(geometry_initial)
+        geometry_history = snapshot.get("geometry_history", [])
+        if not isinstance(geometry_history, list) or len(geometry_history) > 30:
+            raise ValueError("Project geometry history is invalid.")
+        for previous_svg in geometry_history:
+            if not isinstance(previous_svg, str) or len(previous_svg.encode("utf-8")) > MAX_UPLOAD_BYTES:
+                raise ValueError("Project geometry history contains an invalid SVG.")
+            validate_svg_safety(previous_svg)
+
+        source_path = work_dir / ("project-source" + Path(source_name).suffix.lower())
+        source_path.write_bytes(raw)
+        state.update(
+            original=source_path, name=source_name, iteration=iteration, svg=svg,
+            svg_valid=False, analysis_report=report, analysis_preview=preview_path,
+            analysis_image=analysis_path, preprocessing=False, reviewed_labels=labels,
+            manual_prompts=prompts, mask_labels=mask_labels, mask_masks=masks,
+            mask_initial=initial_masks, mask_initial_labels=initial_labels,
+            mask_history=mask_history, geometry_initial_svg=geometry_initial,
+            geometry_history=geometry_history, geometry_selected_id=snapshot.get("geometry_selected_id"),
+            ueb_grade=grade, companion=snapshot.get("companion"),
+            companion_document=None, companion_document_issues=[], companion_parity_issues=[],
+            companion_metadata=metadata,
+        )
+        paper_size.value = output_config["paper_size"]
+        device_profile.value = output_config["device_profile"]
+        index_braille_size.value = output_config["index_braille_size_mm"] or 2.5
+        viewplus_braille_standard.value = output_config["viewplus_braille_standard"] or "American Library of Congress"
+        margin_x.value = output_config["page_margin_x_mm"]
+        margin_y.value = output_config["page_margin_y_mm"]
+        calibration_scale_x.value = output_config["calibration_scale_x_pct"]
+        calibration_scale_y.value = output_config["calibration_scale_y_pct"]
+        calibration_offset_x.value = output_config["calibration_offset_x_mm"]
+        calibration_offset_y.value = output_config["calibration_offset_y_mm"]
+        minimum_feature_spacing.value = output_config["minimum_feature_spacing_mm"]
+        braille_dot_pitch.value = output_config["braille_dot_pitch_mm"]
+        braille_dot_radius.value = output_config["braille_dot_radius_mm"]
+        index_braille_size.set_visibility(output_config["device_profile"] == "index_basic_d_v5")
+        viewplus_braille_standard.set_visibility(output_config["device_profile"] == "viewplus_delta")
+        initial.value = snapshot.get("initial_instructions", "")
+        feedback.value = snapshot.get("refinement_instructions", "")
+        prompt_preview.value = snapshot.get("prompt_preview", "")
+
+        show_original(source_path)
+        render_manual_prompts()
+        show_analysis()
+        render_mask_editor()
+        if svg is not None:
+            guidance = json.loads(GUIDANCE.read_text(encoding="utf-8"))
+            state["svg_valid"] = False
+            refresh_accessible_companion_document(svg, figure_number=max(1, iteration))
+            report = validate_tactile_svg(
+                svg, svg_name=f"restored-project-{iteration}.svg", standards=guidance,
+                companion_text=state["companion_document"] or state["companion"],
+                output_config=output_config,
+            )
+            state["svg_valid"] = report.valid
+            refresh_accessible_companion_document(svg, figure_number=max(1, iteration))
+            show_svg(svg)
+            validation.clear()
+            with validation:
+                ui.label("Restored project validation").classes("text-subtitle1")
+                ui.badge("No detected errors" if report.valid else "Errors detected",
+                         color="positive" if report.valid else "negative")
+                ui.label(f"{report.error_count} errors · {report.warning_count} warnings")
+                ui.code(json.dumps(report.to_dict(), indent=2), language="json").classes("w-full")
+        else:
+            state["svg_valid"] = False
+            output_frame.clear()
+            validation.clear()
+        for control, key in (
+            (companion_title_input, "title"), (companion_overview_input, "overview"),
+            (companion_long_description_input, "long_description"),
+            (companion_reading_order_input, "reading_order"),
+            (companion_key_input, "key_entries"), (companion_conventions_input, "tactile_conventions"),
+        ):
+            control.value = metadata[key]
+        companion_button.set_enabled(bool(state["companion"]))
+        if svg is not None and can_download_svg(svg, state["svg_valid"]) and not state["companion_parity_issues"]:
+            download_button.enable()
+        else:
+            download_button.disable()
+        if state["companion_document"] and not state["companion_document_issues"] and state["svg_valid"]:
+            companion_document_button.enable()
+        else:
+            companion_document_button.disable()
+        refine_button.set_enabled(svg is not None)
+        generate_button.set_enabled(True)
+        slimsam_button.set_enabled(analysis_path is not None)
+        semantic_button.set_enabled(analysis_path is not None)
+        announce(f"Restored project {source_name} · iteration {iteration}. Revalidated the saved SVG before enabling downloads.")
+
+    def refresh_project_revision_controls() -> None:
+        if "project_revision_select" not in locals() and "project_revision_select" not in globals():
+            return
+        options = {
+            str(index): f"{item.get('label', f'Revision {index + 1}')} · {item.get('created_at', '')}"
+            for index, item in enumerate(state["project_revisions"])
+        }
+        project_revision_select.options = options
+        project_revision_select.value = next(iter(options), None)
+        project_revision_select.update()
+        restore_revision_button.set_enabled(bool(options))
+
+    def save_project() -> None:
+        if state["busy"] or state["preprocessing"] or state["semantic_busy"]:
+            report_error("Wait for all processing to finish before saving a project.")
+            return
+        try:
+            project, assets = _capture_project_snapshot()
+            revision_assets = {name: content for name, content in assets.items() if name.startswith("mask_")}
+            revision = new_revision(
+                project, revision_assets,
+                label=f"Iteration {state['iteration']} · {state['name']}",
+            )
+            revisions = [*state["project_revisions"], revision][-20:]
+            archive = build_project_archive(project, assets, revisions)
+            state["project_revisions"] = revisions
+            state["project_shared_assets"] = {
+                name: content for name, content in assets.items() if not name.startswith("mask_")
+            }
+            refresh_project_revision_controls()
+            filename = f"{Path(state['name']).stem or 'tactile-project'}.tactileproj"
+            ui.download(archive, filename)
+            announce(f"Saved project archive with {len(revisions)} revision(s) · {len(archive):,} bytes.")
+        except (OSError, ValueError, ProjectArchiveError) as exc:
+            report_error(f"Project could not be saved: {exc}")
+
+    async def on_project_upload(event) -> None:
+        if state["busy"] or state["preprocessing"] or state["semantic_busy"]:
+            report_error("Wait for current processing to finish before loading a project.")
+            return
+        state["preprocessing"] = True
+        generate_button.disable()
+        slimsam_button.disable()
+        semantic_button.disable()
+        try:
+            raw = await event.file.read()
+            if state["cleanup_pending"]:
+                raise ClientDisconnected
+            loaded = load_project_archive(raw)
+            shared_assets = {
+                name: content for name, content in loaded["assets"].items()
+                if not name.startswith("mask_")
+            }
+            _restore_project(loaded["project"], loaded["assets"])
+            state["project_revisions"] = loaded["revisions"]
+            state["project_shared_assets"] = shared_assets
+            refresh_project_revision_controls()
+            announce(f"Loaded project archive with {len(state['project_revisions'])} saved revision(s).")
+        except ClientDisconnected:
+            pass
+        except (OSError, ValueError, ProjectArchiveError) as exc:
+            if not state["cleanup_pending"]:
+                report_error(f"Project archive rejected: {exc}")
+        finally:
+            state["preprocessing"] = False
+            if state["cleanup_pending"]:
+                shutil.rmtree(work_dir, ignore_errors=True)
+            elif state["original"] is not None:
+                generate_button.enable()
+                if state["analysis_image"] is not None:
+                    slimsam_button.enable()
+                    semantic_button.enable()
+
+    def restore_selected_revision() -> None:
+        try:
+            if project_revision_select.value is None:
+                raise ValueError("Load or save a project before restoring a revision.")
+            index = int(project_revision_select.value)
+            revision = state["project_revisions"][index]
+            assets = {**state["project_shared_assets"], **revision["assets"]}
+            _restore_project(revision["project"], assets)
+            announce(f"Restored {revision.get('label', f'Revision {index + 1}')}. Save the project to record this as a new revision.")
+        except (IndexError, KeyError, TypeError, ValueError) as exc:
+            report_error(f"Could not restore project revision: {exc}")
 
     def announce(message: str) -> None:
         if state["cleanup_pending"]:
