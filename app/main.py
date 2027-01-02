@@ -2360,6 +2360,8 @@ def studio() -> None:
                 )
             finally:
                 state["preprocessing"] = False
+                if state["cleanup_pending"]:
+                    shutil.rmtree(work_dir, ignore_errors=True)
             render_batch_pages()
         result = page.get("result", {})
         state.update(
