@@ -62,3 +62,34 @@ def test_pdf_reports_optional_dependency_when_unavailable(monkeypatch):
     monkeypatch.setattr(builtins, "__import__", without_fitz)
     with pytest.raises(InputFormatError, match="optional PDF extra"):
         decode_input_pages(b"%PDF-1.7", "document.pdf")
+
+
+
+def test_batch_processing_preserves_order_settings_and_isolates_page_failures():
+    from app.input_formats import process_batch
+
+    frames = [Image.new("RGB", (8, 8), color) for color in ("red", "blue")]
+    raw = raster_bytes(frames, "TIFF")
+
+    def processor(page, settings):
+        if page.index == 0:
+            raise RuntimeError("simulated page failure")
+        return (page.index, settings.get("scale"))
+
+    results = process_batch(
+        [("two-pages.tiff", raw)], processor,
+        page_settings={0: {"scale": 1}, 1: {"scale": 2}},
+    )
+    assert [item.page_index for item in results] == [0, 1]
+    assert "simulated page failure" in results[0].error
+    assert results[1].result == (1, 2)
+    assert results[1].settings == {"scale": 2}
+
+
+def test_batch_rejects_empty_and_excessive_document_lists():
+    from app.input_formats import process_batch
+
+    with pytest.raises(InputFormatError, match="at least one"):
+        process_batch([], lambda page, settings: None)
+    with pytest.raises(InputFormatError, match="at most 50"):
+        process_batch([("bad.png", b"x")] * 51, lambda page, settings: None)
