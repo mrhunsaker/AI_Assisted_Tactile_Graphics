@@ -27,7 +27,9 @@ test("workspace controls expose accessible names", async ({ page }) => {
   await expect(uploaderHeaders).toHaveCount(2);
   await expect(uploaderHeaders.nth(0)).toBeHidden();
   await expect(uploaderHeaders.nth(1)).toBeHidden();
-  await expect(page.getByRole("group", { name: "Load tactile project archive" })).toHaveCount(1);
+  await page.getByText("Persistent project and revision history").click();
+  await expect(page.getByRole("group", { name: "Load tactile project archive" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Choose project archive" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Choose image file" })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Initial instructions" })).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Refinement instructions" })).toBeVisible();
