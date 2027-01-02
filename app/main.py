@@ -13,7 +13,10 @@ from typing import Any
 from nicegui import ui
 from PIL import Image
 
-from app.batch_workflow import expand_batch_documents, update_page_result
+from app.batch_workflow import (
+    MAX_BATCH_DOCUMENTS, MAX_BATCH_PAGES, MAX_BATCH_SOURCE_BYTES,
+    expand_batch_documents, update_page_result,
+)
 from app.companion import build_companion_worksheet
 from app.companion_document import (
     build_accessible_companion_document,
@@ -127,6 +130,7 @@ def studio() -> None:
         "project_revisions": [], "project_shared_assets": {},
         "generation_provenance": None,
         "batch_pages": [], "batch_errors": [], "active_batch_index": None,
+        "batch_document_count": 0, "batch_source_bytes": 0,
     }
 
     def cleanup_workspace() -> None:
@@ -747,6 +751,8 @@ def studio() -> None:
             companion_document=None, companion_document_issues=[], companion_parity_issues=[],
             companion_metadata=metadata, generation_provenance=generation_provenance,
             batch_pages=restored_batch_pages, batch_errors=batch_errors, active_batch_index=None,
+            batch_document_count=len({page["source_name"] for page in restored_batch_pages}),
+            batch_source_bytes=sum(Path(page["source_path"]).stat().st_size for page in restored_batch_pages),
         )
         render_batch_pages()
         paper_size.value = output_config["paper_size"]
@@ -2076,7 +2082,15 @@ def studio() -> None:
             raw = await event.file.read()
             if state["cleanup_pending"]:
                 raise ClientDisconnected
+            if state["batch_document_count"] >= MAX_BATCH_DOCUMENTS:
+                raise ValueError(f"A batch may contain at most {MAX_BATCH_DOCUMENTS} source documents.")
+            if state["batch_source_bytes"] + len(raw) > MAX_BATCH_SOURCE_BYTES:
+                raise ValueError(f"The combined batch exceeds the {MAX_BATCH_SOURCE_BYTES // 1_000_000} MB source-data limit.")
             expansion = expand_batch_documents([(filename, raw)])
+            if len(state["batch_pages"]) + len(expansion.pages) > MAX_BATCH_PAGES:
+                raise ValueError(f"A batch may contain at most {MAX_BATCH_PAGES} expanded pages.")
+            state["batch_document_count"] += 1
+            state["batch_source_bytes"] += len(raw)
             for error in expansion.errors:
                 state["batch_errors"].append(f"{error.source_name}: {error.error}")
             for page in expansion.pages:
