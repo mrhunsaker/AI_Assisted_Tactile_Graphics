@@ -80,7 +80,13 @@ def _validate_project(project: Any, *, label: str) -> dict[str, Any]:
 
 def _write_entry(archive: zipfile.ZipFile, name: str, content: bytes) -> None:
     info = zipfile.ZipInfo(name)
-    info.compress_type = zipfile.ZIP_DEFLATED
+    suffix = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+    already_compressed = suffix in {"png", "jpg", "jpeg", "bmp", "webp"}
+    compressed_size = len(zlib.compress(content, level=6)) if content and not already_compressed else len(content)
+    high_ratio = bool(content) and compressed_size > 0 and len(content) / compressed_size > 200
+    info.compress_type = (
+        zipfile.ZIP_STORED if already_compressed or high_ratio else zipfile.ZIP_DEFLATED
+    )
     info.external_attr = (stat.S_IFREG | 0o600) << 16
     archive.writestr(info, content)
 
