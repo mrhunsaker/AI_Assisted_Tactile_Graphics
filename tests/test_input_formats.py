@@ -3,11 +3,7 @@ from io import BytesIO
 import pytest
 from PIL import Image
 
-from app.input_formats import (
-    InputFormatError,
-    MAX_DOCUMENT_PAGES,
-    decode_input_pages,
-)
+from app.input_formats import InputFormatError, decode_input_pages
 
 
 def raster_bytes(frames, fmt):
@@ -54,13 +50,13 @@ def test_pdf_reports_optional_dependency_when_unavailable(monkeypatch):
     import builtins
     original = builtins.__import__
 
-    def without_fitz(name, *args, **kwargs):
-        if name == "fitz":
+    def without_pdfium(name, *args, **kwargs):
+        if name == "pypdfium2":
             raise ImportError("not installed")
         return original(name, *args, **kwargs)
 
-    monkeypatch.setattr(builtins, "__import__", without_fitz)
-    with pytest.raises(InputFormatError, match="optional PDF extra"):
+    monkeypatch.setattr(builtins, "__import__", without_pdfium)
+    with pytest.raises(InputFormatError, match="pypdfium2"):
         decode_input_pages(b"%PDF-1.7", "document.pdf")
 
 
@@ -93,3 +89,19 @@ def test_batch_rejects_empty_and_excessive_document_lists():
         process_batch([], lambda page, settings: None)
     with pytest.raises(InputFormatError, match="at most 50"):
         process_batch([("bad.png", b"x")] * 51, lambda page, settings: None)
+
+
+def test_pdf_single_page_renders_when_pdfium_is_installed(tmp_path):
+    pdfium = pytest.importorskip("pypdfium2")
+    document = pdfium.PdfDocument.new()
+    document.new_page(width=72, height=72)
+    path = tmp_path / "one-page.pdf"
+    document.save(str(path))
+    document.close()
+
+    pages = decode_input_pages(path.read_bytes(), path.name)
+    assert len(pages) == 1
+    assert pages[0].name == "one-page-page-001.png"
+    with Image.open(BytesIO(pages[0].png_bytes)) as image:
+        assert image.format == "PNG"
+        assert image.size == (150, 150)

@@ -41,6 +41,8 @@ jobs:
             --ignore-vuln PYSEC-2026-4406
       - run: uv run python -m compileall -q app validate_tactile_svg.py
       - run: uv run pytest -q
+      - name: Smoke-test optional PDFium rendering
+        run: uv run --with "pypdfium2>=5,<6" pytest -q tests/test_input_formats.py::test_pdf_single_page_renders_when_pdfium_is_installed
       - run: uv run ruff check app validate_tactile_svg.py tests
 
   dependency-resolution:
