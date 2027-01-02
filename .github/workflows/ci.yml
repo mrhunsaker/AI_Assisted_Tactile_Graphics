@@ -55,6 +55,19 @@ jobs:
       - run: uv sync --locked --extra cpu --dry-run
       - run: uv sync --locked --extra rocm --dry-run
 
+  ueb-reference:
+    name: Liblouis UEB translation reference vectors
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v7
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - name: Install pinned optional UEB runtime and tables
+        run: uv pip install --python .venv/bin/python -r requirements-ueb.txt
+      - run: uv run pytest -q tests/test_ueb_reference.py
+
   node:
     name: Node XML validator checks
     runs-on: ubuntu-latest
