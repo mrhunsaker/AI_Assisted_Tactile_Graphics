@@ -221,6 +221,31 @@ def studio() -> None:
             assets[companion_document_asset] = state["companion_document"].encode("utf-8")
 
         output_config = current_output_config()
+        batch_page_entries = []
+        batch_asset_bytes = 0
+        for index, page in enumerate(state["batch_pages"]):
+            source_ref = f"batch_source_{index:03d}.png"
+            source_bytes = Path(page["source_path"]).read_bytes()
+            batch_asset_bytes += len(source_bytes)
+            if batch_asset_bytes > 150_000_000:
+                raise ValueError("Batch page assets exceed the 150 MB project persistence limit.")
+            assets[source_ref] = source_bytes
+            result = page.get("result", {})
+            svg_ref = None
+            if result.get("svg") is not None:
+                svg_ref = f"batch_svg_{index:03d}.svg"
+                svg_bytes = result["svg"].encode("utf-8")
+                batch_asset_bytes += len(svg_bytes)
+                if batch_asset_bytes > 150_000_000:
+                    raise ValueError("Batch page assets exceed the 150 MB project persistence limit.")
+                assets[svg_ref] = svg_bytes
+            batch_page_entries.append({
+                "source_name": page["source_name"], "page_index": page["page_index"],
+                "page_name": page["page_name"], "width": page["width"], "height": page["height"],
+                "source_asset": source_ref, "settings": page.get("settings", {}),
+                "svg_asset": svg_ref, "svg_valid": bool(result.get("svg_valid", False)),
+                "iteration": int(result.get("iteration", 0)), "provenance": result.get("provenance"),
+            })
         snapshot = {
             "source_name": source_name,
             "source_asset": source_asset,
@@ -248,7 +273,7 @@ def studio() -> None:
             "refinement_instructions": feedback.value or "",
             "prompt_preview": prompt_preview.value or "",
             "generation_provenance": state["generation_provenance"],
-            "batch_pages": [],
+            "batch_pages": batch_page_entries,
             "batch_errors": state["batch_errors"][:100],
         }
         project = {
