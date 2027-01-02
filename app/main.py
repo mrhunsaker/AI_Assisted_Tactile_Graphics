@@ -207,6 +207,11 @@ def studio() -> None:
         if state.get("svg") is not None:
             state["svg_valid"] = False
             download_button.disable()
+            companion_document_button.disable()
+            companion_document_status.text = (
+                "Reviewed labels or UEB settings changed. Regenerate the SVG before exporting its companion document."
+            )
+            companion_document_status.update()
             announce("Reviewed labels or UEB settings changed. Regenerate the SVG before downloading.")
 
     def refresh_accessible_companion_document(
