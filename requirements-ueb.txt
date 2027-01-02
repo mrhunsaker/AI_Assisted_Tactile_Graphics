@@ -2,3 +2,4 @@
 # louis-py bundles the pure-Rust louis-rs engine; the tables extra supplies
 # the Liblouis translation/display tables. LGPL-2.1-or-later.
 louis-py[tables]==0.3.0
+louis-tables==0.4.4
