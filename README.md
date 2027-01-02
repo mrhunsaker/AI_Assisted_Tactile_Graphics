@@ -29,7 +29,7 @@ A local-first NiceGUI studio for creating, inspecting, refining, and exporting I
 5. Optionally runs Florence-2 locally for unverified region descriptions and approximate boxes. This is a separate user-triggered analysis action, not OCR or segmentation.
 6. Offers two distinct output routes: configured LLM-based SVG generation/refinement, or explicit local SlimSAM raster segmentation and SVG assembly.
 7. Applies the same SVG active-content safety gate and Python structural validator to outputs from both routes.
-8. Provides a shared physical page/device profile, SVG preview, validation report, editable SVG download, and companion transcription-review worksheet.
+8. Provides a shared physical page/device profile, SVG preview, validation report, editable SVG download, UEB review worksheet, and a complete accessible HTML companion document with a long description and reading order.
 
 ## Processing pipeline
 
@@ -108,7 +108,7 @@ Both output routes pass through the same checks:
 3. Structural errors disable SVG download; warnings alone do not. The candidate can remain available for inspection or refinement.
 4. A clean report is not proof of semantic correctness, braille accuracy, physical clearance, tactile readability, or standards compliance.
 
-The companion worksheet is a transcription-review aid populated from accepted OCR labels. It does not auto-transcribe braille and is not an emboss-ready companion document.
+The Markdown UEB worksheet preserves reviewed source labels and draft translations for a qualified transcriber. The separate HTML companion document includes an overview, long description, explicit reading order, key/legend entries, tactile conventions, reviewed labels, and the Braille sequences present in the SVG. Its completeness and saved-translation parity are checked before export. Neither document certifies BANA compliance or replaces qualified review and physical proofing.
 
 ## Quick start
 
