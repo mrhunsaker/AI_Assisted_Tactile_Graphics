@@ -38,9 +38,9 @@ from app.preprocess import analyze_figure
 from app.semantic import analyze_semantics
 from app.slimsam import generate_slimsam_svg, render_slimsam_masks
 from app.svg_safety import validate_svg_safety
+from app.ueb import translate_reviewed_labels
 from app.uploads import ALLOWED_SUFFIXES, MAX_UPLOAD_BYTES, validate_upload
 from app.validator import validate_tactile_svg
-from app.ueb import translate_reviewed_labels
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDANCE = ROOT / "prompts" / "generate-tactile-graphics-standards.json"
@@ -102,7 +102,7 @@ def studio() -> None:
         "reviewed_labels": [], "manual_prompts": [], "semantic_busy": False, "companion": None, "cleanup_pending": False,
         "mask_labels": [], "mask_masks": [], "mask_initial": [], "mask_initial_labels": [], "mask_history": [],
         "geometry_initial_svg": None, "geometry_history": [], "geometry_selected_id": None,
-        "ueb_grade": 1,
+        "ueb_grade": 1, "ueb_preview_labels": {},
     }
 
     def cleanup_workspace() -> None:
@@ -186,6 +186,17 @@ def studio() -> None:
             report_error(str(exc))
             show_analysis()
 
+    def refresh_companion_worksheet() -> None:
+        if state.get("companion") is None or state.get("name") is None:
+            return
+        state["companion"] = build_companion_worksheet(
+            source_name=state["name"],
+            figure_number=max(1, state["iteration"]),
+            labels=export_reviewed_labels(state["reviewed_labels"]),
+            ueb_grade=state["ueb_grade"],
+        )
+        companion_button.enable()
+
     def change_ueb_grade(grade: int | str) -> None:
         try:
             if grade not in (1, 2, "1", "2"):
@@ -194,6 +205,7 @@ def studio() -> None:
             for label in state["reviewed_labels"]:
                 for key in ("ueb_grade", "ueb_table", "ueb_unicode", "braille_ascii"):
                     label.pop(key, None)
+            refresh_companion_worksheet()
             show_analysis()
             announce(f"UEB grade changed to Grade {state['ueb_grade']}; prior translations were cleared.")
         except ValueError as exc:
@@ -207,6 +219,7 @@ def studio() -> None:
             state["reviewed_labels"] = translate_reviewed_labels(
                 state["reviewed_labels"], state["ueb_grade"]
             )
+            refresh_companion_worksheet()
             show_analysis()
             translated = sum(
                 1 for item in state["reviewed_labels"]
@@ -255,6 +268,7 @@ def studio() -> None:
             cv_status = cv_report.get("status", "not run")
             ocr_status = report.get("ocr", {}).get("status", "not run")
             labels = state["reviewed_labels"]
+            state["ueb_preview_labels"] = {}
             ui.label(
                 f"Computer vision: {cv_status} · "
                 f"Line segments: {len(cv_report.get('line_segments', []))} · "
@@ -322,14 +336,15 @@ def studio() -> None:
                             label="Associated semantic region",
                             on_change=lambda event, i=index: edit_reviewed_label(i, region_id=event.value or None),
                         ).classes("w-full")
-                        if item.get("ueb_unicode"):
-                            ui.label(
-                                f"UEB Grade {item['ueb_grade']} · {item.get('ueb_table', '')}"
-                            ).classes("text-caption")
-                            ui.label(f"Unicode Braille: {item['ueb_unicode']}").classes("text-body2")
-                            ui.label(f"Braille ASCII: {item.get('braille_ascii', '')}").classes("text-body2")
-                        else:
-                            ui.label("No UEB translation saved for this label.").classes("text-caption")
+                        preview_text = (
+                            f"UEB Grade {item['ueb_grade']} · {item.get('ueb_table', '')}\n"
+                            f"Unicode Braille: {item['ueb_unicode']}\n"
+                            f"Braille ASCII: {item.get('braille_ascii', '')}"
+                            if item.get("ueb_unicode")
+                            else "No UEB translation saved for this label."
+                        )
+                        preview = ui.label(preview_text).classes("text-body2 whitespace-pre-wrap")
+                        state["ueb_preview_labels"][index] = preview
             else:
                 ui.label("No OCR labels were detected. Add labels manually below.").classes("text-caption")
             if state["analysis_image"] is not None:
@@ -1100,7 +1115,7 @@ def studio() -> None:
                 reviewed_labels=[], manual_prompts=[], companion=None,
                 mask_labels=[], mask_masks=[], mask_initial=[], mask_initial_labels=[], mask_history=[],
                 geometry_initial_svg=None, geometry_history=[], geometry_selected_id=None,
-                ueb_grade=1,
+                ueb_grade=1, ueb_preview_labels={},
             )
             render_manual_prompts()
             show_original(path)
