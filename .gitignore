@@ -226,3 +226,6 @@ __marimo__/
 .DS_Store
 uploads/
 outputs/
+
+# Reproducibly generated evaluation fixture images
+evaluation/generated/
