@@ -66,6 +66,14 @@ jobs:
       - run: uv sync --locked
       - name: Install pinned optional UEB runtime and tables
         run: uv pip install --python .venv/bin/python -r requirements-ueb.txt
+      - name: Audit the optional UEB dependency set
+        run: |
+          uv run --with pip-audit pip-audit --skip-editable \
+            --ignore-vuln CVE-2026-137940 \
+            --ignore-vuln PYSEC-2026-4403 \
+            --ignore-vuln PYSEC-2026-4404 \
+            --ignore-vuln PYSEC-2026-4405 \
+            --ignore-vuln PYSEC-2026-4406
       - run: uv run pytest -q tests/test_ueb_reference.py
 
   node:
