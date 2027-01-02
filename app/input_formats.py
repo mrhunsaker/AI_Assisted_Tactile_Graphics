@@ -105,7 +105,7 @@ def _decode_pdf(raw: bytes, filename: str) -> list[InputPage]:
         import fitz
     except ImportError as exc:
         raise InputFormatError(
-            "PDF input requires the optional PDF extra. Install it into the app environment, for example: uv pip install PyMuPDF"
+            "PDF input requires PyMuPDF. Install it into the app environment, for example: uv pip install PyMuPDF"
         ) from exc
 
     pages: list[InputPage] = []
