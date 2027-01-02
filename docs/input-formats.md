@@ -7,7 +7,7 @@ The decoder in `app.input_formats` supports JPG/JPEG, PNG, BMP, WebP, TIFF, and 
 - Maximum source document: 100 MB in the decoder (the current web upload control retains its 20 MB per-file limit).
 - Maximum pages per document: 100.
 - Maximum decoded pixels per page: 40 million.
-- Maximum decoded pixels across one document: 200 million.
+- Maximum decoded pixels across one document: 80 million.
 - Maximum source documents in a batch: 50.
 - Maximum expanded pages in a batch: 500.
 - Maximum aggregate source bytes in one batch expansion: 250 MB.
