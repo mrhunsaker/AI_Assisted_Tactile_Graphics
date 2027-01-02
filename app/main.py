@@ -705,6 +705,7 @@ def studio() -> None:
         generate_button.disable()
         slimsam_button.disable()
         semantic_button.disable()
+        announce("Preparing a versioned project archive.")
         try:
             project, assets = _capture_project_snapshot()
             revision_assets = {
@@ -739,9 +740,14 @@ def studio() -> None:
             else:
                 if state["original"] is not None:
                     generate_button.enable()
+                else:
+                    generate_button.disable()
                 if state["analysis_image"] is not None:
                     slimsam_button.enable()
                     semantic_button.enable()
+                else:
+                    slimsam_button.disable()
+                    semantic_button.disable()
 
     async def on_project_upload(event) -> None:
         if state["busy"] or state["preprocessing"] or state["semantic_busy"]:
