@@ -100,13 +100,17 @@ def validate_companion_content(
         issues.append(str(exc))
         return issues
 
-    normalized_svg_runs = {
-        "".join(run["braille"].split()) for run in runs
-    }
+    normalized_svg_runs = "".join(
+        char for run in runs for char in run["braille"]
+        if char != "\u2800" and not char.isspace()
+    )
     for index, label in enumerate(labels, start=1):
         translation = label.get("ueb_unicode")
         if label.get("accepted", True) and isinstance(translation, str) and translation:
-            normalized = "".join(translation.split())
+            normalized = "".join(
+                char for char in translation
+                if char != "\u2800" and not char.isspace()
+            )
             if normalized not in normalized_svg_runs:
                 issues.append(
                     f"Reviewed label {index} ({str(label.get('text', ''))[:60]!r}) has a saved UEB translation "
