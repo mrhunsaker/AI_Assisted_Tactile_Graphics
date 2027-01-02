@@ -18,6 +18,8 @@
 
 A local-first NiceGUI studio for creating, inspecting, refining, and exporting Inkscape-editable SVG tactile-graphics drafts with AI assistance and explicit human review.
 
+> **Privacy default:** `PRIVACY_MODE=local_only` is the default and blocks hosted LLM providers. Prompts, source images, OCR/analysis data, and SVG content are routed only to a loopback Ollama service when using the LLM route. Use a genuinely local Ollama model to keep student FERPA-protected information on the computer. Hosted OpenAI, Anthropic/Claude, Gemini, or OpenRouter processing requires the explicit `PRIVACY_MODE=provider` opt-in and must not be used for protected student information. See [privacy.md](privacy.md) for the full payload inventory and data-flow diagram.
+
 > **Important:** This project is an authoring and review aid. A generated SVG, a successful structural validation report, and the companion worksheet do not certify BANA compliance, correct UEB transcription, tactile readability, or embosser suitability. Qualified review and physical test embossing remain necessary.
 
 ## What the application does
