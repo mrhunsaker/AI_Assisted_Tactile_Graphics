@@ -6,7 +6,7 @@ import json
 import mimetypes
 import shutil
 import tempfile
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -42,8 +42,8 @@ from app.mask_editor import (
 )
 from app.output_profiles import apply_output_calibration, build_output_config
 from app.preprocess import analyze_figure
+from app.project_store import MAX_ARCHIVE_BYTES as MAX_PROJECT_ARCHIVE_BYTES
 from app.project_store import (
-    MAX_ARCHIVE_BYTES as MAX_PROJECT_ARCHIVE_BYTES,
     ProjectArchiveError,
     build_project_archive,
     load_project_archive,
@@ -238,7 +238,7 @@ def studio() -> None:
             "provenance": {
                 "application": "AI-Assisted Tactile Graphics Studio",
                 "schema_version": 1,
-                "saved_at": datetime.now(timezone.utc).isoformat(),
+                "saved_at": datetime.now(UTC).isoformat(),
                 "provider": settings.provider,
                 "model": settings.model,
                 "generation_iteration": int(state["iteration"]),
@@ -282,7 +282,7 @@ def studio() -> None:
 
         snapshot = project.get("state")
         if not isinstance(snapshot, dict):
-            raise ValueError("Project state is missing.")
+            raise TypeError("Project state must be an object.")
         source_name = snapshot.get("source_name")
         source_asset = snapshot.get("source_asset")
         if (
@@ -303,7 +303,7 @@ def studio() -> None:
 
         output = snapshot.get("output_config")
         if not isinstance(output, dict):
-            raise ValueError("Project output settings are missing.")
+            raise TypeError("Project output settings must be an object.")
         output_config = build_output_config(
             paper_size=output.get("paper_size", "letter"),
             device_profile=output.get("device_profile", "swell"),
@@ -360,7 +360,7 @@ def studio() -> None:
 
         report = snapshot.get("analysis_report", {})
         if not isinstance(report, dict):
-            raise ValueError("Project analysis report must be an object.")
+            raise TypeError("Project analysis report must be an object.")
         for key in ("computer_vision", "ocr", "semantic"):
             if key in report and not isinstance(report[key], dict):
                 raise ValueError(f"Project analysis report section {key!r} is invalid.")
@@ -2102,7 +2102,7 @@ def studio() -> None:
                         "Save project archive",
                         on_click=save_project,
                     ).props("color=secondary")
-                    project_upload = ui.upload(
+                    ui.upload(
                         on_upload=on_project_upload,
                         auto_upload=True,
                         max_file_size=MAX_PROJECT_ARCHIVE_BYTES,
