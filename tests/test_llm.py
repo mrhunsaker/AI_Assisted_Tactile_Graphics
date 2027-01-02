@@ -9,6 +9,7 @@ from PIL import Image
 from app import llm
 from app.llm import prepare_provider_image
 
+
 def test_provider_image_is_bounded_jpeg_and_original_is_unchanged(tmp_path: Path):
     source = tmp_path / "source.png"
     Image.new("RGBA", (3000, 1500), (10, 20, 30, 100)).save(source)
