@@ -20,3 +20,22 @@ def test_port_override_is_preserved(monkeypatch):
         check=True, capture_output=True, text=True, env=__import__("os").environ.copy(),
     )
     assert result.stdout.strip() == "8765"
+
+
+def test_privacy_mode_defaults_to_local_only():
+    assert Settings.__dataclass_fields__["privacy_mode"].default == "local_only"
+
+
+def test_privacy_mode_rejects_unknown_value_in_fresh_process():
+    import os
+    import subprocess
+    import sys
+
+    env = os.environ.copy()
+    env["PRIVACY_MODE"] = "unknown"
+    result = subprocess.run(
+        [sys.executable, "-c", "from app.config import Settings; Settings().validate()"],
+        capture_output=True, text=True, env=env,
+    )
+    assert result.returncode != 0
+    assert "PRIVACY_MODE must be local_only or provider" in result.stderr
