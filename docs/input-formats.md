@@ -13,7 +13,7 @@ The decoder in `app.input_formats` supports JPG/JPEG, PNG, BMP, WebP, TIFF, and 
 - Maximum aggregate source bytes in one batch expansion: 250 MB.
 - Maximum batch page assets retained in a project archive: 150 MB.
 - PDF rasterization: 150 DPI.
-- Password-protected or repaired PDFs are rejected.
+- Password-protected PDFs that cannot be opened without a password are rejected. Malformed PDFs rejected by PDFium are reported as input errors.
 
 PDF support uses PyMuPDF, which is an optional runtime dependency. Install it into the application environment with `uv pip install PyMuPDF`. The project lockfile does not yet declare a dedicated PDF extra; that dependency-lock update remains an explicit follow-up rather than an unverified lockfile edit.
 
