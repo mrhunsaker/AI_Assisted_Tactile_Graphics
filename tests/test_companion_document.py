@@ -142,3 +142,16 @@ def test_line_and_description_limits_are_enforced():
     assert any("Title must be 200 characters" in issue for issue in issues)
     assert any("Overview must be 4,000 characters" in issue for issue in issues)
     assert any("Long description must be 20,000 characters" in issue for issue in issues)
+
+
+def test_extract_svg_braille_runs_from_slimsam_vector_metadata():
+    svg = SVG.replace(
+        '<text id="label-heart" aria-label="Heart abbreviation">⠓⠂</text>',
+        '<g id="braille-label-1" data-braille-text="⠓⠂"><circle cx="1" cy="1" r="1"/></g>',
+    )
+    runs = extract_svg_braille_runs(svg)
+    assert runs[0] == {
+        "id": "braille-label-1",
+        "aria_label": "",
+        "braille": "⠓⠂",
+    }
