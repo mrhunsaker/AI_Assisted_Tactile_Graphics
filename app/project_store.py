@@ -187,7 +187,8 @@ def load_project_archive(raw: bytes) -> dict[str, Any]:
             ):
                 raise ProjectArchiveError("Project archive contains an unsafe file path.")
             mode = (info.external_attr >> 16) & 0xFFFF
-            if stat.S_ISLNK(mode) or (mode and not stat.S_ISREG(mode)):
+            file_type = stat.S_IFMT(mode)
+            if file_type not in {0, stat.S_IFREG}:
                 raise ProjectArchiveError("Project archive may not contain links or special files.")
             if info.flag_bits & 0x1:
                 raise ProjectArchiveError("Encrypted project archive entries are not supported.")
