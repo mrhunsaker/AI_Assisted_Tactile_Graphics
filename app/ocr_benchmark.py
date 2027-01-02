@@ -47,7 +47,7 @@ def benchmark_manifest(manifest_path: Path) -> dict[str, Any]:
     totals = {"expected_tokens": 0, "predicted_tokens": 0, "matched_tokens": 0}
     for entry in entries:
         if not isinstance(entry, dict) or not isinstance(entry.get("image"), str):
-            raise ValueError("Each benchmark sample must name an image path.")
+            raise TypeError("Each benchmark sample must name an image path.")
         image_path = (manifest_path.parent / entry["image"]).resolve()
         if not image_path.is_relative_to(manifest_path.parent.resolve()) or not image_path.is_file():
             raise ValueError("Benchmark image path must exist beneath the manifest directory.")
