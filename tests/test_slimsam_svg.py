@@ -321,8 +321,8 @@ def test_braille_placement_avoids_component_mask_bounds():
     assert match is not None
     assert 65 < float(match.group(1)) < 95
 
-def test_non_ascii_digit_is_reported_as_unsupported_braille_input():
-    with pytest.raises(ValueError, match="Unsupported Braille character"):
+def test_non_braille_unicode_is_rejected_in_vector_renderer():
+    with pytest.raises(ValueError, match="Expected Unicode Braille"):
         _braille_cells("x²")
 
 
@@ -409,3 +409,16 @@ def test_manual_prompt_rejects_negative_only_region():
 def test_manual_prompt_rejects_invalid_box():
     with pytest.raises(ValueError, match="ordered"):
         _manual_prompt_regions([{"kind": "box", "region": "Lake", "x1": 30, "y1": 30, "x2": 10, "y2": 40}], 100, 80)
+
+
+def test_slimsAM_does_not_invent_braille_for_untranslated_labels():
+    pytest.importorskip("cv2")
+    np = pytest.importorskip("numpy")
+    from PIL import Image
+
+    image = Image.new("RGB", (100, 50), "white")
+    labels = [{"text": "untranslated source", "x": 4, "y": 4, "width": 30, "height": 8}]
+    svg = _svg_from_masks(image, labels, [None])
+    assert 'id="braille-labels"' in svg
+    assert 'id="braille-label-1"' not in svg
+    assert '<circle id="braille-label-' not in svg
