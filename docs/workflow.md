@@ -72,6 +72,10 @@ Every detected candidate is initially checked as accepted in the UI. This is a c
 
 Only accepted labels whose text is not empty are passed as the explicit reviewed-label list. The full analysis report is also supplied as advisory context on the LLM route, so excluding a candidate does not erase the raw report. The model is instructed to treat source text as untrusted literal content, not instructions.
 
+### Optional UEB translation
+
+After reviewing source labels, the user may explicitly select UEB Grade 1 or Grade 2 and translate accepted labels with the optional Liblouis runtime. Each reviewed label stores its original text, selected table/grade, Unicode Braille cells, and Braille ASCII. Editing the source text or acceptance state invalidates the saved translation. The LLM route receives the saved Unicode cells as structured data; SlimSAM renders vector dots only from those cells. Untranslated labels are not assigned Braille dots by SlimSAM. Translation is a draft and must be checked by a qualified transcriber; see [Installation](installation.md) and the [UEB translation guide](user-guide.md#ueb-translation-review).
+
 ### Optional semantic review
 
 After raster preprocessing, the user may explicitly select **Run local semantic region analysis**. This loads Florence-2 Base FT through Transformers and PyTorch, then runs dense-region captioning on the normalized image. The result is appended to the local analysis report as up to 100 unverified descriptions and approximate pixel boxes. OCR overlap hints are calculated from box geometry only; they do not confirm that a printed label names a region. The semantic report is advisory context for a later LLM generation request. It does not automatically add tactile labels, Braille, keys, or SVG geometry. See [Semantic diagram understanding](semantic-understanding.md).
@@ -120,7 +124,7 @@ The LLM response is streamed into the progress panel and SVG markup is extracted
 
 SlimSAM is a separate, explicit route for raster input. It does not call LiteLLM and is not run during upload or the default LLM workflow. After the user selects **Run SlimSAM Conversion**, the app loads the pinned model locally, derives point prompts from detected leader-tip candidates and foreground points around in-figure labels, computes image embeddings, evaluates candidate masks, filters them, and assembles editable SVG geometry.
 
-The masks are not semantic object identities. OCR boxes and leader-line heuristics are imperfect and can produce missing, merged, or unrelated masks. Output geometry and preliminary braille dots require careful human review. See [SlimSAM conversion](slimsam.md).
+The masks are not semantic object identities. OCR boxes and leader-line heuristics are imperfect and can produce missing, merged, or unrelated masks. Output geometry requires careful human review. Braille dots are generated only from explicitly reviewed UEB translations; no preliminary character mapping is used. See [SlimSAM conversion](slimsam.md).
 
 ## 5. Shared SVG safety and export decision
 
@@ -132,7 +136,7 @@ Both routes use the same post-generation checks:
 4. The report is displayed. Structural errors disable SVG download; warnings alone do not.
 5. The candidate remains available for inspection or refinement even when structural errors prevent export.
 
-The companion worksheet is generated from accepted, non-empty OCR labels. It contains source text, confidence, analysis-image coordinates, and blank transcription fields. It is a draft for a qualified transcriber, not a braille transcription or emboss-ready companion document.
+The companion worksheet is generated from accepted, non-empty labels. It contains source text, confidence, analysis-image coordinates, and, when available, the selected UEB grade, Unicode Braille, and Braille ASCII. Translations are unverified drafts; the worksheet is not a certified transcription or emboss-ready companion document.
 
 Before production, inspect the SVG in Inkscape, verify transcription and keys, confirm physical dimensions and clearances, and test-emboss with tactile-reader evaluation.
 

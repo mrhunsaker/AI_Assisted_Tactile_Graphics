@@ -133,3 +133,31 @@ def test_label_limit_is_enforced():
             image_width=10,
             image_height=10,
         )
+
+
+def test_text_or_acceptance_changes_invalidate_saved_ueb_translation():
+    label = {
+        "id": "label-1",
+        "text": "artery",
+        "x": 1, "y": 2, "width": 30, "height": 10,
+        "accepted": True,
+        "ueb_grade": 2,
+        "ueb_table": "en-ueb-g2.ctb",
+        "ueb_unicode": "⠜⠞⠑⠗⠽",
+        "braille_ascii": "ARTY",
+    }
+    moved = update_label(
+        [label], 0, {"x": 3},
+        image_width=100, image_height=50,
+    )[0]
+    assert moved["ueb_unicode"] == label["ueb_unicode"]
+    edited = update_label(
+        [label], 0, {"text": "vein"},
+        image_width=100, image_height=50,
+    )[0]
+    assert "ueb_unicode" not in edited
+    excluded = update_label(
+        [label], 0, {"accepted": False},
+        image_width=100, image_height=50,
+    )[0]
+    assert "ueb_unicode" not in excluded

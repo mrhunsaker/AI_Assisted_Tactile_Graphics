@@ -84,6 +84,9 @@ def update_label(
         source=updated.get("source", "ocr"),
     )
     validated = {**updated, **validated}
+    if set(changes).intersection({"text", "accepted"}):
+        for key in ("ueb_grade", "ueb_table", "ueb_unicode", "braille_ascii"):
+            validated.pop(key, None)
     if set(changes).intersection({"x", "y", "width", "height"}):
         x, y = validated["x"], validated["y"]
         right, bottom = x + validated["width"], y + validated["height"]

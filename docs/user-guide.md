@@ -33,6 +33,19 @@ Coordinates are pixels in the normalized analysis image, not necessarily the ori
 
 Only accepted, non-empty labels are passed as the explicit reviewed-label list to LLM generation, SlimSAM, semantic overlap analysis, and the companion transcription worksheet. Raw analysis findings remain advisory context and may still be present in the analysis report.
 
+### UEB translation review
+
+The label editor includes an explicit **UEB transcription grade** selector and **Translate accepted labels to UEB** action. Install the optional translator as described in [Installation](installation.md). Translation is not automatic during upload or generation.
+
+1. Verify the exact source text and acceptance status of each label.
+2. Select **UEB Grade 1 — uncontracted** or **UEB Grade 2 — contracted**. Grade changes clear any prior translations.
+3. Select **Translate accepted labels to UEB** to produce both Unicode Braille patterns and six-dot Braille ASCII using the selected Liblouis UEB table.
+4. Review each result against the original figure and applicable transcription guidance. Editing source text or acceptance status invalidates that label's saved translation.
+5. Generate the SVG. The LLM receives the reviewed translation as advisory structured data and is instructed not to retranslate it. SlimSAM converts the saved Unicode cells directly into editable vector dots. A label without a saved UEB translation receives no Braille dots in the SlimSAM route.
+6. Download the companion worksheet to review source text, selected grade, Unicode Braille, and Braille ASCII.
+
+The translator does not decide whether Grade 1 or Grade 2 is appropriate for a particular context. It does not replace qualified proofreading, BANA review, key/abbreviation policy, or physical test embossing. The optional bindings are beta; consult the [Liblouis documentation](https://liblouis.io/documentation/liblouis/) and the [louis-py project](https://github.com/liblouis/louis-py).
+
 ### Optional semantic region analysis
 
 For raster uploads, select **Run local semantic region analysis** to run Florence-2 on the normalized image. This is an explicit action and is not run automatically during upload. The first run may download the model and its custom Transformers implementation from Hugging Face and can use substantial memory and CPU time. The image is processed locally by this stage.
@@ -58,7 +71,7 @@ For raster input, the configured model must accept images. For SVG input, the so
 
 SlimSAM is a separate, opt-in local segmentation route for raster uploads. It does not call the configured LLM provider and is not run during upload or the default LLM generation workflow. Install it with the `slimsam` extra and the selected PyTorch backend (`rocm` on a compatible AMD Linux host, or `cpu` for CPU inference), then select **Run SlimSAM Conversion**. The checkpoint is loaded lazily on the first button press and cached for the process. See [SlimSAM conversion](slimsam.md) for its point-prompt strategy, model pin, and limitations.
 
-The resulting masks and vector geometry are a starting point for review, not verified object segmentation. Inspect every region and label, and treat any generated braille as preliminary uncontracted English mapping rather than complete UEB transcription.
+The resulting masks and vector geometry are a starting point for review, not verified object segmentation. Inspect every region and label, and Braille dots are generated only from explicitly saved UEB translations; untranslated labels remain without Braille. See the UEB translation review workflow above.
 
 ## 6. Inspect the generated result
 
@@ -98,7 +111,7 @@ If generation fails, the previously stored SVG remains available. A new upload r
 Download the generated SVG only after it passes the active-content safety gate and has no structural validation errors. Warnings remain visible but do not automatically block download. Treat every output as a draft until reviewed in Inkscape and physically test-embossed.
 
 ### Companion transcription worksheet
-The worksheet lists accepted OCR labels, confidence estimates, and analysis-image coordinates. It includes fields for a qualified transcriber to complete UEB, Braille ASCII, expanded text, and production checks.
+The worksheet lists accepted labels, confidence estimates, and analysis-image coordinates. When available, it includes the selected UEB grade, machine-generated Unicode Braille, and Braille ASCII. All translations remain drafts for qualified human review; untranslated labels are clearly marked.
 
 The worksheet is deliberately not auto-transcribed, not emboss-ready, and not a substitute for a full companion embossing document.
 

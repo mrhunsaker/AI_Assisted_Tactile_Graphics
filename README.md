@@ -95,9 +95,9 @@ The default route uses LiteLLM with the configured Ollama, OpenAI, Anthropic, Ge
 
 ### Output route B: local SlimSAM
 
-SlimSAM is a separate, explicit route for raster figures only. It does not call LiteLLM or run automatically during upload or default generation. When the user selects **Run SlimSAM Conversion**, the pinned SlimSAM checkpoint and processor are loaded lazily and cached. The implementation derives point prompts from detected leader-tip candidates and foreground points around in-figure labels, computes image embeddings, evaluates and filters masks, then assembles editable SVG paths, leader lines, print labels, and preliminary braille-dot geometry.
+SlimSAM is a separate, explicit route for raster figures only. It does not call LiteLLM or run automatically during upload or default generation. When the user selects **Run SlimSAM Conversion**, the pinned SlimSAM checkpoint and processor are loaded lazily and cached. The implementation derives point prompts from detected leader-tip candidates and foreground points around in-figure labels, computes image embeddings, evaluates and filters masks, then assembles editable SVG paths, leader lines, print labels, and (when supplied) vector Braille dots from reviewed UEB Unicode translations.
 
-SlimSAM masks are not semantic object identities. Prompt heuristics and OCR geometry can be wrong, and output may omit, merge, or misidentify regions. The current braille mapping is preliminary uncontracted English for a limited character set, not a complete UEB translator. Inspect every result and have all braille verified by a qualified transcriber. See [SlimSAM conversion](docs/slimsam.md).
+SlimSAM masks are not semantic object identities. Prompt heuristics and OCR geometry can be wrong, and output may omit, merge, or misidentify regions. Braille dots are emitted only from explicitly translated, accepted labels using Liblouis UEB Grade 1 or Grade 2 tables; labels without a saved translation receive no Braille dots. Every translation remains a draft for qualified proofreading, not BANA certification. Install the optional translator with `uv pip install -r requirements-ueb.txt` after `uv sync`. See [UEB translation and SlimSAM conversion](docs/slimsam.md).
 
 ### Shared output safety and validation
 
@@ -185,7 +185,7 @@ Preview locally with `uv sync --extra docs`, then `uv run mkdocs serve` or `uv r
 - OCR confidence, OpenCV geometry, Florence-2 descriptions, OCR overlap hints, and SlimSAM masks are model or geometry suggestions, not verified facts.
 - OCR boxes refer to the normalized analysis image, not necessarily the original pixel grid.
 - The SVG safety gate is not a complete sanitizer; structural validation checks only an implemented subset of SVG/tactile requirements.
-- The default LLM workflow does not generate Braille. SlimSAM's limited mapping is not complete UEB and must be corrected by a qualified transcriber.
+- UEB translation is explicit and opt-in. The LLM receives saved UEB Unicode cells as structured review data; SlimSAM emits vector dots only from those saved cells. Neither route certifies transcription. A qualified transcriber must verify grade, indicators, context, technical notation, Braille ASCII, and final tactile layout.
 - The OCR benchmark measures case-insensitive word-set overlap, not ordering, duplicate occurrences, or bounding-box localization. No broad accuracy claim is made without representative labelled data.
 - No automated result certifies BANA compliance, tactile readability, or embosser suitability. Review in Inkscape, verify transcription and geometry, physically test-emboss, and evaluate with tactile readers.
 

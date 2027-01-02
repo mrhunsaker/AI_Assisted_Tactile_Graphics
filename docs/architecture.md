@@ -2,7 +2,7 @@
 
 ## 1. System purpose and boundaries
 
-The application is a single-process NiceGUI web application. It coordinates local image analysis, optional local model inference, a configured LLM provider through LiteLLM, SVG safety checks, structural validation, and downloads. It is an authoring and review aid—not a drawing editor, braille transcription engine, embosser driver, or standards-certification system.
+The application is a single-process NiceGUI web application. It coordinates local image analysis, optional local model inference, a configured LLM provider through LiteLLM, SVG safety checks, structural validation, and downloads. It is an authoring and review aid—not a complete drawing editor, qualified transcription service, embosser driver, or standards-certification system.
 
 The browser UI is implemented in `app/main.py`. Each browser page invocation creates a temporary workspace and session-local state. There is no database, user account system, project persistence service, or background job queue.
 
@@ -48,7 +48,7 @@ flowchart LR
 | `app/validator.py` | Re-exports the Python validator API | Thin adapter |
 | `validate_tactile_svg.py` | Standalone Python structural and approximate geometry checks | Machine-checkable subset only |
 | `validate-tactile-svg.ts` | Node XML-oriented validator | Different rule coverage from Python |
-| `app/companion.py` | Creates a transcription-review worksheet from accepted labels | Does not transcribe braille |
+| `app/ueb.py` | Translates explicitly accepted source labels with Liblouis UEB Grade 1/2 tables into Unicode Braille and Braille ASCII | Optional beta runtime; output requires qualified proofreading |\n| `app/companion.py` | Creates a transcription-review worksheet with source labels and any saved UEB draft translations | Does not certify transcription or production readiness |
 | `app/ocr_benchmark.py` | Evaluates OCR text overlap on a local labelled manifest | No localization or production-quality metric |
 
 ## 3. End-to-end data flow
@@ -151,6 +151,7 @@ A page creates a temporary workspace and a state dictionary containing:
 | `preprocessing` | Whether upload or explicit semantic analysis is active |
 | `reviewed_labels` | OCR candidate text, confidence, geometry and accepted flag |
 | `companion` | Latest companion worksheet text |
+| `ueb_grade` | Explicitly selected UEB Grade 1 or Grade 2 for the current session |
 
 The upload handler rejects replacement while preprocessing or generation is active. A new accepted upload resets the generated SVG, iteration, OCR review and companion worksheet. Refinement is enabled only after an SVG exists. A failed generation does not increment the iteration or replace the previously stored SVG.
 

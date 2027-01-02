@@ -57,7 +57,20 @@ For CPU-only inference, replace `--extra rocm` with `--extra cpu`. SlimSAM is lo
 
 The `rocm` and `cpu` extras are mutually exclusive. Use uv for these model extras so the explicit PyTorch wheel sources in `pyproject.toml` are honored; pip does not read `tool.uv.sources`.
 
-## 4. AMD ROCm and CPU-only model runtimes
+## 4. Optional UEB translation
+
+The studio can translate accepted labels using Liblouis UEB Grade 1 or Grade 2 tables. This route is optional and is installed separately from the core/vision/model dependencies:
+
+~~~bash
+# Run after the desired uv sync command
+uv pip install -r requirements-ueb.txt
+~~~
+
+The pinned `louis-py` 0.3.0 package bundles the pure-Rust `louis-rs` translator and installs `louis-tables` 0.4.4 through its `tables` extra. The bindings are currently classified as beta. `louis-py` is LGPL-2.1-or-later. The table distribution contains tables under both LGPL-2.1-or-later and LGPL-3.0-or-later; the specific UEB Grade 1, UEB Grade 2, and `en-us-brf.dis` tables used by this feature identify LGPL-2.1-or-later. The distribution includes a GPL-3.0 license text because LGPL-3.0 incorporates that license text; it is not a GPL-3.0-only runtime dependency. This preserves the project's restriction against adding a GPL-3-only implementation dependency. Because this optional package is intentionally not part of the core `uv.lock` dependency graph, rerun the command after a later `uv sync` if the environment removes it. The application reports a clear installation error when the translator is unavailable.
+
+UEB output is a machine-generated draft. A qualified transcriber must review source text, grade selection, contractions, indicators, punctuation, capitalization, numbers, technical notation, Braille ASCII, and final tactile layout. The feature does not certify BANA compliance.
+
+## 5. AMD ROCm and CPU-only model runtimes
 
 The `rocm` extra selects the PyTorch ROCm 6.3 wheel index and ROCm Triton package on Linux. Use Python 3.12.x for this wheel set. ROCm requires a compatible AMD GPU, Linux host, and matching AMD driver/runtime; the Python wheel does not install the host driver stack.
 
@@ -71,7 +84,7 @@ uv run python -c 'import torch; print("HIP runtime:", torch.version.hip); print(
 
 For a working ROCm accelerator, `torch.version.hip` should report the ROCm runtime and `torch.cuda.is_available()` should be `True`. If HIP is absent or no compatible GPU is available, the application uses CPU.
 
-## 5. Configure the environment
+## 6. Configure the environment
 
 Edit `.env`. Example for local Ollama:
 
@@ -88,7 +101,7 @@ For OpenAI, Anthropic, Gemini, or OpenRouter, set `LLM_PROVIDER`, `LLM_MODEL`, a
 
 Do not commit `.env`. The application loads it through python-dotenv. Environment variables supplied by the process environment may also be used.
 
-## 6. Start the application
+## 7. Start the application
 
 ```bash
 uv run tactile-diagram-generator
@@ -96,13 +109,13 @@ uv run tactile-diagram-generator
 
 Open http://127.0.0.1:7572. `HOST` and `PORT` can be changed through environment variables. The default bind address is localhost. Use the installed console entry point; invoking `uv run app/main.py` directly bypasses the project's startup compatibility setup.
 
-## 7. First-run OCR setup
+## 8. First-run OCR setup
 
 The first raster analysis initializes RapidOCR. Model files may be downloaded to RapidOCR's local cache on first use, so initial startup can require network access. Later runs reuse the initialized engine in the application process and cached model files. OCR inference runs locally through ONNX Runtime; the OCR image is not sent to a hosted OCR service.
 
 If the runtime cannot load the package, ONNX Runtime, model files, or inference, the report records the OCR failure and generation may continue using the original figure and other available analysis.
 
-## 8. Build and preview documentation
+## 9. Build and preview documentation
 
 ```bash
 uv sync --extra docs
@@ -114,7 +127,7 @@ uv run zensical build --clean
 
 The repository maintains MkDocs and Zensical configurations. GitHub Actions validates both builds; the Zensical site is deployed to GitHub Pages from `main`.
 
-## 9. Troubleshooting
+## 10. Troubleshooting
 
 | Symptom | Checks |
 |---|---|
@@ -132,7 +145,7 @@ The repository maintains MkDocs and Zensical configurations. GitHub Actions vali
 | Accessibility tests fail | Run `npm run test:a11y` after installing Playwright Chromium with `npx playwright install --with-deps chromium` |
 | Documentation build fails | Run the strict MkDocs and Zensical build commands above and inspect the first reported error |
 
-## 10. Deployment and privacy
+## 11. Deployment and privacy
 
 The application has no built-in login, authorization, multi-tenant project store, TLS termination, or durable storage. The default host is `127.0.0.1` for local use. Do not expose the server to the internet or an untrusted LAN without adding authentication, TLS, reverse-proxy hardening, request controls, and operational monitoring.
 
