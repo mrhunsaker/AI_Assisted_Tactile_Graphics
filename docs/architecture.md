@@ -160,6 +160,7 @@ A page creates a temporary workspace and a state dictionary containing:
 | `companion_parity_issues` | Saved UEB translations not present in the current SVG Braille layer; blocks SVG and HTML export |
 | `project_revisions` | Up to 20 portable revision snapshots, including revision-specific mask and SVG assets | Stored in downloaded project archives; no server-side persistence |
 | `project_shared_assets` | Immutable source and analysis assets shared by revisions during restore | In-memory only; cleared when a new source is uploaded |
+| `generation_provenance` | Original generation route, configured provider/model when applicable, and generation timestamp | Distinct from the environment used later to save or restore the project |
 | `ueb_grade` | Explicitly selected UEB Grade 1 or Grade 2 for the current session |
 
 The upload handler rejects replacement while preprocessing or generation is active. A new accepted upload resets the generated SVG, iteration, OCR review and companion worksheet. Refinement is enabled only after an SVG exists. A failed generation does not increment the iteration or replace the previously stored SVG.
