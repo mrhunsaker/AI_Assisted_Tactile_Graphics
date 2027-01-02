@@ -7,6 +7,7 @@ import json
 import re
 import stat
 import zipfile
+import zlib
 from datetime import datetime, timezone
 from typing import Any
 
@@ -214,13 +215,14 @@ def load_project_archive(raw: bytes) -> dict[str, Any]:
             if path == "manifest.json" or path not in names:
                 raise ProjectArchiveError("Project manifest contains an invalid file reference.")
             if path != "project.json" and not (
-                path.startswith("assets/") or re.fullmatch(r"revisions/\d{2}/project\.json", path)
+                re.fullmatch(r"assets/[A-Za-z0-9][A-Za-z0-9._-]{0,100}", path)
+                or re.fullmatch(r"revisions/\d{2}/project\.json", path)
                 or re.fullmatch(r"revisions/\d{2}/assets/[A-Za-z0-9][A-Za-z0-9._-]{0,100}", path)
             ):
                 raise ProjectArchiveError(f"Project archive contains an unsupported path: {path!r}.")
             try:
                 content = archive.read(path)
-            except (KeyError, zipfile.BadZipFile, RuntimeError) as exc:
+            except (KeyError, zipfile.BadZipFile, RuntimeError, OSError, zlib.error) as exc:
                 raise ProjectArchiveError(f"Could not read project file {path!r}.") from exc
             if len(content) != metadata.get("size") or hashlib.sha256(content).hexdigest() != metadata.get("sha256"):
                 raise ProjectArchiveError(f"Project file {path!r} failed its integrity check.")
