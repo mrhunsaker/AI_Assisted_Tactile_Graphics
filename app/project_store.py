@@ -194,9 +194,8 @@ def load_project_archive(raw: bytes) -> dict[str, Any]:
                 raise ProjectArchiveError("Encrypted project archive entries are not supported.")
             if path == "manifest.json" and info.file_size > MAX_JSON_BYTES:
                 raise ProjectArchiveError("Project manifest exceeds the JSON size limit.")
-            if path.endswith("/project.json") or path == "project.json":
-                if info.file_size > MAX_JSON_BYTES:
-                    raise ProjectArchiveError("Project state JSON exceeds the size limit.")
+            if (path.endswith("/project.json") or path == "project.json") and info.file_size > MAX_JSON_BYTES:
+                raise ProjectArchiveError("Project state JSON exceeds the size limit.")
             if info.file_size > MAX_MEMBER_BYTES and path != "manifest.json":
                 raise ProjectArchiveError(f"Project archive member {path!r} exceeds the per-file limit.")
             if info.compress_size == 0 and info.file_size > 0:
