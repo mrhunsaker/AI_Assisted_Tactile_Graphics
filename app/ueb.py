@@ -48,7 +48,7 @@ def validate_ueb_input(text: Any, grade: Any) -> tuple[str, int]:
     selected_grade = int(grade)
     if not isinstance(text, str):
         raise ValueError("UEB source text must be a string.")
-    source = text.strip()
+    source = " ".join(text.split())
     if not source or len(source) > MAX_LABEL_LENGTH:
         raise ValueError("UEB source text must contain 1–500 characters.")
     if any(ord(char) < 32 and char not in "\t\n\r" for char in source):
