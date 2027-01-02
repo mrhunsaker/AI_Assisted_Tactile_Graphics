@@ -12,8 +12,8 @@ from app.slimsam import (
 )
 
 
-def test_uncontracted_braille_cells_handle_capitals_and_digits():
-    assert _braille_cells("A1") == [(6,), (1,), (3, 4, 5, 6), (1,)]
+def test_ueb_unicode_cells_preserve_capital_and_numeric_indicators():
+    assert _braille_cells("⠠⠁⠼⠁") == [(6,), (1,), (3, 4, 5, 6), (1,)]
 
 
 def test_empty_mask_produces_no_svg_path():
@@ -43,6 +43,7 @@ def test_svg_has_physical_page_and_separate_editable_layers():
     mask[10:40, 20:80] = 1
     labels = [{
         "text": "Cell wall",
+        "ueb_unicode": "⠉⠑⠇⠇⠀⠺⠁⠇⠇",
         "x": 4,
         "y": 4,
         "width": 30,
@@ -154,6 +155,7 @@ def test_generate_slimsam_svg_runs_full_conversion_pipeline_with_mocked_checkpoi
         {"ocr": {"labels": []}},
         reviewed_labels=[{
             "text": "Cell wall",
+            "ueb_unicode": "⠉⠑⠇⠇⠀⠺⠁⠇⠇",
             "x": 5, "y": 5, "width": 25, "height": 8,
         }],
     )
@@ -176,7 +178,7 @@ def test_generate_slimsam_svg_runs_full_conversion_pipeline_with_mocked_checkpoi
 def test_braille_svg_uses_configured_physical_dot_geometry():
     from app.slimsam import _braille_svg
 
-    svg = _braille_svg("a", 10.0, 20.0, 3, dot_pitch_mm=2.34, dot_radius_mm=0.72)
+    svg = _braille_svg("⠁", 10.0, 20.0, 3, dot_pitch_mm=2.34, dot_radius_mm=0.72)
     assert 'cx="10.720" cy="20.720" r="0.720"' in svg
     assert 'id="braille-label-3-cell-0-dot-1"' in svg
     assert svg.count("<circle ") == 1
@@ -185,7 +187,7 @@ def test_braille_svg_uses_configured_physical_dot_geometry():
 def test_braille_svg_advances_cells_and_preserves_blank_spaces():
     from app.slimsam import _braille_svg
 
-    svg = _braille_svg("a b", 0.0, 0.0, 1, cell_pitch_mm=6.2)
+    svg = _braille_svg("⠁ ⠃", 0.0, 0.0, 1, cell_pitch_mm=6.2)
     assert 'cx="0.720"' in svg
     assert 'cx="13.120"' in svg
     assert 'cell-2-dot-1' in svg
@@ -260,7 +262,7 @@ def test_svg_exports_independent_structural_line_layer():
 
 
 def test_unsupported_braille_characters_are_reported_instead_of_silently_dropped():
-    with pytest.raises(ValueError, match="Unsupported Braille character"):
+    with pytest.raises(ValueError, match="Expected Unicode Braille"):
         _braille_cells("Cell ☃")
 
 
@@ -270,7 +272,7 @@ def test_long_braille_labels_wrap_within_physical_page():
     from PIL import Image
 
     image = Image.new("RGB", (100, 50), "white")
-    labels = [{"text": "a" * 40, "x": 4, "y": 4, "width": 30, "height": 8}]
+    labels = [{"text": "source", "ueb_unicode": "⠁" * 40, "x": 4, "y": 4, "width": 30, "height": 8}]
     svg = _svg_from_masks(
         image, labels, [None],
         {"page_width_mm": 70, "page_height_mm": 100, "page_margin_mm": 5},
@@ -286,7 +288,7 @@ def test_braille_layout_fails_instead_of_exporting_off_page():
     from PIL import Image
 
     image = Image.new("RGB", (100, 50), "white")
-    labels = [{"text": "a" * 1000, "x": 4, "y": 4, "width": 30, "height": 8}]
+    labels = [{"text": "source", "ueb_unicode": "⠁" * 1000, "x": 4, "y": 4, "width": 30, "height": 8}]
     with pytest.raises(ValueError, match="cannot fit within the page"):
         _svg_from_masks(
             image, labels, [None],
@@ -309,7 +311,7 @@ def test_braille_placement_avoids_component_mask_bounds():
     image = Image.new("RGB", (100, 50), "white")
     mask = np.zeros((50, 100), dtype=np.uint8)
     mask[25:45, 10:90] = 1
-    labels = [{"text": "a", "x": 4, "y": 4, "width": 30, "height": 8}]
+    labels = [{"text": "a", "ueb_unicode": "⠁", "x": 4, "y": 4, "width": 30, "height": 8}]
     svg = _svg_from_masks(
         image, labels, [mask],
         {"page_width_mm": 70, "page_height_mm": 100, "page_margin_mm": 5},
