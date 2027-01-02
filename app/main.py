@@ -2558,13 +2558,21 @@ def studio() -> None:
                         "Save or load a project to create a revision history."
                     ).props('role="status" aria-live="polite" aria-atomic="true"').classes("text-caption")
                 ui.label("Multipage and batch documents (PDF, TIFF, WebP, and raster images)").classes("text-subtitle2")
-                ui.upload(
+                batch_uploader = ui.upload(
                     on_upload=on_batch_upload, auto_upload=True, multiple=True,
                     max_file_size=MAX_UPLOAD_BYTES,
                 ).props(
                     'multiple accept=".jpg,.jpeg,.png,.bmp,.webp,.tif,.tiff,.pdf" '
                     'role="group" aria-label="Add multipage documents to batch queue"'
                 ).classes("w-full")
+                ui.button("Choose batch documents", color="secondary").on(
+                    "click",
+                    js_handler=f"""() => {{
+                        const root = getElement({batch_uploader.id}).$refs.qRef.$el;
+                        const input = root.querySelector('input[type="file"]');
+                        if (input) input.click();
+                    }}""",
+                )
                 batch_page_select = ui.select(
                     options={}, label="Batch page to edit or generate", on_change=activate_batch_page
                 ).classes("w-full")
