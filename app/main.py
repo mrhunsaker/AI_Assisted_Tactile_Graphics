@@ -714,7 +714,7 @@ def studio() -> None:
             for index, item in enumerate(state["project_revisions"])
         }
         project_revision_select.options = options
-        project_revision_select.value = next(iter(options), None)
+        project_revision_select.value = str(len(options) - 1) if options else None
         project_revision_select.update()
         if options:
             restore_revision_button.enable()
