@@ -87,8 +87,8 @@ def test_local_only_policy_blocks_before_provider_call(tmp_path, monkeypatch):
         return None
 
     monkeypatch.setattr(llm, "acompletion", fake_acompletion)
-    monkeypatch.setattr(llm.settings, "privacy_mode", "local_only")
-    monkeypatch.setattr(llm.settings, "provider", "openai")
+    from types import SimpleNamespace
+    monkeypatch.setattr(llm, "settings", SimpleNamespace(privacy_mode="local_only", provider="openai", model="gpt-4o"))
     with pytest.raises(PermissionError, match="blocks hosted LLM providers"):
         asyncio.run(llm.generate_svg(
             guidance="guidance", original_path=source, original_name="source.png",
