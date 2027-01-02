@@ -48,7 +48,8 @@ flowchart LR
 | `app/validator.py` | Re-exports the Python validator API | Thin adapter |
 | `validate_tactile_svg.py` | Standalone Python structural and approximate geometry checks | Machine-checkable subset only |
 | `validate-tactile-svg.ts` | Node XML-oriented validator | Different rule coverage from Python |
-| `app/ueb.py` | Translates explicitly accepted source labels with Liblouis UEB Grade 1/2 tables into Unicode Braille and Braille ASCII | Optional beta runtime; output requires qualified proofreading |\n| `app/companion.py` | Creates a Markdown transcription-review worksheet with source labels and saved UEB draft translations | Does not certify transcription or production readiness |
+| `app/ueb.py` | Translates explicitly accepted source labels with Liblouis UEB Grade 1/2 tables into Unicode Braille and Braille ASCII | Optional beta runtime; output requires qualified proofreading |
+| `app/companion.py` | Creates a Markdown transcription-review worksheet with source labels and saved UEB draft translations | Does not certify transcription or production readiness |
 | `app/companion_document.py` | Builds a semantic, self-contained HTML companion document; extracts SVG Braille runs and validates completeness and saved-translation parity | Requires human-authored descriptive fields; does not certify BANA compliance |
 | `app/ocr_benchmark.py` | Evaluates OCR text overlap on a local labelled manifest | No localization or production-quality metric |
 
