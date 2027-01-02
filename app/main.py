@@ -40,6 +40,7 @@ from app.slimsam import generate_slimsam_svg, render_slimsam_masks
 from app.svg_safety import validate_svg_safety
 from app.uploads import ALLOWED_SUFFIXES, MAX_UPLOAD_BYTES, validate_upload
 from app.validator import validate_tactile_svg
+from app.ueb import translate_reviewed_labels
 
 ROOT = Path(__file__).resolve().parents[1]
 GUIDANCE = ROOT / "prompts" / "generate-tactile-graphics-standards.json"
@@ -101,6 +102,7 @@ def studio() -> None:
         "reviewed_labels": [], "manual_prompts": [], "semantic_busy": False, "companion": None, "cleanup_pending": False,
         "mask_labels": [], "mask_masks": [], "mask_initial": [], "mask_initial_labels": [], "mask_history": [],
         "geometry_initial_svg": None, "geometry_history": [], "geometry_selected_id": None,
+        "ueb_grade": 1,
     }
 
     def cleanup_workspace() -> None:
@@ -177,9 +179,45 @@ def studio() -> None:
                 image_width=width, image_height=height,
             )
             announce(f"Updated label {index + 1}.")
+            if "text" in changes or "accepted" in changes:
+                for key in ("ueb_grade", "ueb_table", "ueb_unicode", "braille_ascii"):
+                    state["reviewed_labels"][index].pop(key, None)
         except (IndexError, OSError, ValueError) as exc:
             report_error(str(exc))
             show_analysis()
+
+    def change_ueb_grade(grade: int | str) -> None:
+        try:
+            if grade not in (1, 2, "1", "2"):
+                raise ValueError("Select UEB Grade 1 or Grade 2.")
+            state["ueb_grade"] = int(grade)
+            for label in state["reviewed_labels"]:
+                for key in ("ueb_grade", "ueb_table", "ueb_unicode", "braille_ascii"):
+                    label.pop(key, None)
+            show_analysis()
+            announce(f"UEB grade changed to Grade {state['ueb_grade']}; prior translations were cleared.")
+        except ValueError as exc:
+            report_error(str(exc))
+
+    def run_ueb_translation() -> None:
+        try:
+            accepted = [item for item in state["reviewed_labels"] if item.get("accepted", True)]
+            if not accepted:
+                raise ValueError("There are no accepted labels to translate. Review or add labels first.")
+            state["reviewed_labels"] = translate_reviewed_labels(
+                state["reviewed_labels"], state["ueb_grade"]
+            )
+            show_analysis()
+            translated = sum(
+                1 for item in state["reviewed_labels"]
+                if item.get("accepted", True) and item.get("ueb_unicode")
+            )
+            announce(
+                f"Translated {translated} accepted label(s) using UEB Grade {state['ueb_grade']}. "
+                "Review every translation before production."
+            )
+        except (RuntimeError, ValueError) as exc:
+            report_error(str(exc))
 
     def add_reviewed_label(label_data: dict) -> None:
         try:
@@ -228,6 +266,22 @@ def studio() -> None:
                 "Coordinates are pixels in the normalized source image. OCR confidence is only an estimate. "
                 "Manual labels are allowed even when OCR finds nothing."
             ).classes("text-caption")
+            ui.label("Unified English Braille (UEB) translation").classes("text-subtitle2")
+            ui.label(
+                "Choose the transcription grade explicitly, then translate accepted labels. "
+                "Liblouis provides a draft in Unicode Braille and Braille ASCII. Translation is not "
+                "a substitute for qualified proofreading or BANA review."
+            ).classes("text-caption")
+            ui.select(
+                options={1: "UEB Grade 1 — uncontracted", 2: "UEB Grade 2 — contracted"},
+                value=state["ueb_grade"],
+                label="UEB transcription grade",
+                on_change=lambda event: change_ueb_grade(event.value),
+            ).classes("w-full")
+            ui.button(
+                "Translate accepted labels to UEB",
+                on_click=run_ueb_translation,
+            ).props("color=secondary")
             semantic_regions = report.get("semantic", {}).get("regions", [])
             region_options = {"": "No region association"}
             region_options.update({
@@ -268,6 +322,14 @@ def studio() -> None:
                             label="Associated semantic region",
                             on_change=lambda event, i=index: edit_reviewed_label(i, region_id=event.value or None),
                         ).classes("w-full")
+                        if item.get("ueb_unicode"):
+                            ui.label(
+                                f"UEB Grade {item['ueb_grade']} · {item.get('ueb_table', '')}"
+                            ).classes("text-caption")
+                            ui.label(f"Unicode Braille: {item['ueb_unicode']}").classes("text-body2")
+                            ui.label(f"Braille ASCII: {item.get('braille_ascii', '')}").classes("text-body2")
+                        else:
+                            ui.label("No UEB translation saved for this label.").classes("text-caption")
             else:
                 ui.label("No OCR labels were detected. Add labels manually below.").classes("text-caption")
             if state["analysis_image"] is not None:
@@ -577,6 +639,7 @@ def studio() -> None:
                 source_name=state["name"],
                 figure_number=state["iteration"] + 1,
                 labels=export_reviewed_labels(state["reviewed_labels"]),
+                ueb_grade=state["ueb_grade"],
             )
             report = validate_tactile_svg(
                 svg,
@@ -864,6 +927,7 @@ def studio() -> None:
                 source_name=state["name"],
                 figure_number=state["iteration"] + 1,
                 labels=[label for label in state["reviewed_labels"] if label.get("accepted") and label.get("text", "").strip()],
+                ueb_grade=state["ueb_grade"],
             )
             report = validate_tactile_svg(
                 svg,
@@ -1036,6 +1100,7 @@ def studio() -> None:
                 reviewed_labels=[], manual_prompts=[], companion=None,
                 mask_labels=[], mask_masks=[], mask_initial=[], mask_initial_labels=[], mask_history=[],
                 geometry_initial_svg=None, geometry_history=[], geometry_selected_id=None,
+                ueb_grade=1,
             )
             render_manual_prompts()
             show_original(path)
