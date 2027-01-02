@@ -1386,6 +1386,47 @@ def studio() -> None:
                     label="Initial instructions",
                     placeholder="Describe tactile simplification, audience, page size, or content priorities…",
                 ).classes("w-full")
+                with ui.expansion("Accessible companion document content", value=True).classes("w-full"):
+                    ui.label(
+                        "Complete these fields to export an accessible HTML companion document. "
+                        "Use one reading-order step, key entry, or tactile convention per line. "
+                        "Key entries use 'abbreviation: expanded meaning'."
+                    ).classes("text-caption")
+                    companion_title_input = ui.input(
+                        "Companion document title",
+                        value=state["companion_metadata"]["title"],
+                        on_change=lambda event: update_companion_metadata("title", event.value),
+                    ).classes("w-full")
+                    companion_overview_input = ui.textarea(
+                        "Overview",
+                        value=state["companion_metadata"]["overview"],
+                        placeholder="Summarize the figure and its purpose.",
+                        on_change=lambda event: update_companion_metadata("overview", event.value),
+                    ).classes("w-full")
+                    companion_long_description_input = ui.textarea(
+                        "Long description",
+                        value=state["companion_metadata"]["long_description"],
+                        placeholder="Describe the full spatial and informational content in prose.",
+                        on_change=lambda event: update_companion_metadata("long_description", event.value),
+                    ).props("rows=6").classes("w-full")
+                    companion_reading_order_input = ui.textarea(
+                        "Reading order (one step per line)",
+                        value=state["companion_metadata"]["reading_order"],
+                        placeholder="Start with the title area.\nExplore the central feature.\nContinue clockwise.",
+                        on_change=lambda event: update_companion_metadata("reading_order", event.value),
+                    ).classes("w-full")
+                    companion_key_input = ui.textarea(
+                        "Key and legend entries (one 'abbreviation: meaning' per line)",
+                        value=state["companion_metadata"]["key_entries"],
+                        placeholder="H: Heart\nL: Lung",
+                        on_change=lambda event: update_companion_metadata("key_entries", event.value),
+                    ).classes("w-full")
+                    companion_conventions_input = ui.textarea(
+                        "Tactile conventions (one per line)",
+                        value=state["companion_metadata"]["tactile_conventions"],
+                        placeholder="Solid raised line: primary boundary.\nDotted texture: secondary region.",
+                        on_change=lambda event: update_companion_metadata("tactile_conventions", event.value),
+                    ).classes("w-full")
                 semantic_button = ui.button(
                     "Run local semantic region analysis", on_click=run_semantic
                 ).props("color=secondary")
@@ -1468,13 +1509,24 @@ def studio() -> None:
                 ).props("color=positive")
                 download_button.disable()
                 companion_button = ui.button(
-                    "Download companion review worksheet",
+                    "Download UEB review worksheet (Markdown)",
                     on_click=lambda: ui.download(
                         state["companion"].encode("utf-8"),
-                        "tactile-graphic-companion-review.md",
+                        "tactile-graphic-ueb-review.md",
                     ),
                 ).props("color=secondary")
                 companion_button.disable()
+                companion_document_status = ui.label(
+                    "Complete the accessible companion document fields before export."
+                ).props('role="status" aria-live="polite" aria-atomic="true"').classes("w-full text-caption")
+                companion_document_button = ui.button(
+                    "Download accessible companion document (HTML)",
+                    on_click=lambda: ui.download(
+                        state["companion_document"].encode("utf-8"),
+                        "tactile-graphic-companion.html",
+                    ),
+                ).props("color=secondary")
+                companion_document_button.disable()
                 validation = ui.column().props(
                     'role="region" aria-label="SVG structural validation report"'
                 ).classes("w-full")
