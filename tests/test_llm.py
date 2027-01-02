@@ -3,8 +3,8 @@ from io import BytesIO
 from pathlib import Path
 from types import SimpleNamespace
 
-from PIL import Image
 import pytest
+from PIL import Image
 
 from app import llm
 from app.llm import prepare_provider_image
