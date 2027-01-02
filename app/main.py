@@ -252,6 +252,7 @@ def studio() -> None:
                 "page_name": page["page_name"], "width": page["width"], "height": page["height"],
                 "source_asset": source_ref, "settings": page.get("settings", {}),
                 "svg_asset": svg_ref, "svg_valid": bool(result.get("svg_valid", False)),
+                "parity_clear": bool(result.get("parity_clear", False)),
                 "iteration": int(result.get("iteration", 0)), "provenance": result.get("provenance"),
             })
         snapshot = {
@@ -718,22 +719,33 @@ def studio() -> None:
                 except UnicodeDecodeError as exc:
                     raise ValueError("Project batch SVG is not UTF-8.") from exc
                 validate_svg_safety(batch_svg)
-            valid_flag = item.get("svg_valid", False)
+            archived_valid_flag = item.get("svg_valid", False)
+            parity_clear = item.get("parity_clear", False)
             iteration_value = item.get("iteration", 0)
             provenance_value = item.get("provenance")
             if (
-                not isinstance(valid_flag, bool) or isinstance(iteration_value, bool)
-                or not isinstance(iteration_value, int) or not 0 <= iteration_value <= 100000
+                not isinstance(archived_valid_flag, bool) or not isinstance(parity_clear, bool)
+                or isinstance(iteration_value, bool) or not isinstance(iteration_value, int)
+                or not 0 <= iteration_value <= 100000
                 or (provenance_value is not None and not isinstance(provenance_value, dict))
             ):
                 raise ValueError("Project batch result metadata is invalid.")
+            if batch_svg is not None:
+                batch_report = validate_tactile_svg(
+                    batch_svg, svg_name=f"restored-batch-{index + 1}.svg",
+                    standards=json.loads(GUIDANCE.read_text(encoding="utf-8")),
+                    output_config=page_settings,
+                )
+                valid_flag = archived_valid_flag and batch_report.valid
+            else:
+                valid_flag = False
             restored_batch_pages.append({
                 "source_name": batch_source_name, "page_index": page_index, "page_name": page_name,
                 "width": width, "height": height, "source_path": batch_source_path,
                 "analysis_path": batch_source_path, "preview_path": None, "report": {},
                 "settings": page_settings,
-                "result": {"svg": batch_svg, "svg_valid": valid_flag, "iteration": iteration_value,
-                           "provenance": provenance_value},
+                "result": {"svg": batch_svg, "svg_valid": valid_flag, "parity_clear": parity_clear,
+                           "iteration": iteration_value, "provenance": provenance_value},
             })
         batch_errors = snapshot.get("batch_errors", [])
         if not isinstance(batch_errors, list) or len(batch_errors) > 100 or any(
@@ -2133,7 +2145,8 @@ def studio() -> None:
                     "width": page.width, "height": page.height, "source_path": source_path,
                     "analysis_path": analysis_path or source_path, "preview_path": preview_path,
                     "report": report, "settings": current_output_config(),
-                    "result": {"svg": None, "svg_valid": False, "iteration": 0, "provenance": None},
+                    "result": {"svg": None, "svg_valid": False, "parity_clear": True,
+                               "iteration": 0, "provenance": None},
                 })
             render_batch_pages()
             announce(f"Added {len(expansion.pages)} page(s) from {filename} to the batch queue.")
@@ -2176,7 +2189,10 @@ def studio() -> None:
             svg=result.get("svg"), svg_valid=result.get("svg_valid", False),
             iteration=result.get("iteration", 0), generation_provenance=result.get("provenance"),
             manual_prompts=[], companion=None, companion_document=None,
-            companion_document_issues=[], companion_parity_issues=[],
+            companion_document_issues=[],
+            companion_parity_issues=[] if result.get("parity_clear", False) else [
+                "Restored batch SVG requires companion-document parity review before download."
+            ],
             mask_labels=[], mask_masks=[], mask_initial=[], mask_initial_labels=[], mask_history=[],
             geometry_initial_svg=result.get("svg"), geometry_history=[], geometry_selected_id=None,
             active_batch_index=index,
@@ -2190,7 +2206,7 @@ def studio() -> None:
         if state["svg"] is not None:
             show_svg(state["svg"])
             refine_button.enable()
-            if can_download_svg(state["svg"], state["svg_valid"]):
+            if can_download_svg(state["svg"], state["svg_valid"]) and not state["companion_parity_issues"]:
                 download_button.enable()
             else:
                 download_button.disable()
