@@ -42,7 +42,7 @@ The label editor includes an explicit **UEB transcription grade** selector and *
 3. Select **Translate accepted labels to UEB** to produce both Unicode Braille patterns and six-dot Braille ASCII using the selected Liblouis UEB table.
 4. Review each result against the original figure and applicable transcription guidance. Editing source text or acceptance status invalidates that label's saved translation.
 5. Generate the SVG. The LLM receives the reviewed translation as advisory structured data and is instructed not to retranslate it. SlimSAM converts the saved Unicode cells directly into editable vector dots. A label without a saved UEB translation receives no Braille dots in the SlimSAM route.
-6. Download the companion worksheet to review source text, selected grade, Unicode Braille, and Braille ASCII.
+6. Download the Markdown UEB worksheet to review source text, selected grade, Unicode Braille, and Braille ASCII. Complete the accessible companion document fields before exporting the HTML document.
 
 The translator does not decide whether Grade 1 or Grade 2 is appropriate for a particular context. It does not replace qualified proofreading, BANA review, key/abbreviation policy, or physical test embossing. The optional bindings are beta; consult the [Liblouis documentation](https://liblouis.io/documentation/liblouis/) and the [louis-py project](https://github.com/liblouis/louis-py).
 
@@ -113,7 +113,7 @@ Download the generated SVG only after it passes the active-content safety gate a
 ### Companion transcription worksheet
 The worksheet lists accepted labels, confidence estimates, and analysis-image coordinates. When available, it includes the selected UEB grade, machine-generated Unicode Braille, and Braille ASCII. All translations remain drafts for qualified human review; untranslated labels are clearly marked.
 
-The worksheet is deliberately not auto-transcribed, not emboss-ready, and not a substitute for a full companion embossing document.
+The worksheet is deliberately not a certified transcription or emboss-ready document. The accessible HTML companion document is a separate deliverable: enter a title, overview, long description, reading order (one step per line), key/legend entries (one 'abbreviation: meaning' per line), and tactile conventions (one per line). It also includes reviewed source labels, saved UEB translations, Braille sequences extracted from the final SVG, and a production-review notice. The app checks required sections and verifies that every saved reviewed UEB translation appears in the SVG Braille layer. A mismatch blocks both companion-document and SVG export until the source labels or generated SVG are corrected. The HTML export remains a draft for qualified review, not BANA certification.
 
 ## 10. Prompt and progress inspection
 

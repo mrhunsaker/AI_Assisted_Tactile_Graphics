@@ -48,7 +48,9 @@ flowchart LR
 | `app/validator.py` | Re-exports the Python validator API | Thin adapter |
 | `validate_tactile_svg.py` | Standalone Python structural and approximate geometry checks | Machine-checkable subset only |
 | `validate-tactile-svg.ts` | Node XML-oriented validator | Different rule coverage from Python |
-| `app/ueb.py` | Translates explicitly accepted source labels with Liblouis UEB Grade 1/2 tables into Unicode Braille and Braille ASCII | Optional beta runtime; output requires qualified proofreading |\n| `app/companion.py` | Creates a transcription-review worksheet with source labels and any saved UEB draft translations | Does not certify transcription or production readiness |
+| `app/ueb.py` | Translates explicitly accepted source labels with Liblouis UEB Grade 1/2 tables into Unicode Braille and Braille ASCII | Optional beta runtime; output requires qualified proofreading |
+| `app/companion.py` | Creates a Markdown transcription-review worksheet with source labels and saved UEB draft translations | Does not certify transcription or production readiness |
+| `app/companion_document.py` | Builds a semantic, self-contained HTML companion document; extracts SVG Braille runs and validates completeness and saved-translation parity | Requires human-authored descriptive fields; does not certify BANA compliance |
 | `app/ocr_benchmark.py` | Evaluates OCR text overlap on a local labelled manifest | No localization or production-quality metric |
 
 ## 3. End-to-end data flow
@@ -150,7 +152,10 @@ A page creates a temporary workspace and a state dictionary containing:
 | `analysis_preview` | Path to the edge-analysis preview |
 | `preprocessing` | Whether upload or explicit semantic analysis is active |
 | `reviewed_labels` | OCR candidate text, confidence, geometry and accepted flag |
-| `companion` | Latest companion worksheet text |
+| `companion` | Latest Markdown UEB review worksheet |
+| `companion_document` | Accessible HTML companion document built from authored descriptions and final SVG Braille data |
+| `companion_metadata` | User-authored title, overview, long description, reading order, key entries, and tactile conventions |
+| `companion_parity_issues` | Saved UEB translations not present in the current SVG Braille layer; blocks SVG and HTML export |
 | `ueb_grade` | Explicitly selected UEB Grade 1 or Grade 2 for the current session |
 
 The upload handler rejects replacement while preprocessing or generation is active. A new accepted upload resets the generated SVG, iteration, OCR review and companion worksheet. Refinement is enabled only after an SVG exists. A failed generation does not increment the iteration or replace the previously stored SVG.

@@ -12,6 +12,10 @@ from nicegui import ui
 from PIL import Image
 
 from app.companion import build_companion_worksheet
+from app.companion_document import (
+    build_accessible_companion_document,
+    validate_companion_content,
+)
 from app.config import settings
 from app.geometry_editor import (
     edit_svg_element,
@@ -103,6 +107,12 @@ def studio() -> None:
         "mask_labels": [], "mask_masks": [], "mask_initial": [], "mask_initial_labels": [], "mask_history": [],
         "geometry_initial_svg": None, "geometry_history": [], "geometry_selected_id": None,
         "ueb_grade": 1, "ueb_preview_labels": {},
+        "companion_document": None, "companion_document_issues": [],
+        "companion_parity_issues": [],
+        "companion_metadata": {
+            "title": "", "overview": "", "long_description": "",
+            "reading_order": "", "key_entries": "", "tactile_conventions": "",
+        },
     }
 
     def cleanup_workspace() -> None:
@@ -197,18 +207,82 @@ def studio() -> None:
         if state.get("svg") is not None:
             state["svg_valid"] = False
             download_button.disable()
+            companion_document_button.disable()
+            companion_document_status.text = (
+                "Reviewed labels or UEB settings changed. Regenerate the SVG before exporting its companion document."
+            )
+            companion_document_status.update()
             announce("Reviewed labels or UEB settings changed. Regenerate the SVG before downloading.")
 
-    def refresh_companion_worksheet() -> None:
-        if state.get("companion") is None or state.get("name") is None:
+    def refresh_accessible_companion_document(
+        svg: str | None = None, *, figure_number: int | None = None
+    ) -> None:
+        source_svg = svg if svg is not None else state.get("svg")
+        if source_svg is None or state.get("name") is None:
+            state["companion_document"] = None
+            state["companion_document_issues"] = []
+            state["companion_parity_issues"] = []
+            companion_document_button.disable()
+            companion_document_status.text = "Generate an SVG before preparing the accessible companion document."
+            companion_document_status.update()
             return
-        state["companion"] = build_companion_worksheet(
+        metadata = state["companion_metadata"]
+        labels = export_reviewed_labels(state["reviewed_labels"])
+        number = figure_number or max(1, state["iteration"])
+        state["companion_document"] = build_accessible_companion_document(
             source_name=state["name"],
-            figure_number=max(1, state["iteration"]),
-            labels=export_reviewed_labels(state["reviewed_labels"]),
+            figure_number=number,
+            svg=source_svg,
+            labels=labels,
             ueb_grade=state["ueb_grade"],
+            **metadata,
         )
-        companion_button.enable()
+        issues = validate_companion_content(
+            svg=source_svg,
+            labels=labels,
+            **metadata,
+        )
+        state["companion_document_issues"] = issues
+        state["companion_parity_issues"] = [
+            issue for issue in issues
+            if "not present in the SVG Braille label layer" in issue or "SVG XML is invalid" in issue
+        ]
+        if issues:
+            companion_document_status.text = (
+                f"Accessible companion document needs {len(issues)} correction(s): "
+                + " ".join(issues)
+            )
+            companion_document_button.disable()
+        elif not state.get("svg_valid") or state.get("svg") != source_svg:
+            companion_document_status.text = (
+                "The current SVG must pass structural validation before the companion document can be exported."
+            )
+            companion_document_button.disable()
+        else:
+            companion_document_status.text = (
+                "Accessible companion document is complete; saved UEB labels match the SVG."
+            )
+            companion_document_button.enable()
+        companion_document_status.update()
+
+    def update_companion_metadata(key: str, value: str) -> None:
+        if key not in state["companion_metadata"]:
+            return
+        state["companion_metadata"][key] = value or ""
+        refresh_accessible_companion_document()
+
+    def refresh_companion_worksheet() -> None:
+        if state.get("name") is None:
+            return
+        if state.get("companion") is not None:
+            state["companion"] = build_companion_worksheet(
+                source_name=state["name"],
+                figure_number=max(1, state["iteration"]),
+                labels=export_reviewed_labels(state["reviewed_labels"]),
+                ueb_grade=state["ueb_grade"],
+            )
+            companion_button.enable()
+        refresh_accessible_companion_document()
 
     def change_ueb_grade(grade: int | str) -> None:
         try:
@@ -530,21 +604,23 @@ def studio() -> None:
                 })
             edited = edit_svg_element(state["svg"], element_id, changes)
             validate_svg_safety(edited)
+            refresh_accessible_companion_document(edited)
             guidance = json.loads(GUIDANCE.read_text(encoding="utf-8"))
             report = validate_tactile_svg(
                 edited,
                 svg_name=f"geometry-edited-{state['iteration']}.svg",
                 standards=guidance,
-                companion_text=state["companion"],
+                companion_text=state["companion_document"] or state["companion"],
                 output_config=current_output_config(),
             )
             state["geometry_history"].append(state["svg"])
             state["geometry_history"] = state["geometry_history"][-30:]
             state.update(svg=edited, svg_valid=report.valid)
+            refresh_accessible_companion_document(edited)
             (work_dir / "geometry-edited.svg").write_text(edited, encoding="utf-8")
             show_svg(edited)
             render_geometry_validation(report)
-            if can_download_svg(edited, report.valid):
+            if can_download_svg(edited, report.valid) and not state["companion_parity_issues"]:
                 download_button.enable()
             else:
                 download_button.disable()
@@ -561,17 +637,19 @@ def studio() -> None:
         previous = state["geometry_history"].pop()
         try:
             validate_svg_safety(previous)
+            refresh_accessible_companion_document(previous)
             report = validate_tactile_svg(
                 previous,
                 svg_name=f"geometry-undo-{state['iteration']}.svg",
                 standards=json.loads(GUIDANCE.read_text(encoding="utf-8")),
-                companion_text=state["companion"],
+                companion_text=state["companion_document"] or state["companion"],
                 output_config=current_output_config(),
             )
             state["svg"], state["svg_valid"] = previous, report.valid
+            refresh_accessible_companion_document(previous)
             show_svg(previous)
             render_geometry_validation(report)
-            if can_download_svg(previous, report.valid):
+            if can_download_svg(previous, report.valid) and not state["companion_parity_issues"]:
                 download_button.enable()
             else:
                 download_button.disable()
@@ -586,18 +664,20 @@ def studio() -> None:
             return
         try:
             validate_svg_safety(baseline)
+            refresh_accessible_companion_document(baseline)
             report = validate_tactile_svg(
                 baseline,
                 svg_name=f"geometry-reset-{state['iteration']}.svg",
                 standards=json.loads(GUIDANCE.read_text(encoding="utf-8")),
-                companion_text=state["companion"],
+                companion_text=state["companion_document"] or state["companion"],
                 output_config=current_output_config(),
             )
             state["svg"], state["svg_valid"] = baseline, report.valid
+            refresh_accessible_companion_document(baseline)
             state["geometry_history"] = []
             show_svg(baseline)
             render_geometry_validation(report)
-            if can_download_svg(baseline, report.valid):
+            if can_download_svg(baseline, report.valid) and not state["companion_parity_issues"]:
                 download_button.enable()
             else:
                 download_button.disable()
@@ -610,7 +690,7 @@ def studio() -> None:
         encoded = base64.b64encode(svg.encode("utf-8")).decode("ascii")
         with output_frame:
             ui.label(f"Generated SVG · iteration {state['iteration']}").classes("text-subtitle1")
-            ui.label("Visual preview only. The SVG artwork is not described to screen readers.").classes("text-caption")
+            ui.label("The SVG preview is visual-only. Use the accessible HTML companion document for the long description and reading order.").classes("text-caption")
             ui.html(
                 f'<iframe class="preview" title="Generated tactile SVG" sandbox="" '
                 f'src="data:image/svg+xml;base64,{encoded}"></iframe>'
@@ -675,11 +755,12 @@ def studio() -> None:
                 labels=export_reviewed_labels(state["reviewed_labels"]),
                 ueb_grade=state["ueb_grade"],
             )
+            refresh_accessible_companion_document(svg, figure_number=state["iteration"] + 1)
             report = validate_tactile_svg(
                 svg,
                 svg_name=f"iteration-{state['iteration'] + 1}.svg",
                 standards=json.loads(guidance),
-                companion_text=state["companion"],
+                companion_text=state["companion_document"] or state["companion"],
                 output_config=output_config,
             )
             state["iteration"] += 1
@@ -688,6 +769,7 @@ def studio() -> None:
             state["geometry_history"] = []
             state["geometry_selected_id"] = None
             state["svg_valid"] = report.valid
+            refresh_accessible_companion_document(svg, figure_number=state["iteration"])
             (work_dir / f"iteration-{state['iteration']}.svg").write_text(svg, encoding="utf-8")
             show_svg(svg)
             validation.clear()
@@ -701,7 +783,7 @@ def studio() -> None:
                 )
                 ui.label(f"{report.error_count} errors · {report.warning_count} warnings")
                 ui.code(json.dumps(report.to_dict(), indent=2), language="json").classes("w-full")
-            if can_download_svg(state["svg"], state["svg_valid"]):
+            if can_download_svg(state["svg"], state["svg_valid"]) and not state["companion_parity_issues"]:
                 download_button.enable()
             else:
                 download_button.disable()
@@ -753,7 +835,7 @@ def studio() -> None:
                     refine_button.enable()
                 else:
                     refine_button.disable()
-                if can_download_svg(state["svg"], state["svg_valid"]):
+                if can_download_svg(state["svg"], state["svg_valid"]) and not state["companion_parity_issues"]:
                     download_button.enable()
                 else:
                     download_button.disable()
@@ -834,11 +916,13 @@ def studio() -> None:
         svg = apply_output_calibration(svg, output_config)
         svg = ensure_editable_ids(svg)
         validate_svg_safety(svg)
+        refresh_accessible_companion_document(svg, figure_number=state["iteration"] + 1)
         report = validate_tactile_svg(svg, svg_name=f"slimsam-refined-{state['iteration'] + 1}.svg",
             standards=json.loads(GUIDANCE.read_text(encoding="utf-8")),
-            companion_text=state["companion"] or "", output_config=output_config)
+            companion_text=state["companion_document"] or state["companion"] or "", output_config=output_config)
         state["iteration"] += 1
         state["svg"], state["svg_valid"] = svg, report.valid
+        refresh_accessible_companion_document(svg, figure_number=state["iteration"])
         state["geometry_initial_svg"] = svg
         state["geometry_history"] = []
         state["geometry_selected_id"] = None
@@ -850,7 +934,7 @@ def studio() -> None:
             ui.badge("No detected errors" if report.valid else "Errors detected", color="positive" if report.valid else "negative")
             ui.label(f"{report.error_count} errors; {report.warning_count} warnings")
             ui.code(json.dumps(report.to_dict(), indent=2), language="json").classes("w-full")
-        if can_download_svg(svg, report.valid):
+        if can_download_svg(svg, report.valid) and not state["companion_parity_issues"]:
             download_button.enable()
         else:
             download_button.disable()
@@ -963,11 +1047,12 @@ def studio() -> None:
                 labels=[label for label in state["reviewed_labels"] if label.get("accepted") and label.get("text", "").strip()],
                 ueb_grade=state["ueb_grade"],
             )
+            refresh_accessible_companion_document(svg, figure_number=state["iteration"] + 1)
             report = validate_tactile_svg(
                 svg,
                 svg_name=f"slimsam-{state['iteration'] + 1}.svg",
                 standards=guidance,
-                companion_text=state["companion"],
+                companion_text=state["companion_document"] or state["companion"],
                 output_config=output_config,
             )
             state["iteration"] += 1
@@ -976,6 +1061,7 @@ def studio() -> None:
             state["geometry_history"] = []
             state["geometry_selected_id"] = None
             state["svg_valid"] = report.valid
+            refresh_accessible_companion_document(svg, figure_number=state["iteration"])
             (work_dir / f"slimsam-{state['iteration']}.svg").write_text(svg, encoding="utf-8")
             show_svg(svg)
             validation.clear()
@@ -989,7 +1075,7 @@ def studio() -> None:
                 )
                 ui.label(f"{report.error_count} errors · {report.warning_count} warnings")
                 ui.code(json.dumps(report.to_dict(), indent=2), language="json").classes("w-full")
-            if can_download_svg(state["svg"], state["svg_valid"]):
+            if can_download_svg(state["svg"], state["svg_valid"]) and not state["companion_parity_issues"]:
                 download_button.enable()
             else:
                 download_button.disable()
@@ -1031,7 +1117,7 @@ def studio() -> None:
                     semantic_button.enable()
                 if state["svg"] is not None:
                     refine_button.enable()
-                if can_download_svg(state["svg"], state["svg_valid"]):
+                if can_download_svg(state["svg"], state["svg_valid"]) and not state["companion_parity_issues"]:
                     download_button.enable()
                 else:
                     download_button.disable()
@@ -1132,6 +1218,12 @@ def studio() -> None:
                 original=path, name=event.file.name, svg=None, svg_valid=False, iteration=0,
                 analysis_report={}, analysis_preview=None, analysis_image=None,
                 reviewed_labels=[], manual_prompts=[], companion=None,
+                companion_document=None, companion_document_issues=[],
+                companion_parity_issues=[],
+                companion_metadata={
+                    "title": "", "overview": "", "long_description": "",
+                    "reading_order": "", "key_entries": "", "tactile_conventions": "",
+                },
                 mask_labels=[], mask_masks=[], mask_initial=[], mask_initial_labels=[], mask_history=[],
                 geometry_initial_svg=None, geometry_history=[], geometry_selected_id=None,
                 ueb_grade=1, ueb_preview_labels={},
@@ -1145,6 +1237,14 @@ def studio() -> None:
             validation.clear()
             download_button.disable()
             companion_button.disable()
+            companion_document_button.disable()
+            companion_document_status.text = "Complete the accessible companion document fields before export."
+            companion_document_status.update()
+            for control in (
+                companion_title_input, companion_overview_input, companion_long_description_input,
+                companion_reading_order_input, companion_key_input, companion_conventions_input,
+            ):
+                control.value = ""
             refine_button.disable()
             await log(f"STAGE: Source loaded ({len(raw):,} bytes); original retained unchanged.")
             await log("STAGE: Running local figure preprocessing…")
@@ -1322,6 +1422,47 @@ def studio() -> None:
                     label="Initial instructions",
                     placeholder="Describe tactile simplification, audience, page size, or content priorities…",
                 ).classes("w-full")
+                with ui.expansion("Accessible companion document content", value=True).classes("w-full"):
+                    ui.label(
+                        "Complete these fields to export an accessible HTML companion document. "
+                        "Use one reading-order step, key entry, or tactile convention per line. "
+                        "Key entries use 'abbreviation: expanded meaning'."
+                    ).classes("text-caption")
+                    companion_title_input = ui.input(
+                        "Companion document title",
+                        value=state["companion_metadata"]["title"],
+                        on_change=lambda event: update_companion_metadata("title", event.value),
+                    ).classes("w-full")
+                    companion_overview_input = ui.textarea(
+                        "Overview",
+                        value=state["companion_metadata"]["overview"],
+                        placeholder="Summarize the figure and its purpose.",
+                        on_change=lambda event: update_companion_metadata("overview", event.value),
+                    ).classes("w-full")
+                    companion_long_description_input = ui.textarea(
+                        "Long description",
+                        value=state["companion_metadata"]["long_description"],
+                        placeholder="Describe the full spatial and informational content in prose.",
+                        on_change=lambda event: update_companion_metadata("long_description", event.value),
+                    ).props("rows=6").classes("w-full")
+                    companion_reading_order_input = ui.textarea(
+                        "Reading order (one step per line)",
+                        value=state["companion_metadata"]["reading_order"],
+                        placeholder="Start with the title area.\nExplore the central feature.\nContinue clockwise.",
+                        on_change=lambda event: update_companion_metadata("reading_order", event.value),
+                    ).classes("w-full")
+                    companion_key_input = ui.textarea(
+                        "Key and legend entries (one 'abbreviation: meaning' per line)",
+                        value=state["companion_metadata"]["key_entries"],
+                        placeholder="H: Heart\nL: Lung",
+                        on_change=lambda event: update_companion_metadata("key_entries", event.value),
+                    ).classes("w-full")
+                    companion_conventions_input = ui.textarea(
+                        "Tactile conventions (one per line)",
+                        value=state["companion_metadata"]["tactile_conventions"],
+                        placeholder="Solid raised line: primary boundary.\nDotted texture: secondary region.",
+                        on_change=lambda event: update_companion_metadata("tactile_conventions", event.value),
+                    ).classes("w-full")
                 semantic_button = ui.button(
                     "Run local semantic region analysis", on_click=run_semantic
                 ).props("color=secondary")
@@ -1404,13 +1545,24 @@ def studio() -> None:
                 ).props("color=positive")
                 download_button.disable()
                 companion_button = ui.button(
-                    "Download companion review worksheet",
+                    "Download UEB review worksheet (Markdown)",
                     on_click=lambda: ui.download(
                         state["companion"].encode("utf-8"),
-                        "tactile-graphic-companion-review.md",
+                        "tactile-graphic-ueb-review.md",
                     ),
                 ).props("color=secondary")
                 companion_button.disable()
+                companion_document_status = ui.label(
+                    "Complete the accessible companion document fields before export."
+                ).props('role="status" aria-live="polite" aria-atomic="true"').classes("w-full text-caption")
+                companion_document_button = ui.button(
+                    "Download accessible companion document (HTML)",
+                    on_click=lambda: ui.download(
+                        state["companion_document"].encode("utf-8"),
+                        "tactile-graphic-companion.html",
+                    ),
+                ).props("color=secondary")
+                companion_document_button.disable()
                 validation = ui.column().props(
                     'role="region" aria-label="SVG structural validation report"'
                 ).classes("w-full")
