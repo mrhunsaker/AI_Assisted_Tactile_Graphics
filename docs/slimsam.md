@@ -28,7 +28,7 @@ The `rocm` and `cpu` extras are mutually exclusive. Use uv rather than pip for t
 
 ## Processing approach
 
-The conversion path uses the normalized local raster image and the reviewed OCR candidates as geometric context. It derives point prompts from detected leader-tip candidates and foreground points around in-figure labels, computes the image embedding once, evaluates prompted masks, filters candidates, and assembles editable SVG elements. The output can include independently editable part paths, leader lines, print labels, and preliminary braille-dot geometry.
+The conversion path uses the normalized local raster image and the reviewed OCR candidates as geometric context. It derives point prompts from detected leader-tip candidates and foreground points around in-figure labels, computes the image embedding once, evaluates prompted masks, filters candidates, and assembles editable SVG elements. The output can include independently editable part paths, leader lines, print labels, and (when supplied) vector Braille dots from reviewed UEB Unicode translations.
 
 The implementation is designed around point prompts and figure geometry rather than a one-click semantic segmentation claim. OCR boxes and leader-line heuristics are imperfect; incorrect prompts can produce missing, merged, or unrelated masks. The reviewer must inspect the segmentation and the generated SVG rather than accepting it as a finished tactile diagram.
 
