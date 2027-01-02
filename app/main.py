@@ -1938,6 +1938,34 @@ def studio() -> None:
                         if (input) input.click();
                     }}""",
                 )
+                with ui.expansion("Persistent project and revision history", value=False).classes("w-full"):
+                    ui.label(
+                        "Save the complete authoring session as a versioned .tactileproj archive. "
+                        "Project files include the original source, local analysis, editable state, SVG, "
+                        "companion document content, physical settings, and revision snapshots."
+                    ).classes("text-caption")
+                    ui.button(
+                        "Save project archive",
+                        on_click=save_project,
+                    ).props("color=secondary")
+                    project_upload = ui.upload(
+                        on_upload=on_project_upload,
+                        auto_upload=True,
+                        max_file_size=MAX_PROJECT_ARCHIVE_BYTES,
+                    ).props(
+                        'accept=".tactileproj,.zip" role="group" aria-label="Load tactile project archive"'
+                    ).classes("w-full")
+                    project_revision_select = ui.select(
+                        options={}, label="Saved project revision"
+                    ).classes("w-full")
+                    restore_revision_button = ui.button(
+                        "Restore selected revision",
+                        on_click=restore_selected_revision,
+                    ).props("color=secondary")
+                    restore_revision_button.disable()
+                    project_revision_status = ui.label(
+                        "Save or load a project to create a revision history."
+                    ).props('role="status" aria-live="polite" aria-atomic="true"').classes("text-caption")
                 analysis_frame = ui.column().props(
                     'role="region" aria-label="Local figure analysis findings"'
                 ).classes("w-full")
