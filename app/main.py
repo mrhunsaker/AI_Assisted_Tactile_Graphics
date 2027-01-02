@@ -124,6 +124,7 @@ def studio() -> None:
             "reading_order": "", "key_entries": "", "tactile_conventions": "",
         },
         "project_revisions": [], "project_shared_assets": {},
+        "generation_provenance": None,
     }
 
     def cleanup_workspace() -> None:
@@ -239,6 +240,7 @@ def studio() -> None:
             "initial_instructions": initial.value or "",
             "refinement_instructions": feedback.value or "",
             "prompt_preview": prompt_preview.value or "",
+            "generation_provenance": state["generation_provenance"],
         }
         project = {
             "state": snapshot,
@@ -246,8 +248,9 @@ def studio() -> None:
                 "application": "AI-Assisted Tactile Graphics Studio",
                 "schema_version": 1,
                 "saved_at": datetime.now(UTC).isoformat(),
-                "provider": settings.provider,
-                "model": settings.model,
+                "saved_with_provider": settings.provider,
+                "saved_with_model": settings.model,
+                "generation": state["generation_provenance"],
                 "generation_iteration": int(state["iteration"]),
             },
         }
@@ -528,6 +531,20 @@ def studio() -> None:
         iteration = snapshot.get("iteration", 0)
         if isinstance(iteration, bool) or not isinstance(iteration, int) or not 0 <= iteration <= 100000:
             raise ValueError("Project generation iteration is invalid.")
+        generation_provenance = snapshot.get("generation_provenance")
+        if generation_provenance is not None:
+            if (
+                not isinstance(generation_provenance, dict)
+                or generation_provenance.get("route") not in {"llm", "slimsam"}
+                or not isinstance(generation_provenance.get("generated_at"), str)
+                or len(generation_provenance["generated_at"]) > 64
+                or any(
+                    generation_provenance.get(key) is not None
+                    and (not isinstance(generation_provenance[key], str) or len(generation_provenance[key]) > 256)
+                    for key in ("provider", "model")
+                )
+            ):
+                raise ValueError("Project generation provenance is invalid.")
         grade = snapshot.get("ueb_grade", 1)
         if isinstance(grade, bool) or not isinstance(grade, int) or grade not in (1, 2):
             raise ValueError("Project UEB grade must be 1 or 2.")
@@ -606,7 +623,7 @@ def studio() -> None:
             geometry_history=geometry_history, geometry_selected_id=selected_geometry,
             ueb_grade=grade, companion=companion,
             companion_document=None, companion_document_issues=[], companion_parity_issues=[],
-            companion_metadata=metadata,
+            companion_metadata=metadata, generation_provenance=generation_provenance,
         )
         paper_size.value = output_config["paper_size"]
         device_profile.value = output_config["device_profile"]
@@ -1909,7 +1926,7 @@ def studio() -> None:
                 },
                 mask_labels=[], mask_masks=[], mask_initial=[], mask_initial_labels=[], mask_history=[],
                 geometry_initial_svg=None, geometry_history=[], geometry_selected_id=None,
-                ueb_grade=1, ueb_preview_labels={},
+                ueb_grade=1, ueb_preview_labels={}, generation_provenance=None,
             )
             render_manual_prompts()
             show_original(path)
