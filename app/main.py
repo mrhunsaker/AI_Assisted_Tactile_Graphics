@@ -745,7 +745,7 @@ def studio() -> None:
                 "source_name": batch_source_name, "page_index": page_index, "page_name": page_name,
                 "width": width, "height": height, "source_path": batch_source_path,
                 "analysis_path": batch_source_path, "preview_path": None, "report": {},
-                "settings": page_settings,
+                "analysis_complete": False, "settings": page_settings,
                 "result": {"svg": batch_svg, "svg_valid": valid_flag, "parity_clear": parity_clear,
                            "iteration": iteration_value, "provenance": provenance_value},
             })
@@ -2137,6 +2137,7 @@ def studio() -> None:
                 source_path.write_bytes(page.png_bytes)
                 analysis_path = preview_path = None
                 report = {}
+                analysis_complete = False
                 try:
                     result = await asyncio.to_thread(
                         analyze_figure, source_path, work_dir / f"batch-analysis-{page_number:03d}"
@@ -2146,6 +2147,7 @@ def studio() -> None:
                     report = result["report"]
                     analysis_path = result["normalized_path"]
                     preview_path = result["preview_path"]
+                    analysis_complete = True
                 except ClientDisconnected:
                     raise
                 except Exception as exc:
@@ -2157,7 +2159,8 @@ def studio() -> None:
                     "source_name": filename, "page_index": page.page_index, "page_name": page.name,
                     "width": page.width, "height": page.height, "source_path": source_path,
                     "analysis_path": analysis_path or source_path, "preview_path": preview_path,
-                    "report": report, "settings": current_output_config(),
+                    "report": report, "analysis_complete": analysis_complete,
+                    "settings": current_output_config(),
                     "result": {"svg": None, "svg_valid": False, "parity_clear": True,
                                "iteration": 0, "provenance": None},
                 })
@@ -2190,6 +2193,38 @@ def studio() -> None:
             return
         save_active_batch_page()
         page = state["batch_pages"][index]
+        if not page.get("analysis_complete", False):
+            state["preprocessing"] = True
+            generate_button.disable()
+            slimsam_button.disable()
+            semantic_button.disable()
+            try:
+                analysis = await asyncio.to_thread(
+                    analyze_figure, page["source_path"],
+                    work_dir / f"batch-analysis-restored-{index:03d}",
+                )
+                if state["cleanup_pending"]:
+                    raise ClientDisconnected
+                page["analysis_path"] = analysis["normalized_path"]
+                page["preview_path"] = analysis["preview_path"]
+                page["report"] = analysis["report"]
+                page["analysis_complete"] = True
+            except ClientDisconnected:
+                return
+            except Exception as exc:
+                page["analysis_path"] = page["source_path"]
+                page["preview_path"] = None
+                page["report"] = {
+                    "status": "unavailable",
+                    "message": f"Local preprocessing unavailable: {type(exc).__name__}: {exc}",
+                }
+                page["analysis_complete"] = True
+                state["batch_errors"].append(
+                    f"{page['source_name']}, page {page['page_index'] + 1}: {type(exc).__name__}: {exc}"
+                )
+            finally:
+                state["preprocessing"] = False
+            render_batch_pages()
         result = page.get("result", {})
         state.update(
             original=page["source_path"], name=page["page_name"],
