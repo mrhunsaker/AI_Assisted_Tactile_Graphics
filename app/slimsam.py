@@ -349,22 +349,25 @@ def _braille_cells(text: str) -> list[tuple[int, ...] | None]:
 
 
 def _wrap_braille_text(text: str, max_cells: int) -> list[str]:
-    """Wrap supported text into lines that fit the available physical cell count."""
+    """Wrap at word boundaries using the Unicode Braille blank cell."""
     if max_cells < 1:
         raise ValueError("Braille label has no usable horizontal space on the page.")
+    normalized = text.replace(" ", "\u2800").strip("\u2800")
+    words = [word for word in normalized.split("\u2800") if word]
     lines: list[str] = []
     current = ""
-    for char in text.strip():
-        candidate = current + char
+    for word in words:
+        word_cells = len(_braille_cells(word))
+        if word_cells > max_cells:
+            raise ValueError("A Braille word cannot fit within the page width.")
+        candidate = word if not current else f"{current}\u2800{word}"
         if current and len(_braille_cells(candidate)) > max_cells:
-            lines.append(current.rstrip())
-            current = char.lstrip()
+            lines.append(current)
+            current = word
         else:
             current = candidate
-        if len(_braille_cells(current)) > max_cells:
-            raise ValueError("A Braille character sequence cannot fit within the page width.")
-    if current.strip():
-        lines.append(current.rstrip())
+    if current:
+        lines.append(current)
     return lines
 
 
