@@ -13,7 +13,7 @@ def test_project_controls_are_named_and_support_save_load_and_revision_restore()
     assert "project_revisions" in APP
     assert "new_revision(" in APP
     assert "to_thread(build_project_archive," in APP
-    assert "load_project_archive(raw)" in APP
+    assert "to_thread(load_project_archive, raw)" in APP
 
 
 def test_project_snapshot_includes_editable_state_settings_and_provenance():
