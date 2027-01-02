@@ -1,3 +1,4 @@
+import pytest
 from io import BytesIO
 from pathlib import Path
 
@@ -67,3 +68,30 @@ def test_secondary_analysis_preview_is_bounded_before_provider_submission(tmp_pa
     assert preview_item.startswith("data:image/jpeg;base64,")
     preview_bytes = base64.b64decode(preview_item.split(",", 1)[1])
     assert len(preview_bytes) <= llm.MAX_PROVIDER_IMAGE_BYTES
+
+
+def test_local_only_policy_blocks_before_provider_call(tmp_path, monkeypatch):
+    import asyncio
+    from app import llm
+
+    source = tmp_path / "source.png"
+    Image.new("RGB", (10, 10), "white").save(source)
+    called = False
+
+    async def fake_acompletion(**kwargs):
+        nonlocal called
+        called = True
+        raise AssertionError("Provider must not be called in local-only mode.")
+
+    async def progress(_message):
+        return None
+
+    monkeypatch.setattr(llm, "acompletion", fake_acompletion)
+    monkeypatch.setattr(llm.settings, "privacy_mode", "local_only")
+    monkeypatch.setattr(llm.settings, "provider", "openai")
+    with pytest.raises(PermissionError, match="blocks hosted LLM providers"):
+        asyncio.run(llm.generate_svg(
+            guidance="guidance", original_path=source, original_name="source.png",
+            previous_svg=None, instructions="do not send", progress=progress,
+        ))
+    assert not called
