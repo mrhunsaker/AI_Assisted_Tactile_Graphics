@@ -35,9 +35,13 @@ def extract_svg_braille_runs(svg: str) -> list[dict[str, str]]:
         if layer_label != "07_UEB_Braille_Labels":
             continue
         for element in layer.iter():
-            if _local_name(element.tag) != "text":
+            tag = _local_name(element.tag)
+            if tag == "g" and element.attrib.get("data-braille-text"):
+                raw = element.attrib["data-braille-text"]
+            elif tag == "text":
+                raw = "".join(element.itertext())
+            else:
                 continue
-            raw = "".join(element.itertext())
             braille = "".join(
                 char for char in raw
                 if "\u2800" <= char <= "\u283f"
