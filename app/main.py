@@ -249,6 +249,12 @@ def studio() -> None:
     def _decode_mask_refs(refs: Any, assets: dict[str, bytes], expected_size: tuple[int, int] | None) -> list:
         if not isinstance(refs, list) or len(refs) > 200:
             raise ValueError("Project mask references are invalid or exceed 200 slots.")
+        try:
+            import numpy as np
+        except ImportError as exc:
+            if any(name is not None for name in refs):
+                raise ValueError("This project contains editable masks. Install the vision or SlimSAM dependencies to restore them.") from exc
+            return [None for _ in refs]
         masks = []
         for name in refs:
             if name is None:
@@ -259,12 +265,12 @@ def studio() -> None:
             try:
                 with Image.open(io.BytesIO(assets[name])) as image:
                     image.load()
+                    if image.width < 1 or image.height < 1 or image.width * image.height > 50_000_000:
+                        raise ValueError("A project mask exceeds the 50-megapixel limit.")
                     if image.mode not in {"1", "L"}:
                         image = image.convert("L")
                     if expected_size is not None and image.size != expected_size:
                         raise ValueError("A project mask does not match the normalized source dimensions.")
-                    import numpy as np
-
                     masks.append(np.asarray(image, dtype="uint8").copy() > 0)
             except (OSError, ValueError) as exc:
                 raise ValueError(f"Could not decode project mask {name!r}: {exc}") from exc
@@ -357,7 +363,11 @@ def studio() -> None:
                 width, height = image.size
             normalized_labels = []
             for index, item in enumerate(labels):
-                if not isinstance(item, dict):
+                if (
+                    not isinstance(item, dict) or not isinstance(item.get("text"), str)
+                    or not isinstance(item.get("accepted", True), bool)
+                    or item.get("source", "ocr") not in {"ocr", "manual"}
+                ):
                     raise ValueError(f"Project label {index + 1} is invalid.")
                 normalized = validate_label(
                     **{key: item.get(key) for key in ("text", "x", "y", "width", "height")},
@@ -371,12 +381,22 @@ def studio() -> None:
                 for key in ("id", "ueb_grade", "ueb_table", "ueb_unicode", "braille_ascii", "quad"):
                     if key in item:
                         value = item[key]
-                        if key == "ueb_grade" and value not in (1, 2):
+                        if key == "ueb_grade" and (
+                            isinstance(value, bool) or value not in (1, 2)
+                        ):
                             raise ValueError("Project label contains an unsupported UEB grade.")
+                        if key == "ueb_table" and value not in {"en-ueb-g1.ctb", "en-ueb-g2.ctb"}:
+                            raise ValueError("Project label contains an unsupported UEB table.")
                         if key in {"id", "ueb_table", "ueb_unicode", "braille_ascii"} and (
                             not isinstance(value, str) or len(value) > 2000
                         ):
                             raise ValueError(f"Project label field {key!r} is invalid.")
+                        if key == "ueb_unicode" and any(
+                            not ("\u2800" <= char <= "\u28ff" or char.isspace()) for char in value
+                        ):
+                            raise ValueError("Project UEB translation contains non-Braille characters.")
+                        if key == "braille_ascii" and any(not 32 <= ord(char) <= 126 for char in value):
+                            raise ValueError("Project Braille ASCII translation contains invalid characters.")
                         normalized[key] = value
                 normalized_labels.append(normalized)
             labels = normalized_labels
