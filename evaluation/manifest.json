@@ -1,0 +1,36 @@
+{
+  "dataset": "synthetic-tactile-ocr",
+  "version": "1.0.0",
+  "license": "CC0-1.0",
+  "description": "Deterministically generated, non-student synthetic tactile-diagram labels for OCR regression checks.",
+  "generator": "python evaluation/generate_fixtures.py",
+  "samples": [
+    {
+      "image": "generated/fixture-001.png",
+      "expected_text": [
+        "NORTH",
+        "SOUTH",
+        "PUMP",
+        "VALVE 2"
+      ]
+    },
+    {
+      "image": "generated/fixture-002.png",
+      "expected_text": [
+        "INLET",
+        "OUTLET",
+        "FILTER",
+        "FLOW"
+      ]
+    },
+    {
+      "image": "generated/fixture-003.png",
+      "expected_text": [
+        "BATTERY",
+        "SWITCH",
+        "MOTOR",
+        "POWER"
+      ]
+    }
+  ]
+}
