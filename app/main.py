@@ -2248,6 +2248,11 @@ def studio() -> None:
         apply_batch_page_settings(page.get("settings", {}))
         show_original(page["source_path"])
         show_analysis()
+        if state["original"] is not None:
+            generate_button.enable()
+        if state["analysis_image"] is not None:
+            slimsam_button.enable()
+            semantic_button.enable()
         render_manual_prompts()
         output_frame.clear()
         validation.clear()
