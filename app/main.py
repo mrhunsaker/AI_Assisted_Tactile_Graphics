@@ -662,7 +662,7 @@ def studio() -> None:
             project_revision_status.text = "No project revisions saved yet."
         project_revision_status.update()
 
-    def save_project() -> None:
+    async def save_project() -> None:
         if state["busy"] or state["preprocessing"] or state["semantic_busy"]:
             report_error("Wait for all processing to finish before saving a project.")
             return
@@ -677,7 +677,9 @@ def studio() -> None:
                 label=f"Iteration {state['iteration']} · {state['name']}",
             )
             revisions = [*state["project_revisions"], revision][-20:]
-            archive = build_project_archive(project, assets, revisions)
+            archive = await asyncio.to_thread(build_project_archive, project, assets, revisions)
+            if state["cleanup_pending"]:
+                raise ClientDisconnected
             state["project_revisions"] = revisions
             state["project_shared_assets"] = {
                 name: content for name, content in assets.items()
@@ -687,6 +689,8 @@ def studio() -> None:
             filename = f"{Path(state['name']).stem or 'tactile-project'}.tactileproj"
             ui.download(archive, filename)
             announce(f"Saved project archive with {len(revisions)} revision(s) · {len(archive):,} bytes.")
+        except ClientDisconnected:
+            pass
         except (OSError, TypeError, ValueError, ProjectArchiveError) as exc:
             report_error(f"Project could not be saved: {exc}")
 
@@ -702,7 +706,9 @@ def studio() -> None:
             raw = await event.file.read()
             if state["cleanup_pending"]:
                 raise ClientDisconnected
-            loaded = load_project_archive(raw)
+            loaded = await asyncio.to_thread(load_project_archive, raw)
+            if state["cleanup_pending"]:
+                raise ClientDisconnected
             shared_assets = {
                 name: content for name, content in loaded["assets"].items()
                 if not name.startswith(("mask_", "svg_", "companion_"))
