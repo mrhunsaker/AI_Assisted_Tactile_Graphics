@@ -4,7 +4,6 @@ from app.companion_document import (
     validate_companion_content,
 )
 
-
 SVG = """<svg xmlns="http://www.w3.org/2000/svg"
  xmlns:inkscape="http://www.inkscape.org/namespaces/inkscape">
  <g id="braille-layer" inkscape:groupmode="layer" inkscape:label="07_UEB_Braille_Labels">
