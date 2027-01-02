@@ -186,7 +186,7 @@ def build_accessible_companion_document(
     labels_html = (
         '<table><caption>Reviewed source labels and saved UEB translations</caption>'
         "<thead><tr><th scope=\"col\">Number</th><th scope=\"col\">Source text</th>"
-        "<th scope=\"col\">OCR confidence</th><th scope=\"col\">Source-image box (x, y, width, height)</th>"
+        "<th scope=\"col\">OCR confidence</th><th scope=\"col\">Normalized analysis-image box (x, y, width, height; pixels)</th>"
         "<th scope=\"col\">UEB translation</th></tr></thead>"
         f"<tbody>{''.join(label_rows)}</tbody></table>"
         if label_rows else "<p>No reviewed source labels are recorded.</p>"
