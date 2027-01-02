@@ -3,11 +3,7 @@ from io import BytesIO
 import pytest
 from PIL import Image
 
-from app.input_formats import (
-    InputFormatError,
-    MAX_DOCUMENT_PAGES,
-    decode_input_pages,
-)
+from app.input_formats import InputFormatError, decode_input_pages
 
 
 def raster_bytes(frames, fmt):
