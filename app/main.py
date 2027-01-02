@@ -145,6 +145,7 @@ def studio() -> None:
     restore_revision_button = None
     batch_page_select = None
     batch_page_status = None
+    batch_upload_lock = asyncio.Lock()
 
     class ClientDisconnected(Exception):
         """Stop an operation when its browser client disconnects."""
@@ -2103,6 +2104,10 @@ def studio() -> None:
         viewplus_braille_standard.set_visibility(device_profile.value == "viewplus_delta")
 
     async def on_batch_upload(event) -> None:
+        async with batch_upload_lock:
+            await process_batch_upload_event(event)
+
+    async def process_batch_upload_event(event) -> None:
         if state["busy"] or state["preprocessing"]:
             announce("Wait for current processing to finish before adding batch documents.")
             return
