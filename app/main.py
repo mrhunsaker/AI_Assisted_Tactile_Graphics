@@ -2570,7 +2570,7 @@ def studio() -> None:
                     'multiple accept=".jpg,.jpeg,.png,.bmp,.webp,.tif,.tiff,.pdf" '
                     'role="group" aria-label="Add multipage documents to batch queue"'
                 ).classes("w-full")
-                ui.button("Choose batch documents", color="secondary").on(
+                ui.button("Choose batch documents", color="primary").on(
                     "click",
                     js_handler=f"""() => {{
                         const root = getElement({batch_uploader.id}).$refs.qRef.$el;
