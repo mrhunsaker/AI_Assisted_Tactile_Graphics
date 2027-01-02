@@ -325,9 +325,9 @@ def studio() -> None:
         preview_name = snapshot.get("analysis_preview_asset")
         analysis_path = None
         preview_path = None
+        if Path(source_name).suffix.lower() == ".svg" and (analysis_name is not None or preview_name is not None):
+            raise ValueError("SVG-source projects must not contain raster analysis assets.")
         if analysis_name is not None:
-            if Path(source_name).suffix.lower() == ".svg":
-                raise ValueError("SVG-source projects must not contain raster analysis assets.")
             if not isinstance(analysis_name, str) or analysis_name not in assets:
                 raise ValueError("Project normalized analysis image is missing.")
             try:
@@ -344,6 +344,8 @@ def studio() -> None:
             analysis_path = work_dir / "project-analysis.png"
             analysis_path.write_bytes(assets[analysis_name])
         if preview_name is not None:
+            if analysis_path is None:
+                raise ValueError("A project analysis preview requires its normalized source image.")
             if not isinstance(preview_name, str) or preview_name not in assets:
                 raise ValueError("Project analysis preview is missing.")
             try:
@@ -368,7 +370,12 @@ def studio() -> None:
         semantic_report = report.get("semantic", {})
         if "regions" in semantic_report and (
             not isinstance(semantic_report["regions"], list)
-            or any(not isinstance(region, dict) for region in semantic_report["regions"])
+            or any(
+                not isinstance(region, dict)
+                or not isinstance(region.get("ocr_overlap_hints", []), list)
+                or any(not isinstance(hint, dict) for hint in region.get("ocr_overlap_hints", []))
+                for region in semantic_report["regions"]
+            )
         ):
             raise ValueError("Project semantic regions are invalid.")
         labels = snapshot.get("reviewed_labels", [])
