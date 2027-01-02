@@ -21,7 +21,7 @@ def test_project_snapshot_includes_editable_state_settings_and_provenance():
         '"mask_labels"', '"mask_refs"', '"geometry_initial_asset"',
         '"geometry_history_assets"', '"svg_asset"', '"companion_asset"',
         '"companion_document_asset"', '"companion_metadata"', '"output_config"',
-        '"analysis_report"', '"initial_instructions"', '"refinement_instructions"',
+        '"analysis_report", "generation_provenance"', '"initial_instructions"', '"refinement_instructions"',
     ):
         assert field in APP
     assert '"provider": settings.provider' in APP
