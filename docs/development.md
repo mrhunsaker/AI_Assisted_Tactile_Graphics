@@ -76,6 +76,16 @@ To generate or refresh both lockfiles, run the **Refresh dependency lockfiles** 
 
 After the lockfiles are merged, CI should install from them using `uv sync --locked` (with relevant extras) and `npm ci`. Do not hand-edit lockfiles or claim an install is reproducible while either lockfile is absent.
 
+## Security checks
+
+See [Security and dependency governance](security-governance.md) for dependency auditing, vulnerability exception policy, secret scanning, CodeQL, and the release checklist. Run the Python dependency audit locally with:
+
+```bash
+uv run --with pip-audit python scripts/run_dependency_audit.py
+```
+
+The audit accepts only exact package/version/advisory combinations in `security/vulnerability_exceptions.json`. Expired, stale, or broadened exceptions fail CI. Node dependency advisories are checked by the security workflow and dependency review.
+
 ## 4. Build documentation
 
 ```bash
