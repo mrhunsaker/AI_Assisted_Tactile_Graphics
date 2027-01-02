@@ -240,6 +240,7 @@ def studio() -> None:
                 {**label_data, "accepted": True},
                 image_width=width, image_height=height,
             )
+            refresh_companion_worksheet()
             show_analysis()
             announce("Added a manual label. It will be included in generation unless excluded.")
         except (OSError, ValueError) as exc:
@@ -248,6 +249,7 @@ def studio() -> None:
     def delete_reviewed_label(index: int) -> None:
         try:
             state["reviewed_labels"] = remove_label(state["reviewed_labels"], index)
+            refresh_companion_worksheet()
             show_analysis()
             announce(f"Removed label {index + 1}.")
         except IndexError as exc:
