@@ -178,10 +178,17 @@ def studio() -> None:
                 state["reviewed_labels"], index, changes,
                 image_width=width, image_height=height,
             )
-            announce(f"Updated label {index + 1}.")
             if "text" in changes or "accepted" in changes:
-                for key in ("ueb_grade", "ueb_table", "ueb_unicode", "braille_ascii"):
-                    state["reviewed_labels"][index].pop(key, None)
+                preview = state.get("ueb_preview_labels", {}).get(index)
+                if preview is not None:
+                    preview.text = (
+                        "UEB translation invalidated by a source-text or acceptance change. "
+                        "Translate again before generation."
+                    )
+                    preview.update()
+            refresh_companion_worksheet()
+            invalidate_generated_output()
+            announce(f"Updated label {index + 1}.")
         except (IndexError, OSError, ValueError) as exc:
             report_error(str(exc))
             show_analysis()
