@@ -1,9 +1,9 @@
 """Session-isolated NiceGUI tactile graphics studio."""
 import asyncio
 import base64
+import io
 import json
 import mimetypes
-import io
 import shutil
 import tempfile
 from datetime import datetime, timezone
