@@ -12,6 +12,10 @@ from nicegui import ui
 from PIL import Image
 
 from app.companion import build_companion_worksheet
+from app.companion_document import (
+    build_accessible_companion_document,
+    validate_companion_content,
+)
 from app.config import settings
 from app.geometry_editor import (
     edit_svg_element,
@@ -103,6 +107,11 @@ def studio() -> None:
         "mask_labels": [], "mask_masks": [], "mask_initial": [], "mask_initial_labels": [], "mask_history": [],
         "geometry_initial_svg": None, "geometry_history": [], "geometry_selected_id": None,
         "ueb_grade": 1, "ueb_preview_labels": {},
+        "companion_document": None, "companion_document_issues": [],
+        "companion_metadata": {
+            "title": "", "overview": "", "long_description": "",
+            "reading_order": "", "key_entries": "", "tactile_conventions": "",
+        },
     }
 
     def cleanup_workspace() -> None:
@@ -199,16 +208,65 @@ def studio() -> None:
             download_button.disable()
             announce("Reviewed labels or UEB settings changed. Regenerate the SVG before downloading.")
 
-    def refresh_companion_worksheet() -> None:
-        if state.get("companion") is None or state.get("name") is None:
+    def refresh_accessible_companion_document(
+        svg: str | None = None, *, figure_number: int | None = None
+    ) -> None:
+        source_svg = svg if svg is not None else state.get("svg")
+        if source_svg is None or state.get("name") is None:
+            state["companion_document"] = None
+            state["companion_document_issues"] = []
+            companion_document_button.disable()
+            companion_document_status.text = "Generate an SVG before preparing the accessible companion document."
+            companion_document_status.update()
             return
-        state["companion"] = build_companion_worksheet(
+        metadata = state["companion_metadata"]
+        labels = export_reviewed_labels(state["reviewed_labels"])
+        number = figure_number or max(1, state["iteration"])
+        state["companion_document"] = build_accessible_companion_document(
             source_name=state["name"],
-            figure_number=max(1, state["iteration"]),
-            labels=export_reviewed_labels(state["reviewed_labels"]),
+            figure_number=number,
+            svg=source_svg,
+            labels=labels,
             ueb_grade=state["ueb_grade"],
+            **metadata,
         )
-        companion_button.enable()
+        issues = validate_companion_content(
+            svg=source_svg,
+            labels=labels,
+            **metadata,
+        )
+        state["companion_document_issues"] = issues
+        if issues:
+            companion_document_status.text = (
+                f"Accessible companion document needs {len(issues)} correction(s): "
+                + " ".join(issues)
+            )
+            companion_document_button.disable()
+        else:
+            companion_document_status.text = (
+                "Accessible companion document is complete and its saved UEB labels match the SVG."
+            )
+            companion_document_button.enable()
+        companion_document_status.update()
+
+    def update_companion_metadata(key: str, value: str) -> None:
+        if key not in state["companion_metadata"]:
+            return
+        state["companion_metadata"][key] = value or ""
+        refresh_accessible_companion_document()
+
+    def refresh_companion_worksheet() -> None:
+        if state.get("name") is None:
+            return
+        if state.get("companion") is not None:
+            state["companion"] = build_companion_worksheet(
+                source_name=state["name"],
+                figure_number=max(1, state["iteration"]),
+                labels=export_reviewed_labels(state["reviewed_labels"]),
+                ueb_grade=state["ueb_grade"],
+            )
+            companion_button.enable()
+        refresh_accessible_companion_document()
 
     def change_ueb_grade(grade: int | str) -> None:
         try:
