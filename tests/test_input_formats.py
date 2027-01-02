@@ -60,7 +60,7 @@ def test_pdf_reports_optional_dependency_when_unavailable(monkeypatch):
         return original(name, *args, **kwargs)
 
     monkeypatch.setattr(builtins, "__import__", without_fitz)
-    with pytest.raises(InputFormatError, match="optional PDF extra"):
+    with pytest.raises(InputFormatError, match="PyMuPDF"):
         decode_input_pages(b"%PDF-1.7", "document.pdf")
 
 
