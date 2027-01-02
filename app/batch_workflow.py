@@ -97,7 +97,7 @@ def expand_batch_documents(documents: list[tuple[str, bytes]]) -> BatchExpansion
 
 
 def update_page_result(
-    page: BatchPage,
+    page: BatchPage | dict[str, Any],
     *,
     settings: dict[str, Any],
     svg: str | None,
@@ -114,10 +114,15 @@ def update_page_result(
         raise ValueError("Batch page result status is invalid.")
     if provenance is not None and not isinstance(provenance, dict):
         raise ValueError("Batch page provenance must be an object.")
-    page.settings = dict(settings)
-    page.result = {
+    result = {
         "svg": svg,
         "svg_valid": svg_valid,
         "iteration": iteration,
         "provenance": dict(provenance) if provenance else None,
     }
+    if isinstance(page, dict):
+        page["settings"] = dict(settings)
+        page["result"] = result
+    else:
+        page.settings = dict(settings)
+        page.result = result
