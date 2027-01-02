@@ -105,3 +105,34 @@ def test_builder_rejects_non_json_state_and_non_byte_assets():
         build_project_archive(invalid, {})
     with pytest.raises(ProjectArchiveError, match="must contain bytes"):
         build_project_archive(project(), {"source.png": "not bytes"})
+
+
+def test_loader_rejects_path_traversal_and_symlink_members():
+    traversal = io.BytesIO()
+    with zipfile.ZipFile(traversal, "w") as archive:
+        archive.writestr("../escape.txt", b"escape")
+        archive.writestr("manifest.json", b"{}")
+        archive.writestr("project.json", b"{}")
+    with pytest.raises(ProjectArchiveError, match="unsafe file path"):
+        load_project_archive(traversal.getvalue())
+
+    symlink = io.BytesIO()
+    with zipfile.ZipFile(symlink, "w") as archive:
+        link = zipfile.ZipInfo("assets/link")
+        link.create_system = 3
+        link.external_attr = (0o120777 << 16)
+        archive.writestr(link, "target")
+        archive.writestr("manifest.json", b"{}")
+        archive.writestr("project.json", b"{}")
+    with pytest.raises(ProjectArchiveError, match="links or special files"):
+        load_project_archive(symlink.getvalue())
+
+
+def test_loader_rejects_excessive_compression_ratio():
+    archive_data = io.BytesIO()
+    with zipfile.ZipFile(archive_data, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr("assets/repeated.txt", b"A" * 1_000_000)
+        archive.writestr("manifest.json", b"{}")
+        archive.writestr("project.json", b"{}")
+    with pytest.raises(ProjectArchiveError, match="excessive compression ratio"):
+        load_project_archive(archive_data.getvalue())
