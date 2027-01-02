@@ -11,6 +11,7 @@ from app.ueb import translate_ueb
     [
         ("hello", 1, "⠓⠑⠇⠇⠕", "hello"),
         ("12", 1, "⠼⠁⠃", "#ab"),
+        ("hi.", 1, "⠓⠊⠲", "hi."),
         ("the", 2, "⠮", "!"),
     ],
 )
