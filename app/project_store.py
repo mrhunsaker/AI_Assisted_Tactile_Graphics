@@ -151,7 +151,7 @@ def build_project_archive(
         with zipfile.ZipFile(output, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=6) as archive:
             for name, content in sorted(files.items()):
                 _write_entry(archive, name, content)
-    except (OSError, zipfile.BadZipFile, RuntimeError) as exc:
+    except (OSError, zipfile.BadZipFile, RuntimeError, zlib.error) as exc:
         raise ProjectArchiveError(f"Could not create project archive: {exc}") from exc
     result = output.getvalue()
     if len(result) > MAX_ARCHIVE_BYTES:
@@ -192,6 +192,11 @@ def load_project_archive(raw: bytes) -> dict[str, Any]:
                 raise ProjectArchiveError("Project archive may not contain links or special files.")
             if info.flag_bits & 0x1:
                 raise ProjectArchiveError("Encrypted project archive entries are not supported.")
+            if path == "manifest.json" and info.file_size > MAX_JSON_BYTES:
+                raise ProjectArchiveError("Project manifest exceeds the JSON size limit.")
+            if path.endswith("/project.json") or path == "project.json":
+                if info.file_size > MAX_JSON_BYTES:
+                    raise ProjectArchiveError("Project state JSON exceeds the size limit.")
             if info.file_size > MAX_MEMBER_BYTES and path != "manifest.json":
                 raise ProjectArchiveError(f"Project archive member {path!r} exceeds the per-file limit.")
             if info.compress_size == 0 and info.file_size > 0:
@@ -206,7 +211,7 @@ def load_project_archive(raw: bytes) -> dict[str, Any]:
 
         try:
             manifest = _parse_json(archive.read("manifest.json"), label="Project manifest")
-        except (KeyError, zipfile.BadZipFile, RuntimeError, OSError, zlib.error) as exc:
+        except (KeyError, zipfile.BadZipFile, RuntimeError, OSError, EOFError, NotImplementedError, zlib.error) as exc:
             raise ProjectArchiveError("Project manifest could not be read.") from exc
         if not isinstance(manifest, dict) or manifest.get("format") != FORMAT_NAME:
             raise ProjectArchiveError("This is not a Tactile Graphics Studio project archive.")
