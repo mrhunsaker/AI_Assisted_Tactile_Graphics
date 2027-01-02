@@ -12,6 +12,7 @@ A local-first, human-reviewed NiceGUI workflow for turning source figures into e
 - Local segmentation: [SlimSAM conversion](slimsam.md)
 - Output review: [SVG safety and validation](validation.md)
 - Provider setup: [Provider configuration](providers.md)
+- Data handling and FERPA: [Privacy policy and data-flow diagram](../privacy.md)
 - Interface accessibility: [Accessibility guide](accessibility.md)
 - Code changes: [Development guide](development.md)
 
