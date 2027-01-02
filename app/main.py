@@ -165,7 +165,7 @@ def studio() -> None:
         if state["original"] is None or state["name"] is None:
             raise ValueError("Upload a source figure before saving a project.")
         source_name = Path(state["name"]).name
-        if source_name != state["name"] or len(source_name) > 255:
+        if source_name != state["name"] or "\\" in source_name or len(source_name) > 255:
             raise ValueError("The source filename is not safe to store in a project.")
         assets: dict[str, bytes] = {}
         source_asset = "source" + Path(source_name).suffix.lower()
@@ -264,15 +264,15 @@ def studio() -> None:
                 raise ValueError("A project mask asset is missing.")
             try:
                 with Image.open(io.BytesIO(assets[name])) as image:
-                    image.load()
                     if image.format != "PNG" or image.width < 1 or image.height < 1 or image.width * image.height > 50_000_000:
                         raise ValueError("A project mask must be PNG and no larger than 50 megapixels.")
+                    image.load()
                     if image.mode not in {"1", "L"}:
                         image = image.convert("L")
                     if expected_size is not None and image.size != expected_size:
                         raise ValueError("A project mask does not match the normalized source dimensions.")
                     masks.append(np.asarray(image, dtype="uint8").copy() > 0)
-            except (OSError, ValueError) as exc:
+            except (OSError, ValueError, Image.DecompressionBombError) as exc:
                 raise ValueError(f"Could not decode project mask {name!r}: {exc}") from exc
         return masks
 
@@ -359,6 +359,18 @@ def studio() -> None:
         report = snapshot.get("analysis_report", {})
         if not isinstance(report, dict):
             raise ValueError("Project analysis report must be an object.")
+        for key in ("computer_vision", "ocr", "semantic"):
+            if key in report and not isinstance(report[key], dict):
+                raise ValueError(f"Project analysis report section {key!r} is invalid.")
+        cv_report = report.get("computer_vision", {})
+        if any(not isinstance(cv_report.get(key, []), list) for key in ("line_segments", "contours")):
+            raise ValueError("Project computer-vision findings are invalid.")
+        semantic_report = report.get("semantic", {})
+        if "regions" in semantic_report and (
+            not isinstance(semantic_report["regions"], list)
+            or any(not isinstance(region, dict) for region in semantic_report["regions"])
+        ):
+            raise ValueError("Project semantic regions are invalid.")
         labels = snapshot.get("reviewed_labels", [])
         if not isinstance(labels, list) or len(labels) > 200:
             raise ValueError("Project reviewed labels are invalid or exceed 200 entries.")
