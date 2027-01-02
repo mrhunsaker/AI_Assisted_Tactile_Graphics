@@ -1898,6 +1898,164 @@ def studio() -> None:
                     slimsam_button.enable()
                     semantic_button.enable()
 
+
+    def save_active_batch_page() -> None:
+        index = state.get("active_batch_index")
+        if index is None or not (0 <= index < len(state["batch_pages"])):
+            return
+        page = state["batch_pages"][index]
+        try:
+            update_page_result(
+                page, settings=current_output_config(), svg=state["svg"],
+                svg_valid=state["svg_valid"], iteration=state["iteration"],
+                provenance=state["generation_provenance"],
+            )
+        except (TypeError, ValueError) as exc:
+            report_error(f"Could not retain batch page result: {exc}")
+
+    def render_batch_pages() -> None:
+        if batch_page_select is None:
+            return
+        batch_page_select.options = {
+            index: f"{index + 1}. {page['source_name']} — page {page['page_index'] + 1}"
+            for index, page in enumerate(state["batch_pages"])
+        }
+        batch_page_select.update()
+        if batch_page_status is not None:
+            batch_page_status.text = (
+                f"{len(state['batch_pages'])} page(s) queued; "
+                f"{len(state['batch_errors'])} document/page error(s)."
+            )
+            batch_page_status.update()
+
+    def apply_batch_page_settings(values: dict) -> None:
+        if not isinstance(values, dict) or not values:
+            return
+        paper_size.value = values.get("paper_size", paper_size.value)
+        device_profile.value = values.get("device_profile", device_profile.value)
+        index_braille_size.value = values.get("index_braille_size_mm") or 2.5
+        viewplus_braille_standard.value = values.get("viewplus_braille_standard") or "American Library of Congress"
+        margin_x.value = values.get("page_margin_x_mm")
+        margin_y.value = values.get("page_margin_y_mm")
+        calibration_scale_x.value = values.get("calibration_scale_x_pct", 100)
+        calibration_scale_y.value = values.get("calibration_scale_y_pct", 100)
+        calibration_offset_x.value = values.get("calibration_offset_x_mm", 0)
+        calibration_offset_y.value = values.get("calibration_offset_y_mm", 0)
+        minimum_feature_spacing.value = values.get("minimum_feature_spacing_mm")
+        braille_dot_pitch.value = values.get("braille_dot_pitch_mm", 2.5)
+        braille_dot_radius.value = values.get("braille_dot_radius_mm", 0.72)
+        index_braille_size.set_visibility(device_profile.value == "index_basic_d_v5")
+        viewplus_braille_standard.set_visibility(device_profile.value == "viewplus_delta")
+
+    async def on_batch_upload(event) -> None:
+        if state["busy"] or state["preprocessing"]:
+            announce("Wait for current processing to finish before adding batch documents.")
+            return
+        state["preprocessing"] = True
+        generate_button.disable()
+        slimsam_button.disable()
+        semantic_button.disable()
+        try:
+            filename = Path(event.file.name).name
+            raw = await event.file.read()
+            if state["cleanup_pending"]:
+                raise ClientDisconnected
+            expansion = expand_batch_documents([(filename, raw)])
+            for error in expansion.errors:
+                state["batch_errors"].append(f"{error.source_name}: {error.error}")
+            for page in expansion.pages:
+                page_number = len(state["batch_pages"])
+                source_path = work_dir / f"batch-{page_number:03d}.png"
+                source_path.write_bytes(page.png_bytes)
+                analysis_path = preview_path = None
+                report = {}
+                try:
+                    result = await asyncio.to_thread(
+                        analyze_figure, source_path, work_dir / f"batch-analysis-{page_number:03d}"
+                    )
+                    if state["cleanup_pending"]:
+                        raise ClientDisconnected
+                    report = result["report"]
+                    analysis_path = result["normalized_path"]
+                    preview_path = result["preview_path"]
+                except ClientDisconnected:
+                    raise
+                except Exception as exc:
+                    state["batch_errors"].append(
+                        f"{filename}, page {page.page_index + 1}: local analysis unavailable "
+                        f"({type(exc).__name__}: {exc})"
+                    )
+                state["batch_pages"].append({
+                    "source_name": filename, "page_index": page.page_index, "page_name": page.name,
+                    "width": page.width, "height": page.height, "source_path": source_path,
+                    "analysis_path": analysis_path or source_path, "preview_path": preview_path,
+                    "report": report, "settings": current_output_config(),
+                    "result": {"svg": None, "svg_valid": False, "iteration": 0, "provenance": None},
+                })
+            render_batch_pages()
+            announce(f"Added {len(expansion.pages)} page(s) from {filename} to the batch queue.")
+        except ClientDisconnected:
+            pass
+        except Exception as exc:
+            report_error(f"Batch upload failed: {type(exc).__name__}: {exc}")
+        finally:
+            state["preprocessing"] = False
+            if state["cleanup_pending"]:
+                shutil.rmtree(work_dir, ignore_errors=True)
+            else:
+                if state["original"] is not None:
+                    generate_button.enable()
+                if state["analysis_image"] is not None:
+                    slimsam_button.enable()
+                    semantic_button.enable()
+
+    async def activate_batch_page(event) -> None:
+        try:
+            index = int(event.value)
+        except (TypeError, ValueError):
+            return
+        if not 0 <= index < len(state["batch_pages"]):
+            return
+        if state["busy"] or state["preprocessing"]:
+            announce("Wait for current processing to finish before switching batch pages.")
+            return
+        save_active_batch_page()
+        page = state["batch_pages"][index]
+        result = page.get("result", {})
+        state.update(
+            original=page["source_path"], name=page["page_name"],
+            analysis_image=page["analysis_path"], analysis_preview=page["preview_path"],
+            analysis_report=page["report"],
+            reviewed_labels=[
+                {**label, "accepted": True}
+                for label in page["report"].get("ocr", {}).get("labels", [])
+            ],
+            svg=result.get("svg"), svg_valid=result.get("svg_valid", False),
+            iteration=result.get("iteration", 0), generation_provenance=result.get("provenance"),
+            manual_prompts=[], companion=None, companion_document=None,
+            companion_document_issues=[], companion_parity_issues=[],
+            mask_labels=[], mask_masks=[], mask_initial=[], mask_initial_labels=[], mask_history=[],
+            geometry_initial_svg=result.get("svg"), geometry_history=[], geometry_selected_id=None,
+            active_batch_index=index,
+        )
+        apply_batch_page_settings(page.get("settings", {}))
+        show_original(page["source_path"])
+        show_analysis()
+        render_manual_prompts()
+        output_frame.clear()
+        validation.clear()
+        if state["svg"] is not None:
+            show_svg(state["svg"])
+            refine_button.enable()
+            if can_download_svg(state["svg"], state["svg_valid"]):
+                download_button.enable()
+            else:
+                download_button.disable()
+        else:
+            refine_button.disable()
+            download_button.disable()
+        announce(f"Activated batch item {index + 1} of {len(state['batch_pages'])}: {page['page_name']}.")
+
     async def on_upload(event) -> None:
         if state["busy"] or state["preprocessing"]:
             announce("Wait for the current processing step to finish before replacing the source.")
@@ -2175,6 +2333,20 @@ def studio() -> None:
                     project_revision_status = ui.label(
                         "Save or load a project to create a revision history."
                     ).props('role="status" aria-live="polite" aria-atomic="true"').classes("text-caption")
+                ui.label("Multipage and batch documents (PDF, TIFF, WebP, and raster images)").classes("text-subtitle2")
+                ui.upload(
+                    on_upload=on_batch_upload, auto_upload=True, multiple=True,
+                    max_file_size=MAX_UPLOAD_BYTES,
+                ).props(
+                    'multiple accept=".jpg,.jpeg,.png,.bmp,.webp,.tif,.tiff,.pdf" '
+                    'role="group" aria-label="Add multipage documents to batch queue"'
+                ).classes("w-full")
+                batch_page_select = ui.select(
+                    options={}, label="Batch page to edit or generate", on_change=activate_batch_page
+                ).classes("w-full")
+                batch_page_status = ui.label("No batch pages queued.").props(
+                    'role="status" aria-live="polite" aria-atomic="true"'
+                ).classes("text-caption")
                 analysis_frame = ui.column().props(
                     'role="region" aria-label="Local figure analysis findings"'
                 ).classes("w-full")
