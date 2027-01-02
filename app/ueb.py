@@ -4,7 +4,7 @@ Translation is opt-in and requires the separately installed louis-py/liblouis
 runtime. Source labels remain authoritative; translated output is always a
 human-review draft and is never represented as certified transcription.
 """
-from __future__ import annotations
+from __future__ import annotations  # noqa: I001
 
 from functools import lru_cache
 from typing import Any
@@ -47,7 +47,7 @@ def validate_ueb_input(text: Any, grade: Any) -> tuple[str, int]:
         raise ValueError("UEB grade must be explicitly set to Grade 1 or Grade 2.")
     selected_grade = int(grade)
     if not isinstance(text, str):
-        raise ValueError("UEB source text must be a string.")
+        raise TypeError("UEB source text must be a string.")
     source = " ".join(text.split())
     if not source or len(source) > MAX_LABEL_LENGTH:
         raise ValueError("UEB source text must contain 1–500 characters.")
