@@ -13,6 +13,7 @@ A local-first, human-reviewed NiceGUI workflow for turning source figures into e
 - Output review: [SVG safety and validation](validation.md)
 - Provider setup: [Provider configuration](providers.md)
 - Data handling and FERPA: [Privacy policy and data-flow diagram](privacy.md)
+- Quality evaluation: [Dataset, metrics and review protocol](evaluation.md)
 - Interface accessibility: [Accessibility guide](accessibility.md)
 - Code changes: [Development guide](development.md)
 
